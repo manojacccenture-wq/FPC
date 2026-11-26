@@ -13,8 +13,14 @@ export const logoDocumentsSchema = z
     seedLicenseExpiryDate: futureOrTodayDateSchema('Seed license expiry date', false),
     fertilizerLicenseName: z.string().optional(),
     fertilizerLicenseExpiryDate: futureOrTodayDateSchema('Fertilizer license expiry date', false),
+    rocDocName: z.string().optional(),
+    moaDocName: z.string().optional(),
+    aoaDocName: z.string().optional(),
+    /** Deprecated combined field retained read-only for backward compatibility with historical records. */
     moaAoaDocName: z.string().optional(),
     boardResolutionDocName: z.string().optional(),
+    /** Optional per-slot remarks entered alongside newly attached files in Step 5. */
+    remarks: z.record(z.string(), z.string().max(500, 'Remarks cannot exceed 500 characters').optional()).optional(),
   })
   .superRefine((data, ctx) => {
     if (data.fssaiLicenseName && data.fssaiLicenseName.trim()) {

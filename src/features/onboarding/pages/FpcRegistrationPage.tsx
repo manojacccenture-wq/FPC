@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import { Button } from '../../../shared/components/Button';
@@ -6,9 +6,22 @@ import { Card } from '../../../shared/components/Card';
 import { Alert } from '../../../shared/components/Alert';
 import { NetworkStatusBadge } from '../../../shared/components/NetworkStatusBadge';
 import { ValidationModeToggle } from '../../../shared/components/ValidationModeToggle';
+import { UploadQueueList } from '../../../shared/components/UploadQueueList';
+import { usePageLoading } from '../../../shared/loading';
+import { createUploadItemId, useUploadQueue } from '../../../shared/hooks/useUploadQueue';
 import { OnboardingStepper } from '../components/OnboardingStepper';
-import { FpcRegistrationForm } from '../components/registration-form/FpcRegistrationForm';
+import { ValidationErrorSummary } from '../components/ValidationErrorSummary';
+import {
+  FpcRegistrationForm,
+  type FpcRegistrationFormHandle,
+} from '../components/registration-form/FpcRegistrationForm';
 import { type LogoDocumentsFileMap } from '../components/FpcLogoDocumentsForm';
+import {
+  evaluateStepStatuses,
+  mapServerErrorsToStepErrors,
+  validateCompleteRegistration,
+  type RegistrationPendingFiles,
+} from '../services/registrationValidationService';
 import { invitationApi } from '../api/invitation.api';
 import { onboardingSyncService } from '../services/onboardingSyncService';
 import { resolveErrorMessage, ValidationModeProvider } from '../../../shared/forms';
@@ -21,7 +34,14 @@ import {
   useCompleteFpcInvitationMutation,
   useUploadDocumentMutation,
 } from '../api/fpcInvitationApi';
-import type { FpcInvitation, FpcLogoDocumentsFormData } from '../types';
+import type {
+  FpcAddressLocationFormData,
+  FpcBoardOfDirectorsFormData,
+  FpcInvitation,
+  FpcLogoDocumentsFormData,
+  StepValidationError,
+  ValidationTarget,
+} from '../types';
 import type { BasicDetailsFormValues } from '../schemas/basicDetails.schema';
 import type { LegalRegistrationFormValues } from '../schemas/legalRegistration.schema';
 import type { FinancialInformationFormValues } from '../schemas/financialInformation.schema';
@@ -30,10 +50,16 @@ import type { LogoDocumentsFormValues } from '../schemas/logoDocuments.schema';
 import type { AddressLocationFormValues } from '../schemas/addressLocation.schema';
 import type { BusinessActivitiesFormValues } from '../schemas/businessActivities.schema';
 import {
-  DOCUMENT_TYPE_BY_FIELD,
-  EXPIRY_FIELD_BY_FIELD,
+  CANONICAL_DOCUMENT_TYPES,
   type DirectorDocumentsFileMap,
 } from '../constants/documentTypes';
+import {
+  resolveStepFiveDocumentUploads,
+  resolveStepSixPhotoDraft,
+  type AddressLocationFileMap,
+  type StepFiveUploadResult,
+  type UploadedPhotoRef,
+} from '../utils/documentUpload';
 
 export const FpcRegistrationPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -47,6 +73,14 @@ export const FpcRegistrationPage: React.FC = () => {
   });
   const [completeInvitation] = useCompleteFpcInvitationMutation();
   const [uploadDocument] = useUploadDocumentMutation();
+  const { showPageLoading, withPageLoading } = usePageLoading();
+  const uploadQueue = useUploadQueue();
+  const formRef = useRef<FpcRegistrationFormHandle>(null);
+  const finalSubmitInFlightRef = useRef(false);
+  const uploadedStep4CacheRef = useRef(new WeakMap<File, UploadedPhotoRef>());
+  const uploadedStep5CacheRef = useRef(new WeakMap<File, StepFiveUploadResult>());
+  const step5IdempotencyCacheRef = useRef(new WeakMap<File, string>());
+  const uploadedStep6PhotoCacheRef = useRef(new WeakMap<File, UploadedPhotoRef>());
   const activeToken = rawToken;
 
   const [currentStep, setCurrentStep] = useState<number>(
@@ -58,6 +92,9 @@ export const FpcRegistrationPage: React.FC = () => {
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [stepSuccessMessage, setStepSuccessMessage] = useState<string | null>(null);
   const [finalErrorMessage, setFinalErrorMessage] = useState<string | null>(null);
+  const [pendingFiles, setPendingFiles] = useState<RegistrationPendingFiles>({});
+  const [submissionErrors, setSubmissionErrors] = useState<StepValidationError[]>([]);
+  const [validationTarget, setValidationTarget] = useState<ValidationTarget | null>(null);
 
   // Synchronous pre-read of stored step data in a single key resolution pass
   const [drafts, setDrafts] = useState<{
@@ -101,6 +138,31 @@ export const FpcRegistrationPage: React.FC = () => {
     };
   }, [activeToken]);
 
+  const effectiveDrafts = useMemo(() => {
+    return {
+      ...drafts,
+      step1: {
+        legalName: drafts.step1?.legalName || validationResult?.companyName || '',
+        cin: drafts.step1?.cin || '',
+        registrationNumber: drafts.step1?.registrationNumber || 'FPC-IND-001',
+        rocOffice: drafts.step1?.rocOffice || '',
+        dateOfIncorporation: drafts.step1?.dateOfIncorporation || '',
+        companyCategory:
+          drafts.step1?.companyCategory || 'Producer Company under Section 378A of CA 2013',
+        farmers: drafts.step1?.farmers || '',
+        employees: drafts.step1?.employees || '',
+        contactEmail: drafts.step1?.contactEmail || validationResult?.email || '',
+        contactMobile: drafts.step1?.contactMobile || validationResult?.phoneNumber || '',
+        website: drafts.step1?.website || '',
+      },
+    };
+  }, [drafts, validationResult]);
+
+  const validationSummary = useMemo(
+    () => evaluateStepStatuses(effectiveDrafts, { pendingFiles }),
+    [effectiveDrafts, pendingFiles]
+  );
+
   const goToStep = (stepNumber: number) => {
     setCurrentStep(stepNumber);
     setSearchParams((prev) => {
@@ -109,6 +171,70 @@ export const FpcRegistrationPage: React.FC = () => {
       return next;
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const captureActiveStepToMemory = () => {
+    const activeData = formRef.current?.getActiveStepData();
+    if (!activeData || !activeData.values || currentStep < 1 || currentStep > 7) {
+      return { nextDrafts: drafts, nextPendingFiles: pendingFiles };
+    }
+
+    let nextDrafts = { ...drafts };
+    let nextPendingFiles = { ...pendingFiles };
+
+    if (currentStep === 1) {
+      nextDrafts = { ...nextDrafts, step1: activeData.values as BasicDetailsFormValues };
+    } else if (currentStep === 2) {
+      nextDrafts = { ...nextDrafts, step2: activeData.values as LegalRegistrationFormValues };
+    } else if (currentStep === 3) {
+      nextDrafts = { ...nextDrafts, step3: activeData.values as FinancialInformationFormValues };
+    } else if (currentStep === 4) {
+      nextDrafts = { ...nextDrafts, step4: activeData.values as BoardOfDirectorsFormValues };
+      nextPendingFiles = {
+        ...nextPendingFiles,
+        step4: (activeData.files as DirectorDocumentsFileMap | undefined) ?? {},
+      };
+    } else if (currentStep === 5) {
+      nextDrafts = {
+        ...nextDrafts,
+        step5: {
+          ...(activeData.values as LogoDocumentsFormValues),
+          documentIds: drafts.step5?.documentIds ?? {},
+        },
+      };
+      nextPendingFiles = {
+        ...nextPendingFiles,
+        step5: (activeData.files as LogoDocumentsFileMap | undefined) ?? {},
+      };
+    } else if (currentStep === 6) {
+      nextDrafts = { ...nextDrafts, step6: activeData.values as AddressLocationFormValues };
+      nextPendingFiles = {
+        ...nextPendingFiles,
+        step6: (activeData.files as AddressLocationFileMap | undefined) ?? {},
+      };
+    } else if (currentStep === 7) {
+      nextDrafts = { ...nextDrafts, step7: activeData.values as BusinessActivitiesFormValues };
+    }
+
+    setDrafts(nextDrafts);
+    setPendingFiles(nextPendingFiles);
+    return { nextDrafts, nextPendingFiles };
+  };
+
+  /** Navigates freely between steps preserving all values and pending files without uploading. */
+  const handleStepNavigate = (targetStep: number) => {
+    if (targetStep === currentStep) return;
+    captureActiveStepToMemory();
+    goToStep(targetStep);
+  };
+
+  const navigateToValidationError = (err: StepValidationError) => {
+    if (currentStep !== err.step) {
+      captureActiveStepToMemory();
+    }
+    setValidationTarget({ nonce: Date.now() + Math.random(), error: err });
+    setFinalErrorMessage(`Step ${err.step} (${err.stepTitle}): ${err.message}`);
+    goToStep(err.step);
   };
 
   /**
@@ -123,7 +249,9 @@ export const FpcRegistrationPage: React.FC = () => {
   ) => {
     setStepSuccessMessage(null);
 
-    const result = await action();
+    const result = await withPageLoading(action, {
+      message: `Saving step ${stepNumber} of 8…`,
+    });
     if (!result.success) {
       throw new Error(result.message || 'We could not save this step. Please try again.');
     }
@@ -148,6 +276,104 @@ export const FpcRegistrationPage: React.FC = () => {
   const handleStepThreeSubmit = (values: FinancialInformationFormValues) =>
     runStep(3, () => invitationApi.submitStepThree(activeToken, values), values);
 
+  const prepareStepFourWithUploads = async (
+    values: BoardOfDirectorsFormValues,
+    files: DirectorDocumentsFileMap | undefined
+  ): Promise<BoardOfDirectorsFormValues> => {
+    const directors = (values.directors ?? []).map((director) => ({ ...director }));
+    const uploads = Object.values(files ?? {});
+    if (uploads.length === 0) {
+      return { ...values, directors };
+    }
+
+    const releasePageLoading = showPageLoading({
+      message: 'Uploading director identity documents…',
+    });
+
+    try {
+      const failedUploads: string[] = [];
+
+      uploadQueue.begin(
+        uploads
+          .filter((upload) => !uploadedStep4CacheRef.current.has(upload.file))
+          .map((upload) => ({
+            id: createUploadItemId(`${upload.documentType}:${upload.directorKey}`, upload.file),
+            fileName: upload.file.name,
+          }))
+      );
+
+      for (const upload of uploads) {
+        const itemId = createUploadItemId(
+          `${upload.documentType}:${upload.directorKey}`,
+          upload.file
+        );
+        const director = directors.find((d) => d.directorKey === upload.directorKey);
+        const cached = uploadedStep4CacheRef.current.get(upload.file);
+
+        if (cached && director) {
+          if (upload.field === 'aadhaarDocName') {
+            director.aadhaarDocName = cached.fileName;
+            director.aadhaarDocumentId = cached.documentId;
+          } else if (upload.field === 'panDocName') {
+            director.panDocName = cached.fileName;
+            director.panDocumentId = cached.documentId;
+          } else if (upload.field === 'voterIdDocName') {
+            director.voterIdDocName = cached.fileName;
+            director.voterIdDocumentId = cached.documentId;
+          }
+          continue;
+        }
+
+        uploadQueue.markUploading(itemId);
+
+        try {
+          const uploaded = await uploadDocument({
+            token: activeToken,
+            documentType: upload.documentType,
+            file: upload.file,
+            directorKey: upload.directorKey,
+          }).unwrap();
+
+          uploadedStep4CacheRef.current.set(upload.file, {
+            documentId: uploaded.documentId,
+            fileName: uploaded.fileName,
+          });
+
+          if (director) {
+            if (upload.field === 'aadhaarDocName') {
+              director.aadhaarDocName = uploaded.fileName;
+              director.aadhaarDocumentId = uploaded.documentId;
+            } else if (upload.field === 'panDocName') {
+              director.panDocName = uploaded.fileName;
+              director.panDocumentId = uploaded.documentId;
+            } else if (upload.field === 'voterIdDocName') {
+              director.voterIdDocName = uploaded.fileName;
+              director.voterIdDocumentId = uploaded.documentId;
+            }
+          }
+          uploadQueue.markUploaded(itemId);
+        } catch (err: unknown) {
+          const errorMessage =
+            (err as { data?: { message?: string }; message?: string })?.data?.message ||
+            (err as { message?: string })?.message ||
+            'Upload failed';
+          uploadQueue.markFailed(itemId, errorMessage);
+          failedUploads.push(`${upload.field}: ${errorMessage}`);
+        }
+      }
+
+      const savedStep: BoardOfDirectorsFormValues = { directors };
+      if (failedUploads.length > 0) {
+        setDrafts((prev) => ({ ...prev, step4: savedStep }));
+        throw new Error(`Some identity documents could not be uploaded:\n${failedUploads.join('\n')}`);
+      }
+
+      return savedStep;
+    } finally {
+      releasePageLoading();
+    }
+  };
+
   /**
    * Uploads each new director identity document against its stable director key, then
    * saves Step 4 with the returned document IDs. File objects never leave memory.
@@ -157,46 +383,68 @@ export const FpcRegistrationPage: React.FC = () => {
     files: DirectorDocumentsFileMap
   ) => {
     setStepSuccessMessage(null);
-
-    const directors = values.directors.map((director) => ({ ...director }));
-    const failedUploads: string[] = [];
-
-    for (const upload of Object.values(files)) {
-      try {
-        const uploaded = await uploadDocument({
-          token: activeToken,
-          documentType: upload.documentType,
-          file: upload.file,
-          directorKey: upload.directorKey,
-        }).unwrap();
-
-        const director = directors.find((d) => d.directorKey === upload.directorKey);
-        if (!director) continue;
-
-        if (upload.field === 'aadhaarDocName') {
-          director.aadhaarDocName = uploaded.fileName;
-          director.aadhaarDocumentId = uploaded.documentId;
-        } else if (upload.field === 'panDocName') {
-          director.panDocName = uploaded.fileName;
-          director.panDocumentId = uploaded.documentId;
-        } else if (upload.field === 'voterIdDocName') {
-          director.voterIdDocName = uploaded.fileName;
-          director.voterIdDocumentId = uploaded.documentId;
-        }
-      } catch (err: unknown) {
-        const errorMessage = (err as { data?: { message?: string }; message?: string })?.data?.message ||
-          (err as { message?: string })?.message ||
-          'Upload failed';
-        failedUploads.push(`${upload.field}: ${errorMessage}`);
-      }
-    }
-
-    // Preserve successful uploads in local draft state even if some uploads failed
-    const savedStep: BoardOfDirectorsFormValues = { directors };
+    const savedStep = await prepareStepFourWithUploads(values, files);
+    setPendingFiles((prev) => ({ ...prev, step4: {} }));
     await runStep(4, () => invitationApi.submitStepFour(activeToken, savedStep), savedStep);
+  };
 
-    if (failedUploads.length > 0) {
-      throw new Error(`Some identity documents could not be uploaded:\n${failedUploads.join('\n')}`);
+  const prepareStepFiveWithUploads = async (
+    values: LogoDocumentsFormValues,
+    files: LogoDocumentsFileMap | undefined
+  ): Promise<Partial<FpcLogoDocumentsFormData>> => {
+    const releasePageLoading = showPageLoading({ message: 'Uploading company documents…' });
+
+    try {
+      const pendingList = Object.entries(files ?? {}) as Array<[string, File | undefined]>;
+      uploadQueue.begin(
+        pendingList
+          .filter(([, file]) => !!file && !uploadedStep5CacheRef.current.has(file))
+          .map(([fieldKey, file]) => ({
+            id: createUploadItemId(fieldKey, file as File),
+            fileName: (file as File).name,
+          }))
+      );
+
+      const result = await resolveStepFiveDocumentUploads(
+        values,
+        files,
+        drafts.step5?.documentIds ?? {},
+        uploadedStep5CacheRef.current,
+        step5IdempotencyCacheRef.current,
+        async ({ fieldKey, documentType, file, expiryDate, amendmentNotes }) => {
+          const itemId = createUploadItemId(String(fieldKey), file);
+          uploadQueue.markUploading(itemId);
+          try {
+            const uploaded = await uploadDocument({
+              token: activeToken,
+              documentType,
+              file,
+              expiryDate,
+              amendmentNotes,
+            }).unwrap();
+            uploadQueue.markUploaded(itemId);
+            return { documentId: uploaded.documentId, fileName: uploaded.fileName };
+          } catch (err) {
+            uploadQueue.markFailed(itemId, err);
+            throw err;
+          }
+        }
+      );
+
+      const savedStep: Partial<FpcLogoDocumentsFormData> = {
+        ...values,
+        remarks: result.clearedRemarks,
+        documentIds: result.documentIds,
+      };
+
+      if (result.error) {
+        setDrafts((prev) => ({ ...prev, step5: savedStep }));
+        throw result.error;
+      }
+
+      return savedStep;
+    } finally {
+      releasePageLoading();
     }
   };
 
@@ -209,58 +457,120 @@ export const FpcRegistrationPage: React.FC = () => {
     files: LogoDocumentsFileMap
   ) => {
     setStepSuccessMessage(null);
-
-    const documentIds: Record<string, string> = { ...(drafts.step5?.documentIds ?? {}) };
-
-    for (const [field, file] of Object.entries(files) as Array<
-      [keyof LogoDocumentsFormValues, File | undefined]
-    >) {
-      const documentType = DOCUMENT_TYPE_BY_FIELD[field];
-      if (!file || !documentType) {
-        continue;
-      }
-
-      const expiryField = EXPIRY_FIELD_BY_FIELD[field];
-      const expiryDate = expiryField
-        ? formatDateToISO(values[expiryField] as string | undefined)
-        : undefined;
-
-      const uploaded = await uploadDocument({
-        token: activeToken,
-        documentType,
-        file,
-        expiryDate,
-      }).unwrap();
-
-      documentIds[field] = uploaded.documentId;
-    }
-
-    const savedStep: Partial<FpcLogoDocumentsFormData> = { ...values, documentIds };
+    const savedStep = await prepareStepFiveWithUploads(values, files);
+    setPendingFiles((prev) => ({ ...prev, step5: {} }));
     await runStep(5, () => invitationApi.submitStepFive(activeToken, savedStep), savedStep);
   };
 
-  const handleStepSixSubmit = (values: AddressLocationFormValues) =>
-    runStep(6, () => invitationApi.submitStepSix(activeToken, values), values);
+  const prepareStepSixWithUpload = async (
+    values: AddressLocationFormValues,
+    files?: AddressLocationFileMap
+  ): Promise<AddressLocationFormValues> => {
+    const releasePageLoading = showPageLoading({ message: 'Uploading business location photo…' });
+
+    try {
+      const pendingPhoto =
+        files?.premisesPhoto && !uploadedStep6PhotoCacheRef.current.has(files.premisesPhoto)
+          ? files.premisesPhoto
+          : null;
+      uploadQueue.begin(
+        pendingPhoto
+          ? [{ id: createUploadItemId('premisesPhoto', pendingPhoto), fileName: pendingPhoto.name }]
+          : []
+      );
+
+      return await resolveStepSixPhotoDraft(
+        values,
+        files,
+        uploadedStep6PhotoCacheRef.current,
+        async (file, documentType) => {
+          const itemId = createUploadItemId('premisesPhoto', file);
+          uploadQueue.markUploading(itemId);
+          try {
+            const uploaded = await uploadDocument({
+              token: activeToken,
+              documentType,
+              file,
+            }).unwrap();
+            uploadQueue.markUploaded(itemId);
+            return { documentId: uploaded.documentId, fileName: uploaded.fileName };
+          } catch (err) {
+            uploadQueue.markFailed(itemId, err);
+            throw err;
+          }
+        }
+      );
+    } finally {
+      releasePageLoading();
+    }
+  };
+
+  const handleStepSixSubmit = async (
+    values: AddressLocationFormValues,
+    files?: AddressLocationFileMap
+  ) => {
+    setStepSuccessMessage(null);
+    const savedStep = await prepareStepSixWithUpload(values, files);
+    setPendingFiles((prev) => ({ ...prev, step6: {} }));
+    await runStep(6, () => invitationApi.submitStepSix(activeToken, savedStep), savedStep);
+  };
 
   const handleStepSevenSubmit = (values: BusinessActivitiesFormValues) =>
     runStep(7, () => invitationApi.submitStepSeven(activeToken, values), values);
 
   const handleFinalSubmit = async () => {
-    if (isFinalSubmitting) return;
+    if (finalSubmitInFlightRef.current) return;
+
+    // 1. Strict client-side validation across all 7 steps before uploading or calling complete
+    const validationErrors = validateCompleteRegistration(effectiveDrafts, { pendingFiles });
+    if (validationErrors.length > 0) {
+      setSubmissionErrors(validationErrors);
+      navigateToValidationError(validationErrors[0]);
+      return;
+    }
+
+    setSubmissionErrors([]);
+    setValidationTarget(null);
+    finalSubmitInFlightRef.current = true;
 
     setIsFinalSubmitting(true);
     setStepSuccessMessage(null);
     setFinalErrorMessage(null);
+    const releasePageLoading = showPageLoading({
+      message: 'Submitting your registration application…',
+    });
 
     try {
       if (activeToken) {
-        // Collect verified data from all steps for atomic server-side persistence
-        const step1 = drafts.step1 || invitationApi.getStepOneData(activeToken);
+        // 2. Collect latest drafts and upload any still-pending in-memory files from Steps 4/5/6
+        const step1 = effectiveDrafts.step1 || invitationApi.getStepOneData(activeToken);
         const step2 = drafts.step2 || invitationApi.getStepTwoData(activeToken);
         const step3 = drafts.step3 || invitationApi.getStepThreeData(activeToken);
-        const step4 = drafts.step4 || invitationApi.getStepFourData(activeToken);
-        const step5 = drafts.step5 || invitationApi.getStepFiveData(activeToken);
-        const step6 = drafts.step6 || invitationApi.getStepSixData(activeToken);
+        let step4 = drafts.step4 || invitationApi.getStepFourData(activeToken);
+        let step5 = drafts.step5 || invitationApi.getStepFiveData(activeToken);
+        let step6 = drafts.step6 || invitationApi.getStepSixData(activeToken);
+        const step7 = drafts.step7 || invitationApi.getStepSevenData(activeToken);
+
+        if (pendingFiles.step4 && Object.keys(pendingFiles.step4).length > 0 && step4) {
+          step4 = await prepareStepFourWithUploads(step4 as BoardOfDirectorsFormValues, pendingFiles.step4);
+          setPendingFiles((prev) => ({ ...prev, step4: {} }));
+          setDrafts((prev) => ({ ...prev, step4 }));
+          await invitationApi.submitStepFour(activeToken, step4 as FpcBoardOfDirectorsFormData);
+        }
+
+        if (pendingFiles.step5 && Object.keys(pendingFiles.step5).length > 0 && step5) {
+          step5 = await prepareStepFiveWithUploads(step5 as LogoDocumentsFormValues, pendingFiles.step5);
+          setPendingFiles((prev) => ({ ...prev, step5: {} }));
+          setDrafts((prev) => ({ ...prev, step5 }));
+          await invitationApi.submitStepFive(activeToken, step5);
+        }
+
+        if (pendingFiles.step6?.premisesPhoto && step6) {
+          step6 = await prepareStepSixWithUpload(step6 as AddressLocationFormValues, pendingFiles.step6);
+          setPendingFiles((prev) => ({ ...prev, step6: {} }));
+          setDrafts((prev) => ({ ...prev, step6 }));
+          await invitationApi.submitStepSix(activeToken, step6 as FpcAddressLocationFormData);
+        }
 
         const primaryBank = step3?.bankAccounts?.[0];
         const address2Parts = [step6?.block, step6?.village].filter(Boolean);
@@ -328,9 +638,30 @@ export const FpcRegistrationPage: React.FC = () => {
             expiryDate: formatDateToISO(step5.fertilizerLicenseExpiryDate),
           });
         }
+        if (step5?.rocDocName) {
+          documents.push({
+            documentType: CANONICAL_DOCUMENT_TYPES.RocStatutoryFiling,
+            fileName: step5.rocDocName,
+            documentId: step5DocumentIds.rocDocName,
+          });
+        }
+        if (step5?.moaDocName) {
+          documents.push({
+            documentType: CANONICAL_DOCUMENT_TYPES.MemorandumOfAssociation,
+            fileName: step5.moaDocName,
+            documentId: step5DocumentIds.moaDocName,
+          });
+        }
+        if (step5?.aoaDocName) {
+          documents.push({
+            documentType: CANONICAL_DOCUMENT_TYPES.ArticlesOfAssociation,
+            fileName: step5.aoaDocName,
+            documentId: step5DocumentIds.aoaDocName,
+          });
+        }
         if (step5?.moaAoaDocName) {
           documents.push({
-            documentType: 'MoaAoa',
+            documentType: CANONICAL_DOCUMENT_TYPES.MoaAoa,
             fileName: step5.moaAoaDocName,
             documentId: step5DocumentIds.moaAoaDocName,
           });
@@ -340,6 +671,13 @@ export const FpcRegistrationPage: React.FC = () => {
             documentType: 'BoardResolution',
             fileName: step5.boardResolutionDocName,
             documentId: step5DocumentIds.boardResolutionDocName,
+          });
+        }
+        if (step6?.premisesPhotoName) {
+          documents.push({
+            documentType: CANONICAL_DOCUMENT_TYPES.BusinessLocationPhoto,
+            fileName: step6.premisesPhotoName,
+            documentId: step6.premisesPhotoId,
           });
         }
 
@@ -382,7 +720,7 @@ export const FpcRegistrationPage: React.FC = () => {
           step4,
           step5,
           step6,
-          step7: drafts.step7 || invitationApi.getStepSevenData(activeToken),
+          step7,
         };
 
         const result = await onboardingSyncService.submitOnboarding(
@@ -420,11 +758,19 @@ export const FpcRegistrationPage: React.FC = () => {
       await invitationApi.submitFinalReview(activeToken);
       setIsSubmitted(true);
     } catch (err: unknown) {
-      // Stay on the review step and explain the failure instead of showing a false success screen.
-      setFinalErrorMessage(
-        resolveErrorMessage(err, 'We could not submit your onboarding application. Please try again.')
-      );
+      // Stay/navigate directly to any field-level server validation error so the user can fix it.
+      const serverStepErrors = mapServerErrorsToStepErrors(err, effectiveDrafts);
+      if (serverStepErrors.length > 0) {
+        setSubmissionErrors(serverStepErrors);
+        navigateToValidationError(serverStepErrors[0]);
+      } else {
+        setFinalErrorMessage(
+          resolveErrorMessage(err, 'We could not submit your onboarding application. Please try again.')
+        );
+      }
     } finally {
+      releasePageLoading();
+      finalSubmitInFlightRef.current = false;
       setIsFinalSubmitting(false);
     }
   };
@@ -513,8 +859,6 @@ export const FpcRegistrationPage: React.FC = () => {
     nominatedAdmin: validationResult.nominatedAdmin || '',
     email: validationResult.email || '',
     phoneNumber: validationResult.phoneNumber || '',
-    state: validationResult.state || '',
-    district: validationResult.district || '',
     createdAt: '',
     expiresAt: validationResult.expiresAtUtc || '',
     status: 'pending',
@@ -575,7 +919,8 @@ export const FpcRegistrationPage: React.FC = () => {
           {/* Stepper bar */}
           <OnboardingStepper
             currentStep={currentStep}
-            onStepClick={(step) => goToStep(step)}
+            stepStatuses={validationSummary.stepStatuses}
+            onStepClick={handleStepNavigate}
           />
 
           {/* Step Success Feedback */}
@@ -594,7 +939,7 @@ export const FpcRegistrationPage: React.FC = () => {
           {/* Unified 8-Step Registration Form */}
           {!isSubmitted && (
             <>
-              {currentStep === 8 && finalErrorMessage && (
+              {finalErrorMessage && (
                 <Alert
                   tone="danger"
                   variant="card"
@@ -605,11 +950,25 @@ export const FpcRegistrationPage: React.FC = () => {
                 </Alert>
               )}
 
+              <ValidationErrorSummary
+                errors={submissionErrors}
+                activeError={validationTarget?.error}
+                onSelectError={navigateToValidationError}
+                onDismiss={() => setSubmissionErrors([])}
+              />
+
+              <UploadQueueList items={uploadQueue.items} onClear={uploadQueue.clear} />
+
               <FpcRegistrationForm
+                ref={formRef}
                 mode="editable"
                 currentStep={currentStep}
-                onStepChange={(step) => goToStep(step)}
+                onStepChange={handleStepNavigate}
                 drafts={drafts}
+                pendingFiles={pendingFiles}
+                stepStatuses={validationSummary.stepStatuses}
+                errorsByStep={validationSummary.errorsByStep}
+                validationTarget={validationTarget}
                 invitation={invitation}
                 onStepOneSubmit={handleStepOneSubmit}
                 onStepTwoSubmit={handleStepTwoSubmit}

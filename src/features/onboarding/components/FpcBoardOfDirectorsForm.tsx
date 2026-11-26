@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useState } from 'react';
+import { forwardRef, useImperativeHandle, useMemo, useState, type FormEvent } from 'react';
 import { useFieldArray, useWatch, Controller } from 'react-hook-form';
 import { Plus } from 'lucide-react';
 import { Card } from '../../../shared/components/Card';
@@ -18,7 +18,13 @@ import {
   boardOfDirectorsSchema,
   type BoardOfDirectorsFormValues,
 } from '../schemas/boardOfDirectors.schema';
-import type { FpcBoardOfDirectorsFormData, FpcDirector, StepFormHandle } from '../types';
+import type {
+  FpcBoardOfDirectorsFormData,
+  FpcDirector,
+  StepFormHandle,
+  StepValidationError,
+  ValidationTarget,
+} from '../types';
 import { directorGuidance } from '../constants/fieldGuidance';
 import {
   DIRECTOR_IDENTITY_DOCUMENTS,
@@ -26,9 +32,11 @@ import {
   type DirectorDocumentNameField,
   type DirectorDocumentsFileMap,
 } from '../constants/documentTypes';
+import { useStepValidationTarget } from '../hooks/useStepValidationTarget';
 
 export interface FpcBoardOfDirectorsFormProps {
   initialData?: Partial<FpcBoardOfDirectorsFormData> | null;
+  initialPendingFiles?: DirectorDocumentsFileMap;
   onSubmit: (
     values: BoardOfDirectorsFormValues,
     files: DirectorDocumentsFileMap
@@ -40,6 +48,8 @@ export interface FpcBoardOfDirectorsFormProps {
   fpcId?: string;
   /** Present during token-based onboarding; enables saved-file previews. */
   invitationToken?: string;
+  stepErrors?: StepValidationError[];
+  validationTarget?: ValidationTarget | null;
 }
 
 const DESIGNATION_OPTIONS = [
@@ -137,12 +147,15 @@ export const FpcBoardOfDirectorsForm = forwardRef<
   FpcBoardOfDirectorsFormProps
 >(({
   initialData,
+  initialPendingFiles,
   onSubmit,
   onPreviousStep,
   isReadOnly = false,
   onNextStep,
   fpcId,
   invitationToken,
+  stepErrors,
+  validationTarget,
 }, ref) => {
   const defaultDirectors = isReadOnly
     ? []
@@ -166,7 +179,6 @@ export const FpcBoardOfDirectorsForm = forwardRef<
   const {
     register,
     control,
-    handleSubmit,
     getValues,
     setError,
     setValue,
@@ -178,16 +190,28 @@ export const FpcBoardOfDirectorsForm = forwardRef<
     resetOptions: { keepDirtyValues: true },
   });
 
+  useStepValidationTarget(4, setError, stepErrors, validationTarget);
+
   const { fields, append, remove } = useFieldArray({
     control,
     name: 'directors',
   });
 
-  // Thumbnails for image uploads, keyed per director row and per document slot.
-  const { previews: filePreviews, setFile: setFilePreview, clearFile } = useFilePreviews();
+  const initialPreviewMap = useMemo(() => {
+    const map: Record<string, File> = {};
+    if (initialPendingFiles) {
+      for (const [key, upload] of Object.entries(initialPendingFiles)) {
+        if (upload?.file) map[key] = upload.file;
+      }
+    }
+    return map;
+  }, [initialPendingFiles]);
 
-  // Selected identity-document files stay in memory until Step 4 is submitted.
-  const [directorFiles, setDirectorFiles] = useState<DirectorDocumentsFileMap>({});
+  // Thumbnails for image uploads, keyed per director row and per document slot.
+  const { previews: filePreviews, setFile: setFilePreview, clearFile } = useFilePreviews(initialPreviewMap);
+
+  // Selected identity-document files stay in memory until Step 4 is submitted or Final Submit runs.
+  const [directorFiles, setDirectorFiles] = useState<DirectorDocumentsFileMap>(() => initialPendingFiles ?? {});
 
   useImperativeHandle(ref, () => ({
     getDraftValues: () => getValues(),
@@ -271,13 +295,14 @@ export const FpcBoardOfDirectorsForm = forwardRef<
     return null;
   };
 
-  const submit = handleSubmit(async (values) => {
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
     try {
-      await onSubmit(values, directorFiles);
+      await onSubmit(getValues(), directorFiles);
     } catch (err: unknown) {
       applyServerErrors(err, setError);
     }
-  });
+  };
 
   const watchedDirectors = useWatch({ control, name: 'directors' });
 
@@ -633,6 +658,15 @@ export const FpcBoardOfDirectorsForm = forwardRef<
                     director={liveDirector}
                     control={control}
                     setValue={setValue}
+                    forceOpen={
+                      (validationTarget?.error.step === 4 &&
+                        validationTarget.error.directorKey === liveDirector.directorKey) ||
+                      Boolean(
+                        directorErrors?.aadhaarDocName ||
+                          directorErrors?.panDocName ||
+                          directorErrors?.voterIdDocName
+                      )
+                    }
                     errors={{
                       aadhaarDocName: directorErrors?.aadhaarDocName,
                       panDocName: directorErrors?.panDocName,
@@ -658,6 +692,7 @@ export const FpcBoardOfDirectorsForm = forwardRef<
           {/* Add Director Dashed Button */}
           {!isReadOnly && (
             <Button
+              id="fpc-add-director"
               type="button"
               variant="outline"
               disabled={fields.length >= 20}

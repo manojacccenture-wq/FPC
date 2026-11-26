@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle } from 'react';
+import { forwardRef, useImperativeHandle, type FormEvent } from 'react';
 import { Controller } from 'react-hook-form';
 import { ChevronRight } from 'lucide-react';
 import { Card } from '../../../shared/components/Card';
@@ -8,8 +8,15 @@ import { DatePicker } from '../../../shared/components/DatePicker';
 import { Button } from '../../../shared/components/Button';
 import { useFpcForm, applyServerErrors, FormServerError } from '../../../shared/forms';
 import { basicDetailsSchema, type BasicDetailsFormValues } from '../schemas/basicDetails.schema';
-import type { FpcInvitation, FpcBasicDetailsFormData, StepFormHandle } from '../types';
+import type {
+  FpcInvitation,
+  FpcBasicDetailsFormData,
+  StepFormHandle,
+  StepValidationError,
+  ValidationTarget,
+} from '../types';
 import { basicDetailsGuidance } from '../constants/fieldGuidance';
+import { useStepValidationTarget } from '../hooks/useStepValidationTarget';
 
 export interface FpcBasicDetailsFormProps {
   invitation: FpcInvitation;
@@ -18,19 +25,9 @@ export interface FpcBasicDetailsFormProps {
   onBackToLogin?: () => void;
   isReadOnly?: boolean;
   onNextStep?: () => void;
+  stepErrors?: StepValidationError[];
+  validationTarget?: ValidationTarget | null;
 }
-
-const ROC_OFFICES = [
-  { value: 'ROC Cuttack', label: 'ROC Cuttack' },
-  { value: 'ROC Kolkata', label: 'ROC Kolkata' },
-  { value: 'ROC Patna', label: 'ROC Patna' },
-  { value: 'ROC Ranchi', label: 'ROC Ranchi' },
-  { value: 'ROC Delhi', label: 'ROC Delhi' },
-  { value: 'ROC Mumbai', label: 'ROC Mumbai' },
-  { value: 'ROC Bangalore', label: 'ROC Bangalore' },
-  { value: 'ROC Hyderabad', label: 'ROC Hyderabad' },
-  { value: 'ROC Chennai', label: 'ROC Chennai' },
-];
 
 const COMPANY_CATEGORIES = [
   {
@@ -54,20 +51,20 @@ export const FpcBasicDetailsForm = forwardRef<StepFormHandle<BasicDetailsFormVal
   onBackToLogin,
   isReadOnly = false,
   onNextStep,
+  stepErrors,
+  validationTarget,
 }, ref) => {
-  const defaultRoc = invitation.state === 'Odisha' ? 'ROC Cuttack' : 'ROC Kolkata';
-  const stateCode = invitation.state?.toUpperCase() === 'ODISHA' ? 'ODI' : 'IND';
   const defaultRegNumber =
     initialData?.registrationNumber ||
     (invitation as unknown as { registrationNumber?: string })?.registrationNumber ||
     (invitation as unknown as { code?: string })?.code ||
-    `FPC-${stateCode}-001`;
+    'FPC-IND-001';
 
   const formValues: BasicDetailsFormValues = {
     legalName: initialData?.legalName || invitation.companyName || '',
     cin: initialData?.cin || '',
     registrationNumber: defaultRegNumber,
-    rocOffice: initialData?.rocOffice || defaultRoc,
+    rocOffice: initialData?.rocOffice || '',
     dateOfIncorporation: initialData?.dateOfIncorporation || '',
     companyCategory: initialData?.companyCategory || 'Producer Company under Section 378A of CA 2013',
     farmers: initialData?.farmers || '',
@@ -81,7 +78,6 @@ export const FpcBasicDetailsForm = forwardRef<StepFormHandle<BasicDetailsFormVal
   const {
     control,
     register,
-    handleSubmit,
     getValues,
     setError,
     formState: { errors, isSubmitting },
@@ -92,17 +88,22 @@ export const FpcBasicDetailsForm = forwardRef<StepFormHandle<BasicDetailsFormVal
     resetOptions: { keepDirtyValues: true },
   });
 
+  useStepValidationTarget(1, setError, stepErrors, validationTarget);
+
   useImperativeHandle(ref, () => ({
     getDraftValues: () => getValues(),
   }), [getValues]);
 
-  const submit = handleSubmit(async (values) => {
+  // Step navigation/draft save does not block on incomplete required fields;
+  // full strict validation runs at Step 8 Final Submission.
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
     try {
-      await onSubmit(values);
+      await onSubmit(getValues());
     } catch (err: unknown) {
       applyServerErrors(err, setError);
     }
-  });
+  };
 
   return (
     <form onSubmit={submit} className="space-y-6" noValidate>
@@ -166,25 +167,15 @@ export const FpcBasicDetailsForm = forwardRef<StepFormHandle<BasicDetailsFormVal
             error={errors.registrationNumber?.message}
             {...register('registrationNumber')}
           />
-          <Controller
-            control={control}
-            name="rocOffice"
-            render={({ field }) => (
-              <Select
-                id="fpc-roc-office"
-                guidance={basicDetailsGuidance.rocOffice}
-                label="ROC office *"
-                required
-                disabled={isReadOnly}
-                options={ROC_OFFICES}
-                placeholder="Select ROC office"
-                trailingIcon={<ChevronRight className="w-4 h-4 text-neutral-400 stroke-[2]" />}
-                error={errors.rocOffice?.message}
-                value={field.value}
-                onChange={(e) => field.onChange(e.target.value)}
-                onBlur={field.onBlur}
-              />
-            )}
+          <Input
+            id="fpc-roc-office"
+            guidance={basicDetailsGuidance.rocOffice}
+            label="ROC office *"
+            required
+            disabled={isReadOnly}
+            placeholder="Enter ROC office"
+            error={errors.rocOffice?.message}
+            {...register('rocOffice')}
           />
 
           {/* Row 3: Date of Incorporation & Company Category */}

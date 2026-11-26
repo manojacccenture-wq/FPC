@@ -64,6 +64,7 @@ export interface FpcDocumentVersionItemDto {
   supersededAtUtc?: string | null;
   uploaderName?: string | null;
   fileSizeBytes?: number | null;
+  contentType?: string | null;
 }
 
 export interface LegacyDocumentAttachmentDto {
@@ -77,6 +78,9 @@ export interface LegacyDocumentAttachmentDto {
   expiryDate?: string | null;
   isPreservedLegacy: boolean;
   notice: string;
+  hasStoredFile?: boolean;
+  fileSizeBytes?: number | null;
+  contentType?: string | null;
 }
 
 export interface FpcDocumentHistoryResponseDto {
@@ -166,6 +170,7 @@ export interface RejectFpcRequest {
 export interface UploadFpcDocumentRequest {
   fpcId: string;
   formData: FormData;
+  idempotencyKey?: string;
 }
 
 export interface UploadedFpcDocumentDto {
@@ -175,6 +180,11 @@ export interface UploadedFpcDocumentDto {
   contentType: string;
   sizeBytes: number;
   expiryDate?: string | null;
+  directorKey?: string | null;
+  versionNumber?: number | null;
+  isLatest?: boolean | null;
+  documentSlotKey?: string | null;
+  amendmentNotes?: string | null;
 }
 
 export interface ApiResponse<T> {
@@ -275,10 +285,11 @@ export const fpcApi = baseApi.injectEndpoints({
     }),
 
     uploadFpcDocument: builder.mutation<ApiResponse<UploadedFpcDocumentDto>, UploadFpcDocumentRequest>({
-      query: ({ fpcId, formData }) => ({
+      query: ({ fpcId, formData, idempotencyKey }) => ({
         url: FPC_ENDPOINTS.DOCUMENTS(fpcId),
         method: 'POST',
         body: formData,
+        headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
       }),
       invalidatesTags: (_result, _error, { fpcId }) => [
         { type: TAG_TYPES.Fpc, id: fpcId },
@@ -296,6 +307,7 @@ export const fpcApi = baseApi.injectEndpoints({
       transformResponse: (response: ApiResponse<FpcDocumentHistoryResponseDto>) =>
         response.data,
       providesTags: (_result, _error, { fpcId, documentSlotKey }) => [
+        { type: TAG_TYPES.Fpc, id: fpcId },
         { type: TAG_TYPES.Fpc, id: `${fpcId}-${documentSlotKey}` },
       ],
       keepUnusedDataFor: 300,

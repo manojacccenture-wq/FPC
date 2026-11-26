@@ -1,6 +1,6 @@
-import { forwardRef, useImperativeHandle, useState } from 'react';
+import { forwardRef, useImperativeHandle, useState, type FormEvent } from 'react';
 import { Controller } from 'react-hook-form';
-import { Upload, Eye, Download, History } from 'lucide-react';
+import { Upload, Eye, Download, History, AlertCircle } from 'lucide-react';
 import { Card } from '../../../shared/components/Card';
 import { Button } from '../../../shared/components/Button';
 import { Badge } from '../../../shared/components/Badge';
@@ -16,10 +16,22 @@ import {
   logoDocumentsSchema,
   type LogoDocumentsFormValues,
 } from '../schemas/logoDocuments.schema';
-import type { FpcLogoDocumentsFormData, StepFormHandle } from '../types';
+import type {
+  FpcLogoDocumentsFormData,
+  StepFormHandle,
+  StepValidationError,
+  ValidationTarget,
+} from '../types';
 import { logoDocumentsGuidance } from '../constants/fieldGuidance';
 import { buildSlotKey } from '../constants/documentTypes';
+import {
+  MAX_COMPANY_LOGO_MB,
+  MAX_STATUTORY_PDF_MB,
+  validateCompanyLogoFile,
+  validateStatutoryPdfFile,
+} from '../utils/documentUpload';
 import { DocumentVersionHistoryModal } from './DocumentVersionHistoryModal';
+import { useStepValidationTarget } from '../hooks/useStepValidationTarget';
 
 /** Selected files held in component state only; never persisted to storage. */
 export type LogoDocumentsFileMap = Partial<Record<keyof LogoDocumentsFormValues, File>>;
@@ -32,6 +44,7 @@ export interface StoredFpcDocument {
   storagePath?: string | null;
   uploadStatus?: string | null;
   documentSlotKey?: string | null;
+  directorKey?: string | null;
   versionNumber?: number | null;
   isLatest?: boolean | null;
   amendmentNotes?: string | null;
@@ -39,19 +52,24 @@ export interface StoredFpcDocument {
 
 export interface FpcLogoDocumentsFormProps {
   initialData?: Partial<FpcLogoDocumentsFormData> | null;
+  initialPendingFiles?: LogoDocumentsFileMap;
   onSubmit: (values: LogoDocumentsFormValues, files: LogoDocumentsFileMap) => Promise<void> | void;
   onPreviousStep: () => void;
   isReadOnly?: boolean;
   onNextStep?: () => void;
   fpcId?: string;
   storedDocuments?: StoredFpcDocument[] | null;
+  stepErrors?: StepValidationError[];
+  validationTarget?: ValidationTarget | null;
 }
 
+type Step5FieldKey = Exclude<keyof LogoDocumentsFormValues, 'remarks'>;
+
 interface StatutoryDocConfig {
-  key: keyof LogoDocumentsFormValues;
+  key: Step5FieldKey;
   title: string;
   documentType: string;
-  expiryKey?: keyof LogoDocumentsFormValues;
+  expiryKey?: Step5FieldKey;
   expiryLabel?: string;
 }
 
@@ -80,7 +98,9 @@ const STATUTORY_DOCUMENTS: StatutoryDocConfig[] = [
     expiryKey: 'fertilizerLicenseExpiryDate',
     expiryLabel: 'Fertilizer License Expiry Date',
   },
-  { key: 'moaAoaDocName', title: 'ROC MOA & AOA Documents', documentType: 'MoaAoa' },
+  { key: 'rocDocName', title: 'ROC Documents', documentType: 'RocStatutoryFiling' },
+  { key: 'moaDocName', title: 'MOA Documents', documentType: 'MemorandumOfAssociation' },
+  { key: 'aoaDocName', title: 'AOA Documents', documentType: 'ArticlesOfAssociation' },
   { key: 'boardResolutionDocName', title: 'Board Resolution / Supporting Documents', documentType: 'BoardResolution' },
 ];
 
@@ -89,12 +109,15 @@ export const FpcLogoDocumentsForm = forwardRef<
   FpcLogoDocumentsFormProps
 >(({
   initialData,
+  initialPendingFiles,
   onSubmit,
   onPreviousStep,
   isReadOnly = false,
   onNextStep,
   fpcId,
   storedDocuments,
+  stepErrors,
+  validationTarget,
 }, ref) => {
   const [triggerGetContent, { isLoading: isFetchingContent }] = useLazyGetFpcDocumentContentQuery();
 
@@ -169,11 +192,14 @@ export const FpcLogoDocumentsForm = forwardRef<
 
   // Preview URLs are UI-only state; the file names themselves live in React Hook Form.
   // The hook owns every object URL and revokes them on unmount, so no step keeps its own.
-  const { previews, setFile: setPreviewFile } = useFilePreviews();
+  const { previews, setFile: setPreviewFile } = useFilePreviews(
+    initialPendingFiles?.logoFileName ? { logo: initialPendingFiles.logoFileName } : undefined
+  );
 
-  // The actual File objects stay in memory and are uploaded on submit. They are never
-  // written to Redux persistence, localStorage or IndexedDB.
-  const [selectedFiles, setSelectedFiles] = useState<LogoDocumentsFileMap>({});
+  // The actual File objects stay in memory and are uploaded on explicit save/final submit.
+  // They are never written to Redux persistence, localStorage or IndexedDB.
+  const [selectedFiles, setSelectedFiles] = useState<LogoDocumentsFileMap>(() => initialPendingFiles ?? {});
+  const [cardFileErrors, setCardFileErrors] = useState<Record<string, string>>({});
 
   const rememberFile = (field: keyof LogoDocumentsFormValues, file: File | null) => {
     setSelectedFiles((previous) => {
@@ -197,6 +223,12 @@ export const FpcLogoDocumentsForm = forwardRef<
   // shared ImagePreview, which handles a failed/unreachable saved image itself.
   const displayLogoUrl = previews.logo || serverLogoUrl;
 
+  const legacyMoaAoaDoc = storedDocuments?.find(
+    (d) => d.documentType.toLowerCase() === 'moaaoa' || d.documentType.toLowerCase() === 'moaandaoa'
+  );
+  const legacyMoaAoaFileName = legacyMoaAoaDoc?.fileName || initialData?.moaAoaDocName;
+  const legacyMoaAoaDocId = legacyMoaAoaDoc?.id || initialData?.documentIds?.moaAoaDocName;
+
   const formValues: LogoDocumentsFormValues = {
     logoFileName: initialData?.logoFileName || '',
     incorporationCertName: initialData?.incorporationCertName || '',
@@ -208,15 +240,19 @@ export const FpcLogoDocumentsForm = forwardRef<
     seedLicenseExpiryDate: initialData?.seedLicenseExpiryDate || '',
     fertilizerLicenseName: initialData?.fertilizerLicenseName || '',
     fertilizerLicenseExpiryDate: initialData?.fertilizerLicenseExpiryDate || '',
+    rocDocName: initialData?.rocDocName || '',
+    moaDocName: initialData?.moaDocName || '',
+    aoaDocName: initialData?.aoaDocName || '',
     moaAoaDocName: initialData?.moaAoaDocName || '',
     boardResolutionDocName: initialData?.boardResolutionDocName || '',
+    remarks: initialData?.remarks || {},
   };
 
   // ZERO useEffect for form values: initial values populated directly during component mount
   const {
     control,
-    handleSubmit,
     getValues,
+    setValue,
     setError,
     formState: { errors, isSubmitting },
   } = useFpcForm<LogoDocumentsFormValues>({
@@ -226,18 +262,21 @@ export const FpcLogoDocumentsForm = forwardRef<
     resetOptions: { keepDirtyValues: true },
   });
 
+  useStepValidationTarget(5, setError, stepErrors, validationTarget);
+
   useImperativeHandle(ref, () => ({
     getDraftValues: () => getValues(),
     getDraftFiles: () => selectedFiles,
   }), [getValues, selectedFiles]);
 
-  const submit = handleSubmit(async (values) => {
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
     try {
-      await onSubmit(values, selectedFiles);
+      await onSubmit(getValues(), selectedFiles);
     } catch (err: unknown) {
       applyServerErrors(err, setError);
     }
-  });
+  };
 
   return (
     <form onSubmit={submit} className="space-y-6" noValidate>
@@ -307,6 +346,17 @@ export const FpcLogoDocumentsForm = forwardRef<
                       onChange={(e) => {
                         const file = e.target.files?.[0];
                         if (!file) return;
+                        const validationMsg = validateCompanyLogoFile(file);
+                        if (validationMsg) {
+                          setCardFileErrors((prev) => ({ ...prev, logoFileName: validationMsg }));
+                          e.target.value = '';
+                          return;
+                        }
+                        setCardFileErrors((prev) => {
+                          const next = { ...prev };
+                          delete next.logoFileName;
+                          return next;
+                        });
                         field.onChange(file.name);
                         rememberFile('logoFileName', file);
                         setPreviewFile('logo', file);
@@ -323,8 +373,14 @@ export const FpcLogoDocumentsForm = forwardRef<
                       </span>
                     </div>
                     <small className="text-secondary mt-1 ml-9.5 block">
-                      PNG, JPG, WebP • Max file size 2 MB
+                      PNG, JPG, WebP • Max file size {MAX_COMPANY_LOGO_MB} MB
                     </small>
+                    {cardFileErrors.logoFileName && (
+                      <p className="text-xs text-danger mt-1.5 ml-9.5 flex items-center gap-1">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>{cardFileErrors.logoFileName}</span>
+                      </p>
+                    )}
                   </label>
                 )}
               />
@@ -338,7 +394,7 @@ export const FpcLogoDocumentsForm = forwardRef<
             Statutory Document Attachments
           </h4>
 
-          {/* 2-Column Grid for the 8 Documents */}
+          {/* 2-Column Grid for the 10 Statutory Documents */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {STATUTORY_DOCUMENTS.map((doc) => (
               <Controller
@@ -349,12 +405,15 @@ export const FpcLogoDocumentsForm = forwardRef<
                   const matchingDoc = storedDocuments?.find(
                     (d) => d.documentType.toLowerCase() === doc.documentType.toLowerCase()
                   );
-                  const effectiveFileName = field.value || matchingDoc?.fileName;
+                  const pendingFile = selectedFiles[doc.key];
+                  const effectiveFileName =
+                    (typeof field.value === 'string' && field.value) || matchingDoc?.fileName;
                   const isUploaded = Boolean(effectiveFileName);
                   const expiryGuidance = doc.expiryKey
                     ? logoDocumentsGuidance[doc.expiryKey]
                     : undefined;
                   const docId = matchingDoc?.id || initialData?.documentIds?.[doc.key];
+                  const cardError = cardFileErrors[doc.key];
 
                   return (
                     <div className="rounded-2xl border border-neutral-200/80 p-5 bg-white space-y-3.5 shadow-2xs">
@@ -386,10 +445,17 @@ export const FpcLogoDocumentsForm = forwardRef<
                         </div>
                       </div>
 
-                      {/* Subtext info */}
-                      <p className="text-xs text-secondary truncate">
-                        {effectiveFileName || 'No document file uploaded yet.'}
-                      </p>
+                      {/* Subtext info + Active Version Remarks */}
+                      <div className="space-y-1">
+                        <p className="text-xs text-secondary truncate">
+                          {effectiveFileName || 'No document file uploaded yet.'}
+                        </p>
+                        {!pendingFile && matchingDoc?.amendmentNotes && (
+                          <p className="text-[11px] text-neutral-600 italic truncate">
+                            Remarks: &ldquo;{matchingDoc.amendmentNotes}&rdquo;
+                          </p>
+                        )}
+                      </div>
 
                       {/* Readonly preview/download OR Upload Box */}
                       {isReadOnly ? (
@@ -440,8 +506,11 @@ export const FpcLogoDocumentsForm = forwardRef<
                           )
                         ) : null
                       ) : (
-                        <div className="space-y-2">
-                          <label className="w-full rounded-2xl border border-dashed border-neutral-300 hover:border-neutral-400 p-4 sm:p-5 flex flex-col items-center justify-center text-center cursor-pointer bg-white hover:bg-neutral-50/50 transition-colors">
+                        <div className="space-y-2.5">
+                          <label
+                            id={`file-${doc.key}`}
+                            className="w-full rounded-2xl border border-dashed border-neutral-300 hover:border-neutral-400 p-4 sm:p-5 flex flex-col items-center justify-center text-center cursor-pointer bg-white hover:bg-neutral-50/50 transition-colors"
+                          >
                             <input
                               type="file"
                               accept="application/pdf"
@@ -449,18 +518,66 @@ export const FpcLogoDocumentsForm = forwardRef<
                               onChange={(e) => {
                                 const file = e.target.files?.[0];
                                 if (!file) return;
+                                const validationMsg = validateStatutoryPdfFile(file);
+                                if (validationMsg) {
+                                  setCardFileErrors((prev) => ({ ...prev, [doc.key]: validationMsg }));
+                                  e.target.value = '';
+                                  return;
+                                }
+                                setCardFileErrors((prev) => {
+                                  const next = { ...prev };
+                                  delete next[doc.key];
+                                  return next;
+                                });
                                 field.onChange(file.name);
                                 rememberFile(doc.key, file);
                               }}
                             />
                             <div className="flex items-center gap-1.5 font-semibold text-primary">
                               <Upload className="w-3.5 h-3.5 text-secondary" />
-                              <span>Attach File</span>
+                              <span>{pendingFile ? 'Replace File' : 'Attach File'}</span>
                             </div>
                             <small className="text-secondary mt-0.5 block">
-                              PDF • Maximum 5 MB
+                              PDF • Maximum {MAX_STATUTORY_PDF_MB} MB
                             </small>
                           </label>
+
+                          {(cardError || errors[doc.key]?.message) && (
+                            <p className="text-xs text-danger flex items-center gap-1">
+                              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                              <span>{cardError || errors[doc.key]?.message}</span>
+                            </p>
+                          )}
+
+                          {/* Optional Remarks field shown when a new file is staged for upload */}
+                          {pendingFile && (
+                            <Controller
+                              control={control}
+                              name={`remarks.${doc.key}` as const}
+                              render={({ field: remarkField, fieldState: remarkState }) => (
+                                <div className="space-y-1">
+                                  <label
+                                    htmlFor={`remark-${doc.key}`}
+                                    className="text-xs font-medium text-secondary block"
+                                  >
+                                    Remarks (Optional)
+                                  </label>
+                                  <input
+                                    id={`remark-${doc.key}`}
+                                    type="text"
+                                    maxLength={500}
+                                    placeholder="e.g. Original document uploaded, Updated details..."
+                                    value={remarkField.value ?? ''}
+                                    onChange={(e) => remarkField.onChange(e.target.value)}
+                                    className="w-full rounded-xl border border-neutral-300 px-3 py-1.5 text-xs text-primary bg-white focus:border-brand focus:ring-1 focus:ring-brand outline-none"
+                                  />
+                                  {remarkState.error?.message && (
+                                    <p className="text-xs text-danger">{remarkState.error.message}</p>
+                                  )}
+                                </div>
+                              )}
+                            />
+                          )}
 
                           {/* Version History & Amendments button when registered under an established FPC */}
                           {fpcId && (
@@ -496,7 +613,11 @@ export const FpcLogoDocumentsForm = forwardRef<
                                 disabled={isReadOnly}
                                 disablePastDates
                                 clearable
-                                value={expiryField.value ?? matchingDoc?.expiryDate ?? ''}
+                                value={
+                                  (typeof expiryField.value === 'string' ? expiryField.value : undefined) ??
+                                  matchingDoc?.expiryDate ??
+                                  ''
+                                }
                                 error={fieldState.error?.message}
                                 helperText={isReadOnly ? undefined : 'Must be today or a future date'}
                                 onChange={(e) => expiryField.onChange(e.target.value)}
@@ -512,6 +633,61 @@ export const FpcLogoDocumentsForm = forwardRef<
               />
             ))}
           </div>
+
+          {/* Preserved Historical Combined ROC MOA & AOA Baseline (Read-Only when legacy record exists) */}
+          {legacyMoaAoaFileName && (
+            <div className="mt-5 rounded-2xl border border-amber-200/90 bg-amber-50/60 p-4 sm:p-5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2 min-w-0">
+                  <h5 className="font-semibold text-sm text-amber-950">
+                    Legacy Combined ROC MOA & AOA Document (Preserved Baseline)
+                  </h5>
+                </div>
+                <Badge variant="warning" size="sm">
+                  Legacy Original (Read-Only)
+                </Badge>
+              </div>
+              <p className="text-xs text-amber-900">
+                Historical file: <span className="font-medium">{legacyMoaAoaFileName}</span>. Preserved untouched for audit compliance; new uploads use the separate ROC, MOA, and AOA cards above.
+              </p>
+              {legacyMoaAoaDocId && fpcId && (
+                <div className="flex items-center gap-2 pt-1 flex-wrap">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="xs"
+                    onClick={() => handlePreviewDocument(legacyMoaAoaDocId)}
+                    disabled={isFetchingContent}
+                    leadingIcon={<Eye className="w-3.5 h-3.5" />}
+                    className="rounded-lg text-xs font-semibold bg-white text-amber-950 border border-amber-300 hover:bg-amber-100"
+                  >
+                    Preview Legacy File
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="xs"
+                    onClick={() => handleDownloadDocument(legacyMoaAoaDocId, legacyMoaAoaFileName)}
+                    disabled={isFetchingContent}
+                    leadingIcon={<Download className="w-3.5 h-3.5" />}
+                    className="rounded-lg text-xs font-semibold bg-white text-amber-950 border border-amber-300 hover:bg-amber-100"
+                  >
+                    Download
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="xs"
+                    onClick={() => handleOpenHistoryModal('Legacy Combined ROC MOA & AOA', 'MoaAoa', 'moaAoaDocName')}
+                    leadingIcon={<History className="w-3.5 h-3.5 text-amber-800" />}
+                    className="rounded-lg text-xs font-semibold bg-white text-amber-950 border border-amber-300 hover:bg-amber-100"
+                  >
+                    View Legacy History
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </Card>
 
@@ -558,7 +734,14 @@ export const FpcLogoDocumentsForm = forwardRef<
           slotKey={activeHistoryModal.slotKey}
           documentType={activeHistoryModal.documentType}
           slotTitle={activeHistoryModal.slotTitle}
-          canAmend={!isReadOnly}
+          canAmend={!isReadOnly && activeHistoryModal.documentType !== 'MoaAoa'}
+          onVersionUploaded={(uploaded) => {
+            if (uploaded?.fileName) {
+              setValue(activeHistoryModal.fieldKey, uploaded.fileName, { shouldDirty: false });
+            }
+            rememberFile(activeHistoryModal.fieldKey, null);
+            setValue(`remarks.${activeHistoryModal.fieldKey}` as const, '', { shouldDirty: false });
+          }}
         />
       )}
     </form>

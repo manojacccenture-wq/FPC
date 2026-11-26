@@ -35,7 +35,7 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
       {notifications.length > 0 && (
         <div 
           aria-live="polite" 
-          className="fixed bottom-6 right-6 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"
+          className="fixed bottom-6 right-6 z-[100] flex flex-col gap-2 max-w-sm w-full pointer-events-none"
         >
           {notifications.map((item) => (
             <div key={item.id} className="pointer-events-auto">

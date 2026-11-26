@@ -16,6 +16,7 @@ export const CANONICAL_DOCUMENT_TYPES = {
   ArticlesOfAssociation: 'ArticlesOfAssociation',
   MemorandumOfAssociation: 'MemorandumOfAssociation',
   RocStatutoryFiling: 'RocStatutoryFiling',
+  BusinessLocationPhoto: 'BusinessLocationPhoto',
 } as const;
 
 export type CanonicalDocumentType =
@@ -52,8 +53,12 @@ export const DOCUMENT_TYPE_BY_FIELD: Record<keyof LogoDocumentsFormValues, Canon
   seedLicenseExpiryDate: null,
   fertilizerLicenseName: CANONICAL_DOCUMENT_TYPES.FertilizerLicense,
   fertilizerLicenseExpiryDate: null,
+  rocDocName: CANONICAL_DOCUMENT_TYPES.RocStatutoryFiling,
+  moaDocName: CANONICAL_DOCUMENT_TYPES.MemorandumOfAssociation,
+  aoaDocName: CANONICAL_DOCUMENT_TYPES.ArticlesOfAssociation,
   moaAoaDocName: CANONICAL_DOCUMENT_TYPES.MoaAoa,
   boardResolutionDocName: CANONICAL_DOCUMENT_TYPES.BoardResolution,
+  remarks: null,
 };
 
 /** Reverse lookup: Canonical document type to form field key */
@@ -65,6 +70,9 @@ export const FIELD_BY_DOCUMENT_TYPE: Partial<Record<CanonicalDocumentType, keyof
   FssaiLicense: 'fssaiLicenseName',
   SeedLicense: 'seedLicenseName',
   FertilizerLicense: 'fertilizerLicenseName',
+  RocStatutoryFiling: 'rocDocName',
+  MemorandumOfAssociation: 'moaDocName',
+  ArticlesOfAssociation: 'aoaDocName',
   MoaAoa: 'moaAoaDocName',
   BoardResolution: 'boardResolutionDocName',
 };

@@ -22,7 +22,16 @@ import {
   useLazyGetFpcDocumentContentQuery,
   useUploadFpcDocumentVersionMutation,
   useDeleteFpcDocumentVersionMutation,
+  type UploadedFpcDocumentDto,
 } from '../../fpc/api/fpcApi';
+import { MAX_STATUTORY_PDF_MB, validateStatutoryPdfFile } from '../utils/documentUpload';
+import { UploadQueueList } from '../../../shared/components/UploadQueueList';
+import {
+  resolveUploadErrorMessage,
+  useUploadQueue,
+} from '../../../shared/hooks/useUploadQueue';
+
+const VERSION_UPLOAD_ID = 'document-version-upload';
 
 export interface DocumentVersionHistoryModalProps {
   isOpen: boolean;
@@ -33,7 +42,7 @@ export interface DocumentVersionHistoryModalProps {
   slotTitle: string;
   directorKey?: string | null;
   canAmend?: boolean;
-  onVersionUploaded?: () => void;
+  onVersionUploaded?: (uploaded?: UploadedFpcDocumentDto | null) => void;
 }
 
 export const DocumentVersionHistoryModal: React.FC<DocumentVersionHistoryModalProps> = ({
@@ -64,6 +73,7 @@ export const DocumentVersionHistoryModal: React.FC<DocumentVersionHistoryModalPr
   const [triggerGetContent, { isLoading: isFetchingContent }] = useLazyGetFpcDocumentContentQuery();
   const [uploadVersion, { isLoading: isUploading }] = useUploadFpcDocumentVersionMutation();
   const [deleteVersion, { isLoading: isDeleting }] = useDeleteFpcDocumentVersionMutation();
+  const uploadQueue = useUploadQueue();
 
   // Amendment Upload Form State
   const [showUploadForm, setShowUploadForm] = useState(false);
@@ -126,24 +136,31 @@ export const DocumentVersionHistoryModal: React.FC<DocumentVersionHistoryModalPr
     }
   };
 
+  const applyVersionUploadResult = (uploaded?: UploadedFpcDocumentDto | null) => {
+    setSelectedFile(null);
+    setAmendmentNotes('');
+    setEffectiveDate('');
+    setExpiryDate('');
+    setShowUploadForm(false);
+    setUploadSuccessMessage(
+      uploaded?.documentType
+        ? `${uploaded.documentType} Version ${uploaded.versionNumber ?? ''} uploaded successfully.`.replace(/\s+/g, ' ')
+        : 'Document version uploaded successfully.'
+    );
+
+    refetchHistory();
+    if (onVersionUploaded) {
+      onVersionUploaded(uploaded);
+    }
+  };
+
   // Upload amendment handler
-  const handleUploadSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const uploadVersionFile = async (file: File) => {
     setUploadError(null);
     setUploadSuccessMessage(null);
 
-    if (!selectedFile) {
-      setUploadError('Please select a PDF document file to upload.');
-      return;
-    }
-
-    if (selectedFile.size > 10 * 1024 * 1024) {
-      setUploadError('File size exceeds the 10 MB limit.');
-      return;
-    }
-
     const formData = new FormData();
-    formData.append('File', selectedFile);
+    formData.append('File', file);
     formData.append('DocumentType', documentType);
     if (directorKey) {
       formData.append('DirectorKey', directorKey);
@@ -159,36 +176,56 @@ export const DocumentVersionHistoryModal: React.FC<DocumentVersionHistoryModalPr
     }
 
     const idempotencyKey = crypto.randomUUID();
+    const outcomes = await uploadQueue.run([
+      {
+        id: VERSION_UPLOAD_ID,
+        fileName: file.name,
+        upload: () => uploadVersion({ fpcId, formData, idempotencyKey }).unwrap(),
+      },
+    ]);
 
-    try {
-      const res = await uploadVersion({
-        fpcId,
-        formData,
-        idempotencyKey,
-      }).unwrap();
-
-      setSelectedFile(null);
-      setAmendmentNotes('');
-      setEffectiveDate('');
-      setExpiryDate('');
-      setShowUploadForm(false);
-      setUploadSuccessMessage(
-        res.data
-          ? `${res.data.documentType} Version uploaded successfully.`
-          : 'Document version uploaded successfully.'
-      );
-
-      refetchHistory();
-      if (onVersionUploaded) {
-        onVersionUploaded();
-      }
-    } catch (err: unknown) {
-      console.error('Failed to upload document version', err);
-      const msg =
-        (err as { data?: { message?: string } })?.data?.message ||
-        'Failed to upload new document version. Please try again.';
-      setUploadError(msg);
+    const outcome = outcomes[0];
+    if (!outcome?.ok) {
+      console.error('Failed to upload document version', outcome?.error);
+      setUploadError(resolveUploadErrorMessage(outcome?.error));
+      return;
     }
+
+    applyVersionUploadResult(
+      (outcome.result as { data?: UploadedFpcDocumentDto } | undefined)?.data
+    );
+  };
+
+  const handleUploadSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setUploadError(null);
+    setUploadSuccessMessage(null);
+
+    if (!selectedFile) {
+      setUploadError('Please select a PDF document file to upload.');
+      return;
+    }
+
+    const fileError = validateStatutoryPdfFile(selectedFile);
+    if (fileError) {
+      setUploadError(fileError);
+      return;
+    }
+
+    await uploadVersionFile(selectedFile);
+  };
+
+  const handleRetryUpload = async (id: string) => {
+    setUploadError(null);
+    const outcome = await uploadQueue.retry<{ data?: UploadedFpcDocumentDto }>(id);
+    if (!outcome) return;
+
+    if (!outcome.ok) {
+      setUploadError(resolveUploadErrorMessage(outcome.error));
+      return;
+    }
+
+    applyVersionUploadResult(outcome.result?.data);
   };
 
   // Soft delete confirmation handler (Atomic predecessor promotion)
@@ -200,7 +237,7 @@ export const DocumentVersionHistoryModal: React.FC<DocumentVersionHistoryModalPr
     }
 
     try {
-      await deleteVersion({
+      const delRes = await deleteVersion({
         fpcId,
         documentId,
         reason: deletionReason.trim(),
@@ -210,7 +247,7 @@ export const DocumentVersionHistoryModal: React.FC<DocumentVersionHistoryModalPr
       setDeletionReason('');
       refetchHistory();
       if (onVersionUploaded) {
-        onVersionUploaded();
+        onVersionUploaded(delRes?.data ?? null);
       }
     } catch (err: unknown) {
       console.error('Failed to soft delete version', err);
@@ -377,35 +414,41 @@ export const DocumentVersionHistoryModal: React.FC<DocumentVersionHistoryModalPr
                   <div className="truncate max-w-[260px] sm:max-w-md font-medium text-amber-950">
                     📄 {history.legacyDocument.fileName}
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="xs"
-                      onClick={() => handlePreviewDocument(history.legacyDocument!.id)}
-                      disabled={isFetchingContent}
-                      leadingIcon={<Eye className="w-3.5 h-3.5" />}
-                      className="rounded-lg text-xs bg-white text-amber-900 hover:bg-amber-100 border border-amber-300"
-                    >
-                      Preview
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="xs"
-                      onClick={() =>
-                        handleDownloadDocument(
-                          history.legacyDocument!.id,
-                          history.legacyDocument!.fileName
-                        )
-                      }
-                      disabled={isFetchingContent}
-                      leadingIcon={<Download className="w-3.5 h-3.5" />}
-                      className="rounded-lg text-xs bg-white text-amber-900 hover:bg-amber-100 border border-amber-300"
-                    >
-                      Download
-                    </Button>
-                  </div>
+                  {history.legacyDocument.hasStoredFile === false ? (
+                    <span className="text-[11px] font-medium text-amber-800 shrink-0">
+                      Metadata only (no stored file)
+                    </span>
+                  ) : (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="xs"
+                        onClick={() => handlePreviewDocument(history.legacyDocument!.id)}
+                        disabled={isFetchingContent}
+                        leadingIcon={<Eye className="w-3.5 h-3.5" />}
+                        className="rounded-lg text-xs bg-white text-amber-900 hover:bg-amber-100 border border-amber-300"
+                      >
+                        Preview
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="xs"
+                        onClick={() =>
+                          handleDownloadDocument(
+                            history.legacyDocument!.id,
+                            history.legacyDocument!.fileName
+                          )
+                        }
+                        disabled={isFetchingContent}
+                        leadingIcon={<Download className="w-3.5 h-3.5" />}
+                        className="rounded-lg text-xs bg-white text-amber-900 hover:bg-amber-100 border border-amber-300"
+                      >
+                        Download
+                      </Button>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -459,10 +502,19 @@ export const DocumentVersionHistoryModal: React.FC<DocumentVersionHistoryModalPr
                     </div>
                   )}
 
+                  <UploadQueueList
+                    items={uploadQueue.items}
+                    title="Version upload"
+                    onClear={uploadQueue.clear}
+                    onRetry={(id) => {
+                      void handleRetryUpload(id);
+                    }}
+                  />
+
                   {/* File Picker */}
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-primary block">
-                      Select Document File (PDF only, max 10 MB) *
+                      Select Document File (PDF only, max {MAX_STATUTORY_PDF_MB} MB) *
                     </label>
                     <label className="w-full rounded-xl border border-neutral-300 hover:border-brand p-3 flex items-center justify-between cursor-pointer bg-white transition-colors">
                       <input
@@ -471,7 +523,16 @@ export const DocumentVersionHistoryModal: React.FC<DocumentVersionHistoryModalPr
                         className="hidden"
                         onChange={(e) => {
                           const file = e.target.files?.[0];
-                          if (file) setSelectedFile(file);
+                          if (!file) return;
+                          const validationMsg = validateStatutoryPdfFile(file);
+                          if (validationMsg) {
+                            setUploadError(validationMsg);
+                            setSelectedFile(null);
+                            e.target.value = '';
+                            return;
+                          }
+                          setUploadError(null);
+                          setSelectedFile(file);
                         }}
                       />
                       <span className="text-xs font-medium text-primary truncate">
@@ -488,18 +549,18 @@ export const DocumentVersionHistoryModal: React.FC<DocumentVersionHistoryModalPr
                     )}
                   </div>
 
-                  {/* Amendment Notes Textarea */}
+                  {/* Optional Remarks Textarea */}
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-primary block">
-                      Amendment Reason / ROC Resolution Notes *
+                      Remarks <span className="font-normal text-secondary">(Optional)</span>
                     </label>
                     <textarea
                       rows={2}
+                      maxLength={500}
                       value={amendmentNotes}
                       onChange={(e) => setAmendmentNotes(e.target.value)}
-                      placeholder="e.g. Revised Articles of Association approved pursuant to EGM Resolution dated 15-Nov-2026..."
+                      placeholder="e.g. Original document uploaded, First amendment, Updated registration details..."
                       className="w-full text-xs rounded-xl border border-neutral-300 p-2.5 focus:border-brand focus:ring-1 focus:ring-brand outline-none bg-white"
-                      required
                     />
                   </div>
 
@@ -611,8 +672,9 @@ export const DocumentVersionHistoryModal: React.FC<DocumentVersionHistoryModalPr
                             </div>
 
                             {ver.amendmentNotes && (
-                              <p className="text-xs text-neutral-600 bg-neutral-100/70 p-2 rounded-lg mt-1 italic">
-                                &ldquo;{ver.amendmentNotes}&rdquo;
+                              <p className="text-xs text-neutral-600 bg-neutral-100/70 p-2 rounded-lg mt-1">
+                                <span className="font-semibold not-italic text-neutral-700">Remarks:</span>{' '}
+                                <span className="italic">&ldquo;{ver.amendmentNotes}&rdquo;</span>
                               </p>
                             )}
 

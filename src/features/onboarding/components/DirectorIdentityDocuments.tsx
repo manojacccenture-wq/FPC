@@ -29,6 +29,7 @@ export interface DirectorIdentityDocumentsProps {
   onFileSelected: (field: DirectorDocumentNameField, file: File) => void;
   onFileCleared: (field: DirectorDocumentNameField) => void;
   storedDocumentUrl: (documentId?: string) => string | null;
+  forceOpen?: boolean;
 }
 
 /**
@@ -50,6 +51,7 @@ export const DirectorIdentityDocuments: React.FC<DirectorIdentityDocumentsProps>
   onFileSelected,
   onFileCleared,
   storedDocumentUrl,
+  forceOpen = false,
 }) => {
   const uploadedCount = DIRECTOR_IDENTITY_DOCUMENTS.filter((doc) =>
     Boolean(director[doc.key]?.trim())
@@ -59,13 +61,14 @@ export const DirectorIdentityDocuments: React.FC<DirectorIdentityDocumentsProps>
   // component state seeded once from the restored director. No effect is needed
   // because the user explicitly toggles it afterwards.
   const [isOpen, setIsOpen] = useState(!isReadOnly && uploadedCount < 3);
+  const isExpanded = isOpen || forceOpen;
 
   return (
     <div className="rounded-2xl border border-neutral-200/80 bg-neutral-50/30">
       <button
         type="button"
         onClick={() => setIsOpen((open) => !open)}
-        aria-expanded={isOpen}
+        aria-expanded={isExpanded}
         className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left cursor-pointer"
       >
         <span className="flex items-center gap-2 min-w-0">
@@ -79,12 +82,12 @@ export const DirectorIdentityDocuments: React.FC<DirectorIdentityDocumentsProps>
             {uploadedCount}/3 uploaded
           </Badge>
           <ChevronDown
-            className={`w-4 h-4 text-secondary transition-transform ${isOpen ? 'rotate-180' : ''}`}
+            className={`w-4 h-4 text-secondary transition-transform ${isExpanded ? 'rotate-180' : ''}`}
           />
         </span>
       </button>
 
-      {isOpen && (
+      {isExpanded && (
         <div className="px-4 pb-4 pt-1 border-t border-neutral-200/70">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mt-3">
             {DIRECTOR_IDENTITY_DOCUMENTS.map((doc) => {

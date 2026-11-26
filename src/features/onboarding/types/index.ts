@@ -4,8 +4,6 @@ export interface FpcInvitation {
   nominatedAdmin: string;
   email: string;
   phoneNumber: string;
-  state: string;
-  district: string;
   createdAt: string;
   expiresAt: string;
   status: 'pending' | 'in_progress' | 'completed' | 'expired';
@@ -125,8 +123,13 @@ export interface FpcLogoDocumentsFormData {
   seedLicenseExpiryDate?: string;
   fertilizerLicenseName?: string;
   fertilizerLicenseExpiryDate?: string;
+  rocDocName?: string;
+  moaDocName?: string;
+  aoaDocName?: string;
+  /** Preserved read-only for legacy combined MoaAoa attachments. */
   moaAoaDocName?: string;
   boardResolutionDocName?: string;
+  remarks?: Record<string, string | undefined>;
 }
 
 export interface FpcAddressLocationFormData {
@@ -145,6 +148,9 @@ export interface FpcAddressLocationFormData {
   coordinateSource?: 'gps' | 'geocoding' | 'manual' | '';
   /** Set when the user confirmed device coordinates are the registered office. */
   coordinatesConfirmed?: boolean;
+  /** Optional photograph of the physical FPC business premises for location verification. */
+  premisesPhotoName?: string;
+  premisesPhotoId?: string;
 }
 
 export interface FpcBusinessActivitiesFormData {
@@ -156,6 +162,23 @@ export interface FpcBusinessActivitiesFormData {
   activityScope: string;
 }
 
+export type StepCompletionStatus = 'completed' | 'incomplete';
+
+export interface StepValidationError {
+  step: number;
+  stepTitle: string;
+  field: string;
+  selector: string;
+  message: string;
+  directorKey?: string;
+  slotKey?: string;
+}
+
+export interface ValidationTarget {
+  nonce: number;
+  error: StepValidationError;
+}
+
 export interface OnboardingWizardStep {
   number: number;
   id: string;
@@ -163,13 +186,14 @@ export interface OnboardingWizardStep {
   status: 'active' | 'completed' | 'upcoming';
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export interface StepFormHandle<T = any, F = any> {
   getDraftValues: () => T;
   getDraftFiles?: () => F;
 }
 
 export interface ActiveStepDraftData {
-  values: any;
-  files?: any;
+  values: unknown;
+  files?: unknown;
 }
 

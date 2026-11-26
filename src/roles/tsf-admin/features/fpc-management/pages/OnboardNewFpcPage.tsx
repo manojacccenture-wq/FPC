@@ -329,7 +329,7 @@ export const OnboardNewFpcPage: React.FC = () => {
       header: 'Location',
       widthClassName: 'min-w-[190px]',
       tone: 'secondary',
-      cell: (item) => item.location,
+      cell: (item) => item.location || '—',
     },
     {
       id: 'farmers',

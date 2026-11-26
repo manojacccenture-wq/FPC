@@ -52,8 +52,6 @@ export interface InvitationLike {
   companyName?: string;
   email?: string;
   phoneNumber?: string;
-  state?: string;
-  district?: string;
 }
 
 /**
@@ -181,16 +179,16 @@ export function mapFpcToRegistrationDrafts(
   // 4. Map Step 3: Financial Information
   const defaultBankAccounts = fpcDetails?.bankAccountNumber
     ? [
-        {
-          id: 'bank-1',
-          bankName: fpcDetails.bankName || '',
-          accountNumber: fpcDetails.bankAccountNumber || '',
-          ifscCode: fpcDetails.bankIfsc || '',
-          branchName: '',
-          bankAddress: '',
-          accountType: 'Current' as const,
-        },
-      ]
+      {
+        id: 'bank-1',
+        bankName: fpcDetails.bankName || '',
+        accountNumber: fpcDetails.bankAccountNumber || '',
+        ifscCode: fpcDetails.bankIfsc || '',
+        branchName: '',
+        bankAddress: '',
+        accountType: 'Current' as const,
+      },
+    ]
     : [];
 
   const completedYears = getLastCompletedFinancialYears(5);
@@ -346,6 +344,9 @@ export function mapFpcToRegistrationDrafts(
       else if (docTypeLower === 'fssailicense' || docTypeLower === 'fssai') step5DocumentIds.fssaiLicenseName = doc.id;
       else if (docTypeLower === 'seedlicense') step5DocumentIds.seedLicenseName = doc.id;
       else if (docTypeLower === 'fertilizerlicense') step5DocumentIds.fertilizerLicenseName = doc.id;
+      else if (docTypeLower === 'rocstatutoryfiling' || docTypeLower === 'roc') step5DocumentIds.rocDocName = doc.id;
+      else if (docTypeLower === 'memorandumofassociation' || docTypeLower === 'moa') step5DocumentIds.moaDocName = doc.id;
+      else if (docTypeLower === 'articlesofassociation' || docTypeLower === 'aoa') step5DocumentIds.aoaDocName = doc.id;
       else if (docTypeLower === 'moaaoa' || docTypeLower === 'moaandaoa') step5DocumentIds.moaAoaDocName = doc.id;
       else if (docTypeLower === 'boardresolution') step5DocumentIds.boardResolutionDocName = doc.id;
     }
@@ -359,59 +360,95 @@ export function mapFpcToRegistrationDrafts(
     return fpcDetails?.documents?.find((d) => d.documentType.toLowerCase() === type.toLowerCase())?.expiryDate || '';
   };
 
+  // Prefer live active document filename from fpc_documents so modal version uploads immediately reflect on Step 5.
   const step5: Partial<FpcLogoDocumentsFormData> = {
     logoFileName:
+      findDocFileName('CompanyLogo') ||
       parsedJsonb?.step5?.logoFileName ||
       localDrafts?.step5?.logoFileName ||
-      findDocFileName('CompanyLogo'),
+      '',
     incorporationCertName:
+      findDocFileName('CertificateOfIncorporation') ||
       parsedJsonb?.step5?.incorporationCertName ||
       localDrafts?.step5?.incorporationCertName ||
-      findDocFileName('CertificateOfIncorporation'),
+      '',
     panCertName:
+      findDocFileName('PanCard') ||
       parsedJsonb?.step5?.panCertName ||
       localDrafts?.step5?.panCertName ||
-      findDocFileName('PanCard'),
+      '',
     gstinCertName:
+      findDocFileName('GstinCertificate') ||
       parsedJsonb?.step5?.gstinCertName ||
       localDrafts?.step5?.gstinCertName ||
-      findDocFileName('GstinCertificate'),
+      '',
     fssaiLicenseName:
+      findDocFileName('FssaiLicense') ||
       parsedJsonb?.step5?.fssaiLicenseName ||
       localDrafts?.step5?.fssaiLicenseName ||
-      findDocFileName('FssaiLicense'),
+      '',
     fssaiExpiryDate:
+      findDocExpiry('FssaiLicense') ||
       parsedJsonb?.step5?.fssaiExpiryDate ||
       localDrafts?.step5?.fssaiExpiryDate ||
-      findDocExpiry('FssaiLicense'),
+      '',
     seedLicenseName:
+      findDocFileName('SeedLicense') ||
       parsedJsonb?.step5?.seedLicenseName ||
       localDrafts?.step5?.seedLicenseName ||
-      findDocFileName('SeedLicense'),
+      '',
     seedLicenseExpiryDate:
+      findDocExpiry('SeedLicense') ||
       parsedJsonb?.step5?.seedLicenseExpiryDate ||
       localDrafts?.step5?.seedLicenseExpiryDate ||
-      findDocExpiry('SeedLicense'),
+      '',
     fertilizerLicenseName:
+      findDocFileName('FertilizerLicense') ||
       parsedJsonb?.step5?.fertilizerLicenseName ||
       localDrafts?.step5?.fertilizerLicenseName ||
-      findDocFileName('FertilizerLicense'),
+      '',
     fertilizerLicenseExpiryDate:
+      findDocExpiry('FertilizerLicense') ||
       parsedJsonb?.step5?.fertilizerLicenseExpiryDate ||
       localDrafts?.step5?.fertilizerLicenseExpiryDate ||
-      findDocExpiry('FertilizerLicense'),
+      '',
+    rocDocName:
+      findDocFileName('RocStatutoryFiling') ||
+      parsedJsonb?.step5?.rocDocName ||
+      localDrafts?.step5?.rocDocName ||
+      '',
+    moaDocName:
+      findDocFileName('MemorandumOfAssociation') ||
+      parsedJsonb?.step5?.moaDocName ||
+      localDrafts?.step5?.moaDocName ||
+      '',
+    aoaDocName:
+      findDocFileName('ArticlesOfAssociation') ||
+      parsedJsonb?.step5?.aoaDocName ||
+      localDrafts?.step5?.aoaDocName ||
+      '',
     moaAoaDocName:
+      findDocFileName('MoaAoa') ||
       parsedJsonb?.step5?.moaAoaDocName ||
       localDrafts?.step5?.moaAoaDocName ||
-      findDocFileName('MoaAoa'),
+      '',
     boardResolutionDocName:
+      findDocFileName('BoardResolution') ||
       parsedJsonb?.step5?.boardResolutionDocName ||
       localDrafts?.step5?.boardResolutionDocName ||
-      findDocFileName('BoardResolution'),
+      '',
     documentIds: step5DocumentIds,
   };
 
   // 7. Map Step 6: Address & Location
+  const matchingPremisesDoc = fpcDetails?.documents?.find(
+    (d) =>
+      d.documentType.toLowerCase() === 'businesslocationphoto' ||
+      d.documentType.toLowerCase() === 'premisesphoto'
+  );
+  const step6HasExplicitPhoto =
+    parsedJsonb?.step6 != null && 'premisesPhotoName' in parsedJsonb.step6;
+
   const step6: Partial<AddressLocationFormValues> = {
     streetAddress:
       parsedJsonb?.step6?.streetAddress ||
@@ -422,13 +459,11 @@ export function mapFpcToRegistrationDrafts(
       parsedJsonb?.step6?.state ||
       localDrafts?.step6?.state ||
       fpcDetails?.state ||
-      invitation?.state ||
       'Odisha',
     district:
       parsedJsonb?.step6?.district ||
       localDrafts?.step6?.district ||
       fpcDetails?.district ||
-      invitation?.district ||
       'Jajpur',
     block:
       parsedJsonb?.step6?.block ||
@@ -468,6 +503,22 @@ export function mapFpcToRegistrationDrafts(
       parsedJsonb?.step6?.longitude ||
       localDrafts?.step6?.longitude ||
       '',
+    coordinateSource:
+      parsedJsonb?.step6?.coordinateSource ||
+      localDrafts?.step6?.coordinateSource ||
+      '',
+    coordinatesConfirmed:
+      parsedJsonb?.step6?.coordinatesConfirmed ??
+      localDrafts?.step6?.coordinatesConfirmed ??
+      false,
+    premisesPhotoName:
+      localDrafts?.step6?.premisesPhotoName ||
+      parsedJsonb?.step6?.premisesPhotoName ||
+      (step6HasExplicitPhoto ? '' : matchingPremisesDoc?.fileName || ''),
+    premisesPhotoId:
+      localDrafts?.step6?.premisesPhotoId ||
+      parsedJsonb?.step6?.premisesPhotoId ||
+      (step6HasExplicitPhoto ? '' : matchingPremisesDoc?.id || ''),
   };
 
   // 8. Map Step 7: Business Activities

@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle } from 'react';
+import { forwardRef, useImperativeHandle, type FormEvent } from 'react';
 import { Controller } from 'react-hook-form';
 import { ChevronRight, Search } from 'lucide-react';
 import { Card } from '../../../shared/components/Card';
@@ -11,8 +11,14 @@ import {
   businessActivitiesSchema,
   type BusinessActivitiesFormValues,
 } from '../schemas/businessActivities.schema';
-import type { FpcBusinessActivitiesFormData, StepFormHandle } from '../types';
+import type {
+  FpcBusinessActivitiesFormData,
+  StepFormHandle,
+  StepValidationError,
+  ValidationTarget,
+} from '../types';
 import { businessActivitiesGuidance } from '../constants/fieldGuidance';
+import { useStepValidationTarget } from '../hooks/useStepValidationTarget';
 
 export interface FpcBusinessActivitiesFormProps {
   initialData?: Partial<FpcBusinessActivitiesFormData> | null;
@@ -20,6 +26,8 @@ export interface FpcBusinessActivitiesFormProps {
   onPreviousStep: () => void;
   isReadOnly?: boolean;
   onNextStep?: () => void;
+  stepErrors?: StepValidationError[];
+  validationTarget?: ValidationTarget | null;
 }
 
 const PRIMARY_ACTIVITY_OPTIONS: MultiSelectOption[] = [
@@ -96,6 +104,8 @@ export const FpcBusinessActivitiesForm = forwardRef<
   onPreviousStep,
   isReadOnly = false,
   onNextStep,
+  stepErrors,
+  validationTarget,
 }, ref) => {
   const formValues: BusinessActivitiesFormValues = {
     primaryActivity: parseActivities(initialData?.primaryActivity),
@@ -110,7 +120,6 @@ export const FpcBusinessActivitiesForm = forwardRef<
   const {
     control,
     register,
-    handleSubmit,
     setError,
     getValues,
     formState: { errors, isSubmitting },
@@ -121,6 +130,8 @@ export const FpcBusinessActivitiesForm = forwardRef<
     resetOptions: { keepDirtyValues: true },
   });
 
+  useStepValidationTarget(7, setError, stepErrors, validationTarget);
+
   useImperativeHandle(
     ref,
     () => ({
@@ -129,13 +140,14 @@ export const FpcBusinessActivitiesForm = forwardRef<
     [getValues]
   );
 
-  const submit = handleSubmit(async (values) => {
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
     try {
-      await onSubmit(values);
+      await onSubmit(getValues());
     } catch (err: unknown) {
       applyServerErrors(err, setError);
     }
-  });
+  };
 
   return (
     <form onSubmit={submit} className="space-y-6" noValidate>

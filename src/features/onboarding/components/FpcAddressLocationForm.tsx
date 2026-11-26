@@ -1,24 +1,42 @@
-import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useImperativeHandle, useRef, useState, type FormEvent } from 'react';
 import { Controller } from 'react-hook-form';
-import { ChevronRight } from 'lucide-react';
+import { Camera, ChevronRight, Eye, X } from 'lucide-react';
 import { Card } from '../../../shared/components/Card';
 import { Input } from '../../../shared/components/Input';
 import { Select } from '../../../shared/components/Select';
 import { Button } from '../../../shared/components/Button';
+import { FileUpload } from '../../../shared/components/FileUpload';
+import { ImagePreview } from '../../../shared/components/ImagePreview';
+import { InfoTooltip } from '../../../shared/components/InfoTooltip';
+import { useFilePreviews } from '../../../shared/hooks/useFilePreviews';
 import { useFpcForm, applyServerErrors, FormServerError } from '../../../shared/forms';
 import {
   addressLocationSchema,
   type AddressLocationFormValues,
 } from '../schemas/addressLocation.schema';
-import type { FpcAddressLocationFormData, StepFormHandle } from '../types';
+import type {
+  FpcAddressLocationFormData,
+  StepFormHandle,
+  StepValidationError,
+  ValidationTarget,
+} from '../types';
+import type { StoredFpcDocument } from './FpcLogoDocumentsForm';
 import { addressLocationGuidance } from '../constants/fieldGuidance';
+import {
+  ACCEPTED_PREMISES_PHOTO_ACCEPT,
+  MAX_PREMISES_PHOTO_MB,
+  validatePremisesPhotoFile,
+  type AddressLocationFileMap,
+} from '../utils/documentUpload';
+import { API_BASE_URL, ADDRESS_GEOCODING_ENABLED } from '../../../shared/config/env';
+import { FPC_ENDPOINTS } from '../../../shared/api/endpoints/fpc.endpoints';
+import { INVITATION_ENDPOINTS } from '../../../shared/api/endpoints/invitations.endpoints';
 import {
   CoordinateLocationControl,
   type CoordinateConflict,
 } from './CoordinateLocationControl';
 import { useDeviceLocation } from '../../../shared/hooks/useDeviceLocation';
 import { useLazyGeocodeAddressQuery } from '../api/geocodingApi';
-import { ADDRESS_GEOCODING_ENABLED } from '../../../shared/config/env';
 import {
   parseFieldCoordinates,
   resolveCoordinateAssignment,
@@ -26,13 +44,22 @@ import {
 import { addressKey, isCompleteAddress, toGeocodeAddress } from '../utils/geocodeAddress';
 import { formatCoordinate } from '../../../shared/utils/coordinates';
 import type { CoordinateSource, GeoCoordinates } from '../../../shared/types/geolocation.types';
+import { useStepValidationTarget } from '../hooks/useStepValidationTarget';
 
 export interface FpcAddressLocationFormProps {
   initialData?: Partial<FpcAddressLocationFormData> | null;
-  onSubmit: (values: AddressLocationFormValues) => Promise<void> | void;
+  initialPendingFiles?: AddressLocationFileMap;
+  onSubmit: (values: AddressLocationFormValues, files?: AddressLocationFileMap) => Promise<void> | void;
   onPreviousStep: () => void;
   isReadOnly?: boolean;
   onNextStep?: () => void;
+  /** Present when an authenticated FPC is viewing or completing its own registration. */
+  fpcId?: string;
+  /** Present during token-based onboarding; enables saved-file previews. */
+  invitationToken?: string;
+  storedDocuments?: StoredFpcDocument[] | null;
+  stepErrors?: StepValidationError[];
+  validationTarget?: ValidationTarget | null;
 }
 
 const STATE_OPTIONS = [
@@ -75,12 +102,21 @@ const VILLAGE_OPTIONS = [
 const GEOCODE_FAILURE_MESSAGE =
   'Address lookup is unavailable right now. Use your current location or enter the coordinates manually.';
 
-export const FpcAddressLocationForm = forwardRef<StepFormHandle<AddressLocationFormValues>, FpcAddressLocationFormProps>(({
+export const FpcAddressLocationForm = forwardRef<
+  StepFormHandle<AddressLocationFormValues, AddressLocationFileMap>,
+  FpcAddressLocationFormProps
+>(({
   initialData,
+  initialPendingFiles,
   onSubmit,
   onPreviousStep,
   isReadOnly = false,
   onNextStep,
+  fpcId,
+  invitationToken,
+  storedDocuments,
+  stepErrors,
+  validationTarget,
 }, ref) => {
   const formValues: AddressLocationFormValues = {
     streetAddress: initialData?.streetAddress || '',
@@ -96,13 +132,14 @@ export const FpcAddressLocationForm = forwardRef<StepFormHandle<AddressLocationF
     longitude: initialData?.longitude || '',
     coordinateSource: initialData?.coordinateSource || '',
     coordinatesConfirmed: initialData?.coordinatesConfirmed ?? false,
+    premisesPhotoName: initialData?.premisesPhotoName || '',
+    premisesPhotoId: initialData?.premisesPhotoId || '',
   };
 
   // ZERO useEffect: initial values populated directly during component mount
   const {
     control,
     register,
-    handleSubmit,
     setError,
     setValue,
     getValues,
@@ -115,12 +152,23 @@ export const FpcAddressLocationForm = forwardRef<StepFormHandle<AddressLocationF
     resetOptions: { keepDirtyValues: true },
   });
 
+  useStepValidationTarget(6, setError, stepErrors, validationTarget);
+
+  const { previews, setFile: setPreviewFile, clearFile: clearPreviewFile } = useFilePreviews(
+    initialPendingFiles?.premisesPhoto ? { premisesPhoto: initialPendingFiles.premisesPhoto } : undefined
+  );
+  const [selectedFiles, setSelectedFiles] = useState<AddressLocationFileMap>(() => initialPendingFiles ?? {});
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadInputRef = useRef<HTMLInputElement | null>(null);
+
   useImperativeHandle(
     ref,
     () => ({
       getDraftValues: () => getValues(),
+      getDraftFiles: () => selectedFiles,
     }),
-    [getValues]
+    [getValues, selectedFiles]
   );
 
   const gps = useDeviceLocation();
@@ -250,13 +298,61 @@ export const FpcAddressLocationForm = forwardRef<StepFormHandle<AddressLocationF
   const latitudeField = register('latitude');
   const longitudeField = register('longitude');
 
-  const submit = handleSubmit(async (values) => {
+  const watchedPhotoName = watch('premisesPhotoName') ?? '';
+  const watchedPhotoId = watch('premisesPhotoId') ?? '';
+
+  const matchingStoredPhoto = storedDocuments?.find(
+    (d) =>
+      d.documentType.toLowerCase() === 'businesslocationphoto' ||
+      d.documentType.toLowerCase() === 'premisesphoto'
+  );
+  const resolvedPhotoId =
+    watchedPhotoId ||
+    (watchedPhotoName && matchingStoredPhoto?.fileName === watchedPhotoName
+      ? matchingStoredPhoto.id
+      : '');
+  const serverPhotoUrl = resolvedPhotoId
+    ? fpcId
+      ? `${API_BASE_URL}${FPC_ENDPOINTS.DOCUMENT_CONTENT(fpcId, resolvedPhotoId)}`
+      : invitationToken
+        ? `${API_BASE_URL}${INVITATION_ENDPOINTS.DOCUMENT_CONTENT(invitationToken, resolvedPhotoId)}`
+        : null
+    : null;
+  const displayPhotoUrl = previews.premisesPhoto || (watchedPhotoName ? serverPhotoUrl : null);
+
+  const handlePhotoSelect = (file: File) => {
+    const validationError = validatePremisesPhotoFile(file);
+    if (validationError) {
+      setPhotoError(validationError);
+      return;
+    }
+
+    setPhotoError(null);
+    setValue('premisesPhotoName', file.name, { shouldDirty: true });
+    // Clear previous document ID so replacement triggers upload instead of reusing stale ID.
+    setValue('premisesPhotoId', '', { shouldDirty: true });
+    setSelectedFiles({ premisesPhoto: file });
+    setPreviewFile('premisesPhoto', file);
+  };
+
+  const handleRemovePhoto = () => {
+    setPhotoError(null);
+    setValue('premisesPhotoName', '', { shouldDirty: true });
+    setValue('premisesPhotoId', '', { shouldDirty: true });
+    setSelectedFiles({});
+    clearPreviewFile('premisesPhoto');
+    if (cameraInputRef.current) cameraInputRef.current.value = '';
+    if (uploadInputRef.current) uploadInputRef.current.value = '';
+  };
+
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
     try {
-      await onSubmit(values);
+      await onSubmit(getValues(), selectedFiles);
     } catch (err: unknown) {
       applyServerErrors(err, setError);
     }
-  });
+  };
 
   const requiresConfirmation =
     coordinateSource === 'gps' &&
@@ -534,6 +630,131 @@ export const FpcAddressLocationForm = forwardRef<StepFormHandle<AddressLocationF
               confirmed={coordinatesConfirmed}
               onConfirmationChange={handleConfirmationChange}
             />
+          </div>
+
+          {/* Row 8: Optional Business Premises GPS Photo Attachment (full-width) */}
+          <div className="col-span-1 md:col-span-2 pt-2 border-t border-neutral-200/70 space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="flex items-center gap-0.5">
+                  <label className="text-primary font-semibold block">
+                    GPS Photo Attachment <span className="font-normal text-secondary">(Optional)</span>
+                  </label>
+                  <InfoTooltip
+                    guidance={addressLocationGuidance.premisesPhotoName}
+                    fieldLabel="GPS Photo Attachment"
+                  />
+                </div>
+                <p className="text-xs text-secondary mt-0.5">
+                  Take or upload a photograph of the physical FPC business premises (not a map screenshot).
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
+              <ImagePreview
+                src={displayPhotoUrl}
+                alt="Business premises photograph"
+                size="lg"
+                fallbackText="No photo"
+              />
+
+              {isReadOnly ? (
+                <div className="flex-1 w-full border border-neutral-200 rounded-2xl p-4 bg-neutral-50/50 space-y-2">
+                  <div className="font-semibold text-primary text-sm truncate">
+                    {watchedPhotoName || 'No business premises photograph attached'}
+                  </div>
+                  <small className="text-secondary block">
+                    PNG, JPG, JPEG, WebP
+                  </small>
+                  {serverPhotoUrl && watchedPhotoName && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="xs"
+                      leadingIcon={<Eye className="w-3.5 h-3.5" />}
+                      onClick={() => window.open(serverPhotoUrl, '_blank', 'noopener,noreferrer')}
+                      className="rounded-lg text-xs font-semibold bg-brand-soft text-brand hover:bg-forest-100"
+                    >
+                      View saved photo
+                    </Button>
+                  )}
+                </div>
+              ) : (
+                <div className="flex-1 w-full space-y-3">
+                  <input
+                    ref={cameraInputRef}
+                    type="file"
+                    accept={ACCEPTED_PREMISES_PHOTO_ACCEPT}
+                    capture="environment"
+                    className="hidden"
+                    aria-label="Take business premises photo with camera"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) handlePhotoSelect(file);
+                      e.target.value = '';
+                    }}
+                  />
+
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      leadingIcon={<Camera className="w-4 h-4" />}
+                      onClick={() => cameraInputRef.current?.click()}
+                      className="rounded-xl bg-brand-soft text-brand hover:bg-forest-100 font-semibold text-xs"
+                    >
+                      Take Photo
+                    </Button>
+                    <span className="text-xs text-secondary">
+                      or choose/drag an existing photo below
+                    </span>
+                  </div>
+
+                  <FileUpload
+                    ref={uploadInputRef}
+                    id="fpc-premises-photo-upload"
+                    variant="dashed"
+                    accept={ACCEPTED_PREMISES_PHOTO_ACCEPT}
+                    maxSizeMB={MAX_PREMISES_PHOTO_MB}
+                    state={photoError ? 'failed' : selectedFiles.premisesPhoto ? 'ready' : 'idle'}
+                    fileName={watchedPhotoName || undefined}
+                    promptText={watchedPhotoName ? 'Replace photo' : 'Choose photo from device'}
+                    helperText={`PNG, JPG, JPEG or WebP • Maximum ${MAX_PREMISES_PHOTO_MB} MB`}
+                    errorMessage={photoError ?? undefined}
+                    onFileSelect={handlePhotoSelect}
+                    onRetry={() => setPhotoError(null)}
+                  />
+
+                  {(watchedPhotoName || selectedFiles.premisesPhoto) && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="text-xs font-medium text-primary truncate max-w-[260px]">
+                          {watchedPhotoName}
+                        </span>
+                        {serverPhotoUrl && !selectedFiles.premisesPhoto && (
+                          <button
+                            type="button"
+                            onClick={() => window.open(serverPhotoUrl, '_blank', 'noopener,noreferrer')}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline cursor-pointer shrink-0"
+                          >
+                            <Eye className="w-3.5 h-3.5" /> View saved photo
+                          </button>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleRemovePhoto}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-danger hover:underline cursor-pointer shrink-0"
+                      >
+                        <X className="w-3.5 h-3.5" /> Remove photo
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </Card>

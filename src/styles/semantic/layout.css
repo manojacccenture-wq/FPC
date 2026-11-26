@@ -26,6 +26,12 @@
 
   /* 1. Page Shell Spacing */
   .page-container {
+    /* Establish a containing block for absolutely positioned descendants.
+       Visually-hidden (`sr-only`) helper text next to form fields is
+       positioned absolutely; without a positioned ancestor it escapes this
+       scroll container and inflates the document height, producing a blank
+       band and a second scrollbar on onboarding screens. */
+    position: relative;
     padding-left: var(--spacing-page-x-mobile);
     padding-right: var(--spacing-page-x-mobile);
     padding-top: var(--spacing-page-y-mobile);

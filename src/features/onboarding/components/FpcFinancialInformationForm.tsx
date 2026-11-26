@@ -1,4 +1,4 @@
-import React, { forwardRef, useImperativeHandle, useRef, useState } from 'react';
+import React, { forwardRef, useCallback, useImperativeHandle, useRef, useState, type FormEvent } from 'react';
 import { useFieldArray, useWatch, Controller } from 'react-hook-form';
 import { ChevronRight, Plus, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 import { Card } from '../../../shared/components/Card';
@@ -10,7 +10,12 @@ import {
   financialInformationSchema,
   type FinancialInformationFormValues,
 } from '../schemas/financialInformation.schema';
-import type { FpcFinancialInformationFormData, StepFormHandle } from '../types';
+import type {
+  FpcFinancialInformationFormData,
+  StepFormHandle,
+  StepValidationError,
+  ValidationTarget,
+} from '../types';
 import { IFSC_LOOKUP_ENABLED } from '../../../shared/config/env';
 import { ifscSchema } from '../../../shared/validation/schemas';
 import { useLazyLookupIfscQuery, type IfscLookupResult } from '../api/ifscApi';
@@ -20,6 +25,7 @@ import {
   otherIncomeGuidance,
 } from '../constants/fieldGuidance';
 import { getLastCompletedFinancialYears } from '../../../shared/utils/financialYear';
+import { useStepValidationTarget } from '../hooks/useStepValidationTarget';
 
 export interface FpcFinancialInformationFormProps {
   initialData?: Partial<FpcFinancialInformationFormData> | null;
@@ -27,6 +33,8 @@ export interface FpcFinancialInformationFormProps {
   onPreviousStep: () => void;
   isReadOnly?: boolean;
   onNextStep?: () => void;
+  stepErrors?: StepValidationError[];
+  validationTarget?: ValidationTarget | null;
 }
 
 const FINANCIAL_YEAR_OPTIONS = [
@@ -98,22 +106,24 @@ export const FpcFinancialInformationForm = forwardRef<StepFormHandle<FinancialIn
   onPreviousStep,
   isReadOnly = false,
   onNextStep,
+  stepErrors,
+  validationTarget,
 }, ref) => {
   const completedYears = getLastCompletedFinancialYears(5);
 
   const defaultBankAccounts = isReadOnly
     ? []
     : [
-        {
-          id: 'bank-1',
-          bankName: '',
-          accountNumber: '',
-          ifscCode: '',
-          branchName: '',
-          bankAddress: '',
-          accountType: 'Current',
-        },
-      ];
+      {
+        id: 'bank-1',
+        bankName: '',
+        accountNumber: '',
+        ifscCode: '',
+        branchName: '',
+        bankAddress: '',
+        accountType: 'Current',
+      },
+    ];
 
   const initialTurnoverMap = new Map<string, string>();
   if (initialData?.turnoverHistory && initialData.turnoverHistory.length > 0) {
@@ -156,7 +166,6 @@ export const FpcFinancialInformationForm = forwardRef<StepFormHandle<FinancialIn
   const {
     register,
     control,
-    handleSubmit,
     setError,
     getValues,
     setValue,
@@ -168,9 +177,24 @@ export const FpcFinancialInformationForm = forwardRef<StepFormHandle<FinancialIn
     resetOptions: { keepDirtyValues: true },
   });
 
+  useStepValidationTarget(3, setError, stepErrors, validationTarget);
+
+  const buildEnrichedValues = useCallback((): FinancialInformationFormValues => {
+    const values = getValues();
+    const latestRecord =
+      values.turnoverHistory && values.turnoverHistory.length > 0
+        ? values.turnoverHistory[values.turnoverHistory.length - 1]
+        : undefined;
+    return {
+      ...values,
+      annualTurnover: latestRecord?.turnover ?? values.annualTurnover ?? '',
+      financialYear: latestRecord?.financialYear ?? values.financialYear ?? '2025-26',
+    };
+  }, [getValues]);
+
   useImperativeHandle(ref, () => ({
-    getDraftValues: () => getValues(),
-  }), [getValues]);
+    getDraftValues: () => buildEnrichedValues(),
+  }), [buildEnrichedValues]);
 
   const { fields: turnoverFields } = useFieldArray({
     control,
@@ -353,22 +377,14 @@ export const FpcFinancialInformationForm = forwardRef<StepFormHandle<FinancialIn
     delete autoFilledRef.current[fieldId];
   };
 
-  const submit = handleSubmit(async (values) => {
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
     try {
-      const latestRecord =
-        values.turnoverHistory && values.turnoverHistory.length > 0
-          ? values.turnoverHistory[values.turnoverHistory.length - 1]
-          : undefined;
-      const enrichedValues: FinancialInformationFormValues = {
-        ...values,
-        annualTurnover: latestRecord?.turnover ?? values.annualTurnover ?? '',
-        financialYear: latestRecord?.financialYear ?? values.financialYear ?? '2025-26',
-      };
-      await onSubmit(enrichedValues);
+      await onSubmit(buildEnrichedValues());
     } catch (err: unknown) {
       applyServerErrors(err, setError);
     }
-  });
+  };
 
   const handleAddBankAccount = () => {
     append({
@@ -753,6 +769,7 @@ export const FpcFinancialInformationForm = forwardRef<StepFormHandle<FinancialIn
           {/* Add Bank Account Dashed Button */}
           {!isReadOnly && (
             <Button
+              id="fpc-add-bank-account"
               type="button"
               onClick={handleAddBankAccount}
               className="w-full py-3.5 px-4 rounded-xl border border-dashed border-neutral-300 hover:border-neutral-400 bg-white hover:bg-neutral-50/50 text-secondary hover:text-primary text-xs sm:text-sm font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Card } from '../../../shared/components/Card';
 import { Button } from '../../../shared/components/Button';
+import { Badge } from '../../../shared/components/Badge';
 import { ProgressBar } from '../../../shared/components/ProgressBar';
 import type {
   FpcBasicDetailsFormData,
@@ -10,6 +11,8 @@ import type {
   FpcLogoDocumentsFormData,
   FpcAddressLocationFormData,
   FpcBusinessActivitiesFormData,
+  StepCompletionStatus,
+  StepValidationError,
 } from '../types';
 
 export interface FpcFinalReviewFormProps {
@@ -20,6 +23,8 @@ export interface FpcFinalReviewFormProps {
   step5Data?: Partial<FpcLogoDocumentsFormData> | null;
   step6Data?: Partial<FpcAddressLocationFormData> | null;
   step7Data?: Partial<FpcBusinessActivitiesFormData> | null;
+  stepStatuses?: Record<number, StepCompletionStatus>;
+  errorsByStep?: Record<number, StepValidationError[]>;
   onEditStep: (stepNumber: number) => void;
   onPreviousStep: () => void;
   onSubmit: () => Promise<void> | void;
@@ -40,12 +45,18 @@ export const FpcFinalReviewForm: React.FC<FpcFinalReviewFormProps> = ({
   step4Data,
   step6Data,
   step7Data,
+  stepStatuses,
+  errorsByStep,
   onEditStep,
   onPreviousStep,
   onSubmit,
   isSubmitting = false,
   isReadOnly = false,
 }) => {
+  const verifiedCount = stepStatuses
+    ? [1, 2, 3, 4, 5, 6, 7].filter((s) => stepStatuses[s] === 'completed').length
+    : 0;
+  const readinessPercent = Math.round((verifiedCount / 7) * 100);
   const sections: ReviewSectionItem[] = [
     {
       step: 1,
@@ -124,37 +135,53 @@ export const FpcFinalReviewForm: React.FC<FpcFinalReviewFormProps> = ({
 
         {/* 7 Review Summary Cards Stack */}
         <div className="space-y-3.5">
-          {sections.map((section) => (
-            <div
-              key={section.step}
-              className="rounded-2xl border border-neutral-200/80 p-4 sm:p-5 flex items-center justify-between gap-4 bg-white shadow-2xs hover:border-neutral-300 transition-colors"
-            >
-              <div className="flex items-center gap-3.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-brand-soft text-brand flex items-center justify-center font-bold text-xs shrink-0">
-                  {section.badge}
-                </div>
-                <div className="min-w-0">
-                  <h4 className="font-semibold text-primary truncate">
-                    {section.title}
-                  </h4>
-                  <small className="text-secondary mt-0.5 truncate block">
-                    {section.summary}
-                  </small>
-                </div>
-              </div>
+          {sections.map((section) => {
+            const isComplete = stepStatuses ? stepStatuses[section.step] === 'completed' : undefined;
+            const stepErrorCount = errorsByStep?.[section.step]?.length ?? 0;
 
-              <Button
-                type="button"
-                variant="secondary"
-                size="xs"
-                onClick={() => onEditStep(section.step)}
-                className="rounded-full px-4 py-1.5 font-semibold shrink-0 text-xs shadow-2xs"
+            return (
+              <div
+                key={section.step}
+                className="rounded-2xl border border-neutral-200/80 p-4 sm:p-5 flex items-center justify-between gap-4 bg-white shadow-2xs hover:border-neutral-300 transition-colors"
               >
-                <span>{isReadOnly ? 'View' : 'Edit'}</span>
-                <span>→</span>
-              </Button>
-            </div>
-          ))}
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-brand-soft text-brand flex items-center justify-center font-bold text-xs shrink-0">
+                    {section.badge}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h4 className="font-semibold text-primary truncate">
+                        {section.title}
+                      </h4>
+                      {isComplete !== undefined && (
+                        <Badge variant={isComplete ? 'brand' : 'warning'} size="sm">
+                          {isComplete
+                            ? 'Completed'
+                            : stepErrorCount > 0
+                              ? `Incomplete • ${stepErrorCount} ${stepErrorCount === 1 ? 'issue' : 'issues'}`
+                              : 'Incomplete'}
+                        </Badge>
+                      )}
+                    </div>
+                    <small className="text-secondary mt-0.5 truncate block">
+                      {section.summary}
+                    </small>
+                  </div>
+                </div>
+
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="xs"
+                  onClick={() => onEditStep(section.step)}
+                  className="rounded-full px-4 py-1.5 font-semibold shrink-0 text-xs shadow-2xs"
+                >
+                  <span>{isReadOnly ? 'View' : 'Edit'}</span>
+                  <span>→</span>
+                </Button>
+              </div>
+            );
+          })}
         </div>
 
         {/* Onboarding Readiness Warm Banner Reusing Shared Card and ProgressBar */}
@@ -163,11 +190,11 @@ export const FpcFinalReviewForm: React.FC<FpcFinalReviewFormProps> = ({
           className="bg-[#FEF9EE] border border-[#FDE68A]/70 rounded-2xl p-5 sm:p-6 space-y-3 shadow-2xs"
         >
           <h4 className="font-bold text-primary">
-            Onboarding Readiness • 92%
+            Onboarding Readiness • {readinessPercent}%
           </h4>
-          <ProgressBar percent={92} size="sm" />
+          <ProgressBar percent={readinessPercent} size="sm" />
           <small className="text-secondary font-medium block">
-            2 of 8 sections verified
+            {verifiedCount} of 7 registration sections verified
           </small>
         </Card>
       </Card>

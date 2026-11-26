@@ -18,9 +18,27 @@ export interface FilePreviewsApi {
  * Object URLs live outside React state, so updates stay event-driven; the only
  * effect revokes every remaining URL when the form unmounts.
  */
-export function useFilePreviews(): FilePreviewsApi {
+function buildInitialPreviews(
+  initialFiles?: Record<string, File | null | undefined>
+): Record<string, string> {
+  const initial: Record<string, string> = {};
+  if (!initialFiles) return initial;
+  for (const [key, file] of Object.entries(initialFiles)) {
+    if (file && isPreviewableImageFile(file)) {
+      initial[key] = URL.createObjectURL(file);
+    }
+  }
+  return initial;
+}
+
+export function useFilePreviews(
+  initialFiles?: Record<string, File | null | undefined>
+): FilePreviewsApi {
   const objectUrlsRef = useRef<Record<string, string>>({});
-  const [previews, setPreviews] = useState<Record<string, string>>({});
+  const [initialPreviews] = useState<Record<string, string>>(() =>
+    buildInitialPreviews(initialFiles)
+  );
+  const [previews, setPreviews] = useState<Record<string, string>>(initialPreviews);
 
   const revoke = useCallback((key: string) => {
     const existing = objectUrlsRef.current[key];
@@ -64,13 +82,17 @@ export function useFilePreviews(): FilePreviewsApi {
     [revoke]
   );
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    for (const [key, url] of Object.entries(initialPreviews)) {
+      if (!(key in objectUrlsRef.current)) {
+        objectUrlsRef.current[key] = url;
+      }
+    }
+    return () => {
       Object.values(objectUrlsRef.current).forEach((url) => URL.revokeObjectURL(url));
       objectUrlsRef.current = {};
-    },
-    []
-  );
+    };
+  }, [initialPreviews]);
 
   return { previews, setFile, clearFile };
 }

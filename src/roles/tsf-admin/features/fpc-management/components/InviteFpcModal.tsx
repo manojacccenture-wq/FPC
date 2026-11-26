@@ -1,6 +1,5 @@
 import React from 'react';
-import { ChevronDown } from 'lucide-react';
-import { Modal, Input, Select, Button } from '../../../../../shared/components';
+import { Modal, Input, Button } from '../../../../../shared/components';
 import { useFpcForm, applyServerErrors, FormServerError } from '../../../../../shared/forms';
 import {
   inviteFpcSchema,
@@ -21,8 +20,6 @@ const INITIAL_FORM: InviteFpcFormValues = {
   nominatedAdmin: '',
   email: '',
   phoneNumber: '',
-  state: 'Odisha',
-  district: 'Jajpur',
 };
 
 /** Fields rendered by this form; used to resolve backend PascalCase error keys. */
@@ -31,23 +28,7 @@ const INVITE_FIELDS = [
   'nominatedAdmin',
   'email',
   'phoneNumber',
-  'state',
-  'district',
 ] as const;
-
-const STATE_OPTIONS = [
-  { value: 'Odisha', label: 'Odisha' },
-  { value: 'Jharkhand', label: 'Jharkhand' },
-  { value: 'West Bengal', label: 'West Bengal' },
-  { value: 'Bihar', label: 'Bihar' },
-];
-
-const DISTRICT_OPTIONS = [
-  { value: 'Jajpur', label: 'Jajpur' },
-  { value: 'Keonjhar', label: 'Keonjhar' },
-  { value: 'West Singhbhum', label: 'West Singhbhum' },
-  { value: 'Seraikela-Kharsawan', label: 'Seraikela-Kharsawan' },
-];
 
 export const InviteFpcModal: React.FC<InviteFpcModalProps> = ({
   isOpen,
@@ -166,31 +147,6 @@ export const InviteFpcModal: React.FC<InviteFpcModalProps> = ({
             error={errors.phoneNumber?.message}
             className="h-12 min-h-12 px-4 rounded-xl"
             {...register('phoneNumber')}
-          />
-        </div>
-
-        {/* Row 3: State & District reusing shared Select */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 form-grid-spacing">
-          <Select
-            id="modal-state"
-            label="State"
-            required
-            options={STATE_OPTIONS}
-            trailingIcon={<ChevronDown className="w-4 h-4 stroke-[2]" />}
-            error={errors.state?.message}
-            className="h-12 min-h-12 px-4 rounded-xl"
-            {...register('state')}
-          />
-
-          <Select
-            id="modal-district"
-            label="District"
-            required
-            options={DISTRICT_OPTIONS}
-            trailingIcon={<ChevronDown className="w-4 h-4 stroke-[2]" />}
-            error={errors.district?.message}
-            className="h-12 min-h-12 px-4 rounded-xl"
-            {...register('district')}
           />
         </div>
       </form>

@@ -30,6 +30,9 @@ export const FpcInviteDetailsPage: React.FC = () => {
     refetch: refetchFpcDetails,
   } = useGetFpcDetailsQuery(id, {
     skip: !isGuid,
+    // Approval requirements are server-calculated; never show a cached verdict after another
+    // portal saved a document or expiry change.
+    refetchOnMountOrArgChange: true,
   });
 
   const {

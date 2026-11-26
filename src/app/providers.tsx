@@ -2,6 +2,7 @@ import React, { type ReactNode, useEffect } from 'react';
 import { Provider } from 'react-redux';
 import { store } from './store';
 import { NotificationProvider } from '../shared/notifications';
+import { GlobalLoadingProvider } from '../shared/loading';
 import { initializeNetworkMonitor } from '../shared/offline/sync/networkMonitor';
 import { offlineDb } from '../shared/offline/db';
 
@@ -15,7 +16,7 @@ export const AppProviders: React.FC<{ children: ReactNode }> = ({ children }) =>
   return (
     <Provider store={store}>
       <NotificationProvider>
-        {children}
+        <GlobalLoadingProvider>{children}</GlobalLoadingProvider>
       </NotificationProvider>
     </Provider>
   );

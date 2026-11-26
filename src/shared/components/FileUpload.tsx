@@ -14,7 +14,8 @@ export interface FileUploadProps {
   variant?: FileUploadVariant;
   state?: FileUploadState;
   fileName?: string;
-  progress?: number; // 0 to 100
+  /** Real upload progress (0-100). Omit when the transport cannot report progress. */
+  progress?: number;
   errorMessage?: string;
   accept?: string;
   maxSizeMB?: number;
@@ -34,7 +35,7 @@ export const FileUpload = forwardRef<HTMLInputElement, FileUploadProps>(({
   variant = 'default',
   state = 'idle',
   fileName,
-  progress = 64,
+  progress,
   errorMessage = "The upload could not be completed. Check your connection and retry.",
   accept = "application/pdf,image/png,image/jpeg",
   maxSizeMB = 15,
@@ -199,12 +200,28 @@ export const FileUpload = forwardRef<HTMLInputElement, FileUploadProps>(({
 
       {/* 3. Uploading state with progress bar */}
       {isUploading && (
-        <div className="space-y-2 select-none text-left w-full">
-          <div className="flex items-center justify-between font-semibold text-primary">
-            <span className="truncate">{fileName || "Uploading..."}</span>
-            <span className="text-brand tabular-nums">{progress}%</span>
+        <div className="space-y-2 select-none text-left w-full" role="status" aria-live="polite">
+          <div className="flex items-center justify-between gap-3 font-semibold text-primary">
+            <span className="truncate">{fileName || "Document"}</span>
+            {typeof progress === 'number' && Number.isFinite(progress) && (
+              <span className="text-brand tabular-nums">
+                {Math.min(100, Math.max(0, Math.round(progress)))}%
+              </span>
+            )}
           </div>
-          <ProgressBar percent={progress} size="xs" />
+          {typeof progress === 'number' && Number.isFinite(progress) ? (
+            <ProgressBar percent={progress} size="xs" />
+          ) : (
+            <>
+              <div
+                className="h-1 w-full overflow-hidden rounded-full bg-neutral-100"
+                aria-hidden="true"
+              >
+                <div className="h-full w-1/3 rounded-full bg-[#0F4C36] animate-pulse" />
+              </div>
+              <small className="block text-secondary">Uploading…</small>
+            </>
+          )}
         </div>
       )}
 

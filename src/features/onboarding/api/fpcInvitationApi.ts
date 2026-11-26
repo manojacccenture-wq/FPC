@@ -29,8 +29,6 @@ export interface CreateFpcInvitationRequest {
   nominatedAdmin: string;
   email: string;
   phoneNumber: string;
-  state: string;
-  district: string;
 }
 
 export interface FpcInvitationDto {
@@ -40,8 +38,6 @@ export interface FpcInvitationDto {
   nominatedAdmin: string;
   email: string;
   phoneNumber: string;
-  state: string;
-  district: string;
   status: 'Pending' | 'InProgress' | 'Completed' | 'Expired' | 'Revoked';
   expiresAtUtc: string;
   registrationUrl: string;
@@ -55,8 +51,6 @@ export interface InvitationValidationResult {
   nominatedAdmin?: string | null;
   email?: string | null;
   phoneNumber?: string | null;
-  state?: string | null;
-  district?: string | null;
   expiresAtUtc?: string | null;
   invitationId?: string | null;
 }
@@ -85,6 +79,8 @@ export interface UploadFpcDocumentRequest {
   expiryDate?: string;
   /** Stable director identifier for director identity documents. */
   directorKey?: string;
+  /** Optional remarks explaining the uploaded document or version. */
+  amendmentNotes?: string;
 }
 
 export interface CompleteFpcInvitationRequest {
@@ -171,7 +167,7 @@ export const fpcInvitationApi = baseApi.injectEndpoints({
      * multipart boundary, so no Content-Type header is forced for this endpoint.
      */
     uploadDocument: builder.mutation<UploadedFpcDocument, UploadFpcDocumentRequest>({
-      query: ({ token, documentType, file, expiryDate, directorKey }) => {
+      query: ({ token, documentType, file, expiryDate, directorKey, amendmentNotes }) => {
         const body = new FormData();
         body.append('documentType', documentType);
         body.append('file', file, file.name);
@@ -180,6 +176,9 @@ export const fpcInvitationApi = baseApi.injectEndpoints({
         }
         if (directorKey) {
           body.append('directorKey', directorKey);
+        }
+        if (amendmentNotes && amendmentNotes.trim()) {
+          body.append('amendmentNotes', amendmentNotes.trim());
         }
 
         return {

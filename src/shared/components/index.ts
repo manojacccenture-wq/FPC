@@ -22,6 +22,7 @@ export * from './PageLoadingFallback';
 export * from './RouteErrorBoundary';
 export * from './Pagination';
 export * from './ProgressBar';
+export * from './UploadQueueList';
 export * from './OrganizationSwitcher';
 
 

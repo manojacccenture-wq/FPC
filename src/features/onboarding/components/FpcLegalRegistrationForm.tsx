@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle } from 'react';
+import { forwardRef, useImperativeHandle, type FormEvent } from 'react';
 import { useFieldArray, Controller } from 'react-hook-form';
 import { ChevronRight, Plus } from 'lucide-react';
 import { Card } from '../../../shared/components/Card';
@@ -10,11 +10,17 @@ import {
   legalRegistrationSchema,
   type LegalRegistrationFormValues,
 } from '../schemas/legalRegistration.schema';
-import type { FpcLegalRegistrationFormData, StepFormHandle } from '../types';
+import type {
+  FpcLegalRegistrationFormData,
+  StepFormHandle,
+  StepValidationError,
+  ValidationTarget,
+} from '../types';
 import {
   legalRegistrationGuidance,
   additionalLicenseGuidance,
 } from '../constants/fieldGuidance';
+import { useStepValidationTarget } from '../hooks/useStepValidationTarget';
 
 export interface FpcLegalRegistrationFormProps {
   initialData?: Partial<FpcLegalRegistrationFormData> | null;
@@ -22,6 +28,8 @@ export interface FpcLegalRegistrationFormProps {
   onPreviousStep: () => void;
   isReadOnly?: boolean;
   onNextStep?: () => void;
+  stepErrors?: StepValidationError[];
+  validationTarget?: ValidationTarget | null;
 }
 
 const LICENSE_TYPE_OPTIONS = [
@@ -41,6 +49,8 @@ export const FpcLegalRegistrationForm = forwardRef<StepFormHandle<LegalRegistrat
   onPreviousStep,
   isReadOnly = false,
   onNextStep,
+  stepErrors,
+  validationTarget,
 }, ref) => {
   const defaultLicenses = isReadOnly
     ? []
@@ -69,7 +79,6 @@ export const FpcLegalRegistrationForm = forwardRef<StepFormHandle<LegalRegistrat
   const {
     register,
     control,
-    handleSubmit,
     getValues,
     setError,
     formState: { errors, isSubmitting },
@@ -80,6 +89,8 @@ export const FpcLegalRegistrationForm = forwardRef<StepFormHandle<LegalRegistrat
     resetOptions: { keepDirtyValues: true },
   });
 
+  useStepValidationTarget(2, setError, stepErrors, validationTarget);
+
   useImperativeHandle(ref, () => ({
     getDraftValues: () => getValues(),
   }), [getValues]);
@@ -89,13 +100,14 @@ export const FpcLegalRegistrationForm = forwardRef<StepFormHandle<LegalRegistrat
     name: 'additionalLicenses',
   });
 
-  const submit = handleSubmit(async (values) => {
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
     try {
-      await onSubmit(values);
+      await onSubmit(getValues());
     } catch (err: unknown) {
       applyServerErrors(err, setError);
     }
-  });
+  };
 
   const handleAddLicense = () => {
     append({

@@ -26,6 +26,8 @@ export const addressLocationSchema = z
     longitude: requiredCoordinateStringSchema('Longitude', MIN_LONGITUDE, MAX_LONGITUDE),
     coordinateSource: coordinateSourceSchema,
     coordinatesConfirmed: z.boolean().optional(),
+    premisesPhotoName: z.string().trim().optional(),
+    premisesPhotoId: z.string().trim().optional(),
   })
   .superRefine((values, ctx) => {
     const latitude = (values.latitude ?? '').trim();

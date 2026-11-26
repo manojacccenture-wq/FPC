@@ -1,14 +1,17 @@
 import React from 'react';
+import { CheckCircle2 } from 'lucide-react';
 import { cn } from '../../../shared/utils/cn';
 import { Button } from '../../../shared/components/Button';
 import { ProgressBar } from '../../../shared/components/ProgressBar';
-import type { OnboardingWizardStep } from '../types';
+import type { OnboardingWizardStep, StepCompletionStatus } from '../types';
 
 export interface OnboardingStepperProps {
   currentStep?: number;
   completedStepsCount?: number;
+  stepStatuses?: Record<number, StepCompletionStatus>;
   className?: string;
   onStepClick?: (stepNumber: number) => void;
+  disabled?: boolean;
 }
 
 const ONBOARDING_STEPS: OnboardingWizardStep[] = [
@@ -25,15 +28,19 @@ const ONBOARDING_STEPS: OnboardingWizardStep[] = [
 export const OnboardingStepper: React.FC<OnboardingStepperProps> = ({
   currentStep = 1,
   completedStepsCount,
+  stepStatuses,
   className,
   onStepClick,
+  disabled = false,
 }) => {
-  const effectiveCompletedCount = Math.max(
-    completedStepsCount !== undefined ? completedStepsCount : currentStep - 1,
-    currentStep - 1
-  );
+  const verifiedStepsCount = stepStatuses
+    ? [1, 2, 3, 4, 5, 6, 7].filter((stepNum) => stepStatuses[stepNum] === 'completed').length
+    : completedStepsCount ?? 0;
 
-  const percentComplete = Math.min(100, Math.round((currentStep / ONBOARDING_STEPS.length) * 100));
+  const percentComplete = stepStatuses
+    ? Math.min(100, Math.round((verifiedStepsCount / 7) * 100))
+    : Math.min(100, Math.round((verifiedStepsCount / ONBOARDING_STEPS.length) * 100));
+
   const activeStep = ONBOARDING_STEPS[currentStep - 1] || ONBOARDING_STEPS[0];
 
   return (
@@ -43,20 +50,22 @@ export const OnboardingStepper: React.FC<OnboardingStepperProps> = ({
         className
       )}
     >
-      {/* Top step progress info */}
+      {/* Top step progress info: clearly separates active step navigation from verified completion */}
       <div className="text-center mb-4">
         <p className="floating-label font-semibold text-secondary">
-          STEP {currentStep} OF {ONBOARDING_STEPS.length} • {activeStep.label} • {percentComplete}% COMPLETE
+          STEP {currentStep} OF {ONBOARDING_STEPS.length} • {activeStep.label} •{' '}
+          {verifiedStepsCount}/7 SECTIONS COMPLETE ({percentComplete}%)
         </p>
       </div>
 
-      {/* Steps horizontal pills */}
+      {/* Steps horizontal pills: every step is clickable; current, completed and incomplete are visually distinct */}
       <div className="overflow-x-auto pb-1 scrollbar-none">
         <div className="flex items-center gap-2 min-w-max">
           {ONBOARDING_STEPS.map((step) => {
             const isActive = step.number === currentStep;
-            const isCompleted = step.number <= effectiveCompletedCount && !isActive;
-            const isClickable = isCompleted || isActive;
+            const isCompleted = stepStatuses
+              ? stepStatuses[step.number] === 'completed' && !isActive
+              : completedStepsCount !== undefined && step.number <= completedStepsCount && !isActive;
 
             return (
               <div key={step.id} className="flex flex-col items-center">
@@ -64,21 +73,31 @@ export const OnboardingStepper: React.FC<OnboardingStepperProps> = ({
                   type="button"
                   variant={isActive ? "primary" : isCompleted ? "secondary" : "ghost"}
                   size="xs"
-                  disabled={!isClickable}
+                  disabled={disabled}
                   onClick={() => onStepClick?.(step.number)}
-                  className={cn(
-                    "rounded-full text-xs font-semibold select-none border-0 transition-all px-3.5 py-1.5 h-auto",
+                  title={
                     isActive
-                      ? "shadow-2xs"
+                      ? `Current step: ${step.label}`
                       : isCompleted
-                      ? "bg-[#F3F5F4] text-neutral-700 hover:text-primary hover:bg-neutral-200"
-                      : "bg-[#F3F5F4] text-neutral-400 cursor-not-allowed opacity-60"
+                        ? `${step.label} (Completed)`
+                        : `${step.label} (Incomplete — click to inspect or edit)`
+                  }
+                  className={cn(
+                    "rounded-full text-xs font-semibold select-none transition-all px-3.5 py-1.5 h-auto flex items-center gap-1.5 cursor-pointer",
+                    isActive
+                      ? "shadow-2xs border-0"
+                      : isCompleted
+                        ? "bg-emerald-50 text-[#0F4C36] border border-emerald-200/80 hover:bg-emerald-100"
+                        : "bg-[#F3F5F4] text-neutral-700 border border-neutral-200/70 hover:text-primary hover:bg-neutral-200"
                   )}
                 >
                   {isActive && (
                     <span className="px-1.5 py-0.5 rounded floating-label font-bold bg-white/20 text-white leading-none">
                       {String(step.number).padStart(2, '0')}
                     </span>
+                  )}
+                  {!isActive && isCompleted && (
+                    <CheckCircle2 className="w-3.5 h-3.5 text-[#0F4C36] shrink-0" />
                   )}
                   <span>{step.label}</span>
                 </Button>
@@ -88,7 +107,7 @@ export const OnboardingStepper: React.FC<OnboardingStepperProps> = ({
         </div>
       </div>
 
-      {/* Active step progress indicator bar extending across completed + current steps */}
+      {/* Progress bar reflects verified completion rather than cursor position */}
       <ProgressBar percent={percentComplete} size="xs" className="mt-3" />
     </div>
   );

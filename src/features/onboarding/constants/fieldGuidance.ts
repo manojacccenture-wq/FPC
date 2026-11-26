@@ -77,7 +77,7 @@ export const basicDetailsGuidance: Record<keyof BasicDetailsFormValues, FieldGui
   rocOffice: {
     description: 'The Registrar of Companies office that registered the FPC.',
     purpose: 'Identifies the jurisdictional ROC that maintains the company’s statutory filings.',
-    expectedFormat: 'Select the ROC shown on the Certificate of Incorporation.',
+    expectedFormat: 'Enter the ROC office shown on the Certificate of Incorporation.',
     example: 'ROC Cuttack',
   },
   dateOfIncorporation: {
@@ -423,7 +423,10 @@ export const directorGuidance: Record<DirectorGuidanceKey, FieldGuidance> = {
 };
 
 /** Step 5 — Logo and statutory documents */
-export const logoDocumentsGuidance: Record<keyof LogoDocumentsFormValues, FieldGuidance> = {
+export const logoDocumentsGuidance: Record<
+  Exclude<keyof LogoDocumentsFormValues, 'remarks'>,
+  FieldGuidance
+> = {
   logoFileName: {
     description: 'The FPC’s official logo.',
     purpose: 'Displayed on the FPC profile and shared reports.',
@@ -484,10 +487,28 @@ export const logoDocumentsGuidance: Record<keyof LogoDocumentsFormValues, FieldG
     expectedFormat: 'DD-MM-YYYY, today or later.',
     example: '31-03-2027',
   },
+  rocDocName: {
+    description: 'Registrar of Companies (ROC) statutory registration and filing documents.',
+    purpose: 'Verifies ROC filings and incorporation compliance records independently.',
+    documentRequirement: 'Attach the ROC statutory document.',
+    acceptedFormats: ['PDF up to 5 MB'],
+  },
+  moaDocName: {
+    description: 'Memorandum of Association (MOA) defining the FPC’s objects and capital clause.',
+    purpose: 'Establishes the FPC’s statutory objectives and authorised scope of operations.',
+    documentRequirement: 'Attach the Memorandum of Association (MOA).',
+    acceptedFormats: ['PDF up to 5 MB'],
+  },
+  aoaDocName: {
+    description: 'Articles of Association (AOA) governing internal governance and board rules.',
+    purpose: 'Establishes internal governance rules, quorum and director powers.',
+    documentRequirement: 'Attach the Articles of Association (AOA).',
+    acceptedFormats: ['PDF up to 5 MB'],
+  },
   moaAoaDocName: {
-    description: 'The Memorandum and Articles of Association filed with the ROC.',
-    purpose: 'Defines the FPC’s objects and internal rules, including its capital structure.',
-    documentRequirement: 'Attach the MOA and AOA documents.',
+    description: 'Legacy combined ROC / MOA / AOA attachment preserved from earlier onboarding.',
+    purpose: 'Retained read-only for historical audit; upload separate ROC, MOA and AOA documents above.',
+    documentRequirement: 'Historical attachment preserved untouched.',
     acceptedFormats: ['PDF up to 5 MB'],
   },
   boardResolutionDocName: {
@@ -500,7 +521,7 @@ export const logoDocumentsGuidance: Record<keyof LogoDocumentsFormValues, FieldG
 
 /** Step 6 — Registered office and location */
 export const addressLocationGuidance: Record<
-  Exclude<keyof AddressLocationFormValues, 'coordinateSource' | 'coordinatesConfirmed'>,
+  Exclude<keyof AddressLocationFormValues, 'coordinateSource' | 'coordinatesConfirmed' | 'premisesPhotoId'>,
   FieldGuidance
 > = {
   streetAddress: {
@@ -570,6 +591,12 @@ export const addressLocationGuidance: Record<
     expectedFormat:
       'Mandatory. Decimal degrees between -180 and 180.',
     example: '84.8536',
+  },
+  premisesPhotoName: {
+    description: 'An optional photograph of the physical FPC office or business premises.',
+    purpose: 'Helps field teams and reviewers visually verify the registered physical premises alongside GPS coordinates.',
+    expectedFormat: 'Optional. PNG, JPG, JPEG or WebP photo up to 5 MB captured via camera or selected from device.',
+    example: 'fpc_office_premises.jpg',
   },
 };
 
