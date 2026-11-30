@@ -1,0 +1,40 @@
+/**
+ * Print support for farmer registration artifacts.
+ *
+ * A4 documents are portalled into `#print-root` (a sibling of `#root`), which is
+ * hidden on screen and shown only while printing. Because the document stays in
+ * normal flow, the browser paginates it natively: no clipping, no absolute
+ * positioning and no interference from the app shell's overflow containers.
+ *
+ * Document styling itself lives in `print-document.css`.
+ */
+
+#print-root {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    background: #ffffff;
+  }
+
+  #root {
+    display: none !important;
+  }
+
+  #print-root {
+    display: block !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+}

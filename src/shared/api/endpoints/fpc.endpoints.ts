@@ -10,6 +10,7 @@ export const FPC_ENDPOINTS = {
   PAGED: (args?: GetFpcsPagedArgs | void) => buildUrl('/fpcs/paged', args as Record<string, unknown>),
   BY_ID: (id: string) => `/fpcs/${encodeSegment(id)}`,
   DETAILS: (id: string) => `/fpcs/${encodeSegment(id)}/details`,
+  SHARE_POLICY: (id: string) => `/fpcs/${encodeSegment(id)}/share-policy`,
   DRAFT: (id: string) => `/fpcs/${encodeSegment(id)}/draft`,
   SUBMIT_REGISTRATION: (id: string) => `/fpcs/${encodeSegment(id)}/submit-registration`,
   APPROVE: (id: string) => `/fpcs/${encodeSegment(id)}/approve`,

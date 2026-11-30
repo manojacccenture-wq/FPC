@@ -30,7 +30,7 @@ export const AllFpcsPage: React.FC = () => {
     paginationParams,
   } = usePaginationState({ initialPage: 1, initialPageSize: 10 });
 
-  const { data: pagedData, isLoading } = useGetFpcsPagedQuery({
+  const { data: pagedData, isLoading, isFetching } = useGetFpcsPagedQuery({
     ...paginationParams,
     search: searchQuery,
     state: selectedState === 'All' ? undefined : selectedState,
@@ -180,7 +180,7 @@ export const AllFpcsPage: React.FC = () => {
             totalPages={pagedData?.totalPages ?? 0}
             onPageChange={setPage}
             onPageSizeChange={changePageSize}
-            isLoading={isLoading}
+            isLoading={isFetching}
           />
         </div>
       </Card>

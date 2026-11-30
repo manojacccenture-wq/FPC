@@ -3,5 +3,8 @@ export * from './auth.endpoints';
 export * from './fpc.endpoints';
 export * from './invitations.endpoints';
 export * from './farmers.endpoints';
+export * from './identity.endpoints';
+export * from './farmerSurveys.endpoints';
+export * from './shareholders.endpoints';
 export * from './emailVerification.endpoints';
 

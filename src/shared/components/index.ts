@@ -24,5 +24,9 @@ export * from './Pagination';
 export * from './ProgressBar';
 export * from './UploadQueueList';
 export * from './OrganizationSwitcher';
+export * from './ConfirmationModal';
+export * from './wizard';
+export * from './identity';
+export * from './security';
 
 

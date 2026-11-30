@@ -291,3 +291,92 @@ export const futureOrTodayDateSchema = (fieldName: string, isRequired = false) =
       { message: `${fieldName} must be today or a future date` }
     );
 };
+
+// Verhoeff dihedral multiplication, permutation and inverse tables used by UIDAI Aadhaar checksums.
+const VERHOEFF_D: ReadonlyArray<ReadonlyArray<number>> = [
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+  [1, 2, 3, 4, 0, 6, 7, 8, 9, 5],
+  [2, 3, 4, 0, 1, 7, 8, 9, 5, 6],
+  [3, 4, 0, 1, 2, 8, 9, 5, 6, 7],
+  [4, 0, 1, 2, 3, 9, 5, 6, 7, 8],
+  [5, 9, 8, 7, 6, 0, 4, 3, 2, 1],
+  [6, 5, 9, 8, 7, 1, 0, 4, 3, 2],
+  [7, 6, 5, 9, 8, 2, 1, 0, 4, 3],
+  [8, 7, 6, 5, 9, 3, 2, 1, 0, 4],
+  [9, 8, 7, 6, 5, 4, 3, 2, 1, 0],
+];
+
+const VERHOEFF_P: ReadonlyArray<ReadonlyArray<number>> = [
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+  [1, 5, 7, 6, 2, 8, 3, 0, 9, 4],
+  [5, 8, 0, 3, 7, 9, 6, 1, 4, 2],
+  [8, 9, 1, 6, 0, 4, 3, 5, 2, 7],
+  [9, 4, 5, 3, 1, 2, 6, 8, 7, 0],
+  [4, 2, 8, 6, 5, 7, 3, 9, 0, 1],
+  [2, 7, 9, 3, 8, 0, 6, 4, 1, 5],
+  [7, 0, 4, 6, 9, 1, 3, 2, 5, 8],
+];
+
+/** Normalizes an Aadhaar input string by stripping whitespace and hyphens. */
+export function normalizeAadhaarDigits(value: string): string {
+  return value.trim().replace(/[\s-]+/g, '');
+}
+
+/** Validates a numeric string using the Verhoeff checksum algorithm. */
+export function isValidVerhoeff(digits: string): boolean {
+  if (!/^\d+$/.test(digits)) {
+    return false;
+  }
+
+  let checksum = 0;
+  for (let idx = 0; idx < digits.length; idx += 1) {
+    const digit = Number(digits[digits.length - 1 - idx]);
+    checksum = VERHOEFF_D[checksum][VERHOEFF_P[idx % 8][digit]];
+  }
+  return checksum === 0;
+}
+
+const AADHAAR_DIGIT_PATTERN = /^[2-9]\d{11}$/;
+
+/**
+ * Shared 12-digit Aadhaar validation schema with UIDAI leading-digit (`2-9`) and Verhoeff checksum checks.
+ * Accepts formatted strings with spaces or hyphens (e.g. `2341 2341 2346`) and normalizes whitespace on check.
+ */
+export const aadhaarSchema = (isRequired = true, fieldName = 'Aadhaar number') => {
+  if (isRequired) {
+    // `error` keeps the base type check Zod-4 compatible: a missing value is
+    // reported as the field being required rather than a raw "expected string"
+    // issue. It does not change the accepted input type (still `string`).
+    return z
+      .string({ error: `${fieldName} is required` })
+      .transform((val) => normalizeAadhaarDigits(val))
+      .refine((val) => val.length > 0, { message: `${fieldName} is required` })
+      .refine((val) => AADHAAR_DIGIT_PATTERN.test(val), {
+        message: `${fieldName} must be a valid 12-digit number (cannot start with 0 or 1)`,
+      })
+      .refine((val) => isValidVerhoeff(val), {
+        message: `${fieldName} checksum is invalid`,
+      });
+  }
+
+  // Optional Aadhaar: an absent value is valid and normalizes to the empty
+  // string the forms use. Zod 4 validates the base type before `.transform`,
+  // so `undefined` must be accepted as input here; otherwise an
+  // unregistered/reset optional field fails with `invalid_type` instead of
+  // being treated as "not provided".
+  const optionalAadhaar = z
+    .string()
+    .optional()
+    .transform((val) => normalizeAadhaarDigits(val ?? ''))
+    .refine((val) => !val || AADHAAR_DIGIT_PATTERN.test(val), {
+      message: `${fieldName} must be a valid 12-digit number (cannot start with 0 or 1)`,
+    })
+    .refine((val) => !val || isValidVerhoeff(val), {
+      message: `${fieldName} checksum is invalid`,
+    });
+
+  // Forms always hold a string (empty string = "not provided"), and
+  // `useFpcForm` requires `ZodType<T, T>`. Keep that declared contract while
+  // the runtime schema above still tolerates a missing value.
+  return optionalAadhaar as unknown as z.ZodType<string, string>;
+};

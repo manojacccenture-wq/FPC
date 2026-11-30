@@ -2,6 +2,8 @@
 @import "./semantic/index.css";
 @import "./base/index.css";
 @import "./components/index.css";
+@import "./print.css";
+@import "./print-document.css";
 
 @layer tokens, semantic, base, components, utilities;
 

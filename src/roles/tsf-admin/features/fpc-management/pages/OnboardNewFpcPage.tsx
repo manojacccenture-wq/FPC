@@ -82,6 +82,7 @@ export const OnboardNewFpcPage: React.FC = () => {
     setPage,
     changePageSize,
     resetPagination,
+    restorePageAfterRemoval,
     paginationParams,
   } = usePaginationState({
     initialPage: 1,
@@ -94,6 +95,7 @@ export const OnboardNewFpcPage: React.FC = () => {
   const {
     data: onboardPaged,
     isLoading: isLoadingRecords,
+    isFetching: isFetchingRecords,
   } = useGetOnboardRecordsQuery({
     ...paginationParams,
     search: searchQuery,
@@ -189,7 +191,9 @@ export const OnboardNewFpcPage: React.FC = () => {
   const handleConfirmDelete = async () => {
     if (!fpcToDelete?.fpcId) return;
     try {
+      const totalCountBeforeRemoval = onboardPaged?.totalCount ?? 0;
       await deleteFpc(fpcToDelete.fpcId).unwrap();
+      restorePageAfterRemoval(1, totalCountBeforeRemoval);
       notify(`FPC "${fpcToDelete.name}" successfully deleted.`, 'success');
       setFpcToDelete(null);
     } catch (err: unknown) {
@@ -419,7 +423,7 @@ export const OnboardNewFpcPage: React.FC = () => {
       totalPages={onboardPaged?.totalPages ?? 0}
       onPageChange={setPage}
       onPageSizeChange={changePageSize}
-      isLoading={isLoadingRecords}
+      isLoading={isFetchingRecords}
     />
   );
 

@@ -25,6 +25,7 @@ import {
 import { invitationApi } from '../api/invitation.api';
 import { onboardingSyncService } from '../services/onboardingSyncService';
 import { resolveErrorMessage, ValidationModeProvider } from '../../../shared/forms';
+import { useWizardNavigation, useWizardValidation } from '../../../shared/forms/wizard';
 import { useSelector } from 'react-redux';
 import { selectValidationEnabled } from '../../../shared/slices/demoValidationSlice';
 import { VALIDATION_TOGGLE_ENABLED } from '../../../shared/config/env';
@@ -62,7 +63,7 @@ import {
 } from '../utils/documentUpload';
 
 export const FpcRegistrationPage: React.FC = () => {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const rawToken = searchParams.get('token') || '';
   const stepParam = Number(searchParams.get('step'));
@@ -83,9 +84,29 @@ export const FpcRegistrationPage: React.FC = () => {
   const uploadedStep6PhotoCacheRef = useRef(new WeakMap<File, UploadedPhotoRef>());
   const activeToken = rawToken;
 
-  const [currentStep, setCurrentStep] = useState<number>(
-    stepParam >= 1 && stepParam <= 8 ? stepParam : 1
-  );
+  const { currentStep, goToStep } = useWizardNavigation({
+    totalSteps: 8,
+    initialStep: stepParam >= 1 && stepParam <= 8 ? stepParam : 1,
+    syncQueryParam: true,
+    queryParamKey: 'step',
+  });
+
+  const {
+    errors: submissionErrors,
+    setErrors: setSubmissionErrors,
+    activeTarget: validationTarget,
+    setActiveTarget: setValidationTarget,
+    navigateToError,
+    clearErrors: clearSubmissionErrors,
+  } = useWizardValidation<StepValidationError>();
+
+  const typedValidationTarget: ValidationTarget | null = validationTarget
+    ? {
+        nonce: validationTarget.nonce,
+        error: validationTarget.error as StepValidationError,
+      }
+    : null;
+
   const [isFinalSubmitting, setIsFinalSubmitting] = useState(false);
   const storedValidationEnabled = useSelector(selectValidationEnabled);
   const isValidationBypassed = VALIDATION_TOGGLE_ENABLED && !storedValidationEnabled;
@@ -93,8 +114,6 @@ export const FpcRegistrationPage: React.FC = () => {
   const [stepSuccessMessage, setStepSuccessMessage] = useState<string | null>(null);
   const [finalErrorMessage, setFinalErrorMessage] = useState<string | null>(null);
   const [pendingFiles, setPendingFiles] = useState<RegistrationPendingFiles>({});
-  const [submissionErrors, setSubmissionErrors] = useState<StepValidationError[]>([]);
-  const [validationTarget, setValidationTarget] = useState<ValidationTarget | null>(null);
 
   // Synchronous pre-read of stored step data in a single key resolution pass
   const [drafts, setDrafts] = useState<{
@@ -163,16 +182,6 @@ export const FpcRegistrationPage: React.FC = () => {
     [effectiveDrafts, pendingFiles]
   );
 
-  const goToStep = (stepNumber: number) => {
-    setCurrentStep(stepNumber);
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev);
-      next.set('step', String(stepNumber));
-      return next;
-    });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
   const captureActiveStepToMemory = () => {
     const activeData = formRef.current?.getActiveStepData();
     if (!activeData || !activeData.values || currentStep < 1 || currentStep > 7) {
@@ -232,9 +241,8 @@ export const FpcRegistrationPage: React.FC = () => {
     if (currentStep !== err.step) {
       captureActiveStepToMemory();
     }
-    setValidationTarget({ nonce: Date.now() + Math.random(), error: err });
     setFinalErrorMessage(`Step ${err.step} (${err.stepTitle}): ${err.message}`);
-    goToStep(err.step);
+    navigateToError(err, goToStep);
   };
 
   /**
@@ -952,9 +960,9 @@ export const FpcRegistrationPage: React.FC = () => {
 
               <ValidationErrorSummary
                 errors={submissionErrors}
-                activeError={validationTarget?.error}
+                activeError={typedValidationTarget?.error}
                 onSelectError={navigateToValidationError}
-                onDismiss={() => setSubmissionErrors([])}
+                onDismiss={clearSubmissionErrors}
               />
 
               <UploadQueueList items={uploadQueue.items} onClear={uploadQueue.clear} />
@@ -968,7 +976,7 @@ export const FpcRegistrationPage: React.FC = () => {
                 pendingFiles={pendingFiles}
                 stepStatuses={validationSummary.stepStatuses}
                 errorsByStep={validationSummary.errorsByStep}
-                validationTarget={validationTarget}
+                validationTarget={typedValidationTarget}
                 invitation={invitation}
                 onStepOneSubmit={handleStepOneSubmit}
                 onStepTwoSubmit={handleStepTwoSubmit}

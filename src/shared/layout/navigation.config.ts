@@ -2,6 +2,9 @@ import {
   Users,
   LayoutGrid,
   FileText,
+  Sprout,
+  ClipboardCheck,
+  Coins,
 } from 'lucide-react';
 import type { RoleNavigationConfig } from './navigation.types';
 
@@ -88,6 +91,24 @@ export const NAVIGATION_CONFIG: Record<'TsfAdmin' | 'FpcAdmin', RoleNavigationCo
             name: 'Statutory Registration',
             path: '/fpc/register',
             icon: FileText,
+          },
+          {
+            id: 'fpc-farmers',
+            name: 'Farmers',
+            path: '/fpc/farmers',
+            icon: Sprout,
+          },
+          {
+            id: 'fpc-surveys',
+            name: 'Baseline Surveys',
+            path: '/fpc/surveys',
+            icon: ClipboardCheck,
+          },
+          {
+            id: 'fpc-shareholders',
+            name: 'Shareholders',
+            path: '/fpc/shareholders',
+            icon: Coins,
           },
         ],
       },

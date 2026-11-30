@@ -97,7 +97,7 @@ export function mapFpcToRegistrationDrafts(
     rocOffice:
       parsedJsonb?.step1?.rocOffice ||
       localDrafts?.step1?.rocOffice ||
-      (fpcDetails?.state === 'Odisha' ? 'ROC Cuttack' : fpcDetails?.state ? `ROC ${fpcDetails.state}` : 'ROC Cuttack'),
+      '',
     dateOfIncorporation:
       parsedJsonb?.step1?.dateOfIncorporation ||
       localDrafts?.step1?.dateOfIncorporation ||

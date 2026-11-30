@@ -130,6 +130,8 @@ export interface FpcDetailsDto {
   farmersCount: number;
   shareholdersCount: number;
   totalEquitySharesAllotted?: number | null;
+  faceValuePerShare?: number | null;
+  maxSharesPerShareholder?: number | null;
   status: 'Active' | 'Onboarding' | 'Overdue' | 'Inactive' | 'Compliance';
   statusLabel: string;
   isActive: boolean;
@@ -193,6 +195,14 @@ export interface ApiResponse<T> {
   message?: string | null;
   timestampUtc: string;
   correlationId: string;
+}
+
+export interface FpcSharePolicyDto {
+  fpcId: string;
+  faceValuePerShare: number;
+  maxSharesPerShareholder: number;
+  isConfigured: boolean;
+  lastModifiedAtUtc?: string | null;
 }
 
 export const fpcApi = baseApi.injectEndpoints({
@@ -343,6 +353,25 @@ export const fpcApi = baseApi.injectEndpoints({
         TAG_TYPES.Fpc,
       ],
     }),
+
+    getFpcSharePolicy: builder.query<FpcSharePolicyDto, string>({
+      query: (fpcId) => FPC_ENDPOINTS.SHARE_POLICY(fpcId),
+      transformResponse: (response: ApiResponse<FpcSharePolicyDto>) => response.data,
+      providesTags: (_res, _err, fpcId) => [{ type: TAG_TYPES.Fpc, id: fpcId }],
+    }),
+
+    updateFpcSharePolicy: builder.mutation<
+      FpcSharePolicyDto,
+      { fpcId: string; faceValuePerShare: number; maxSharesPerShareholder: number }
+    >({
+      query: ({ fpcId, faceValuePerShare, maxSharesPerShareholder }) => ({
+        url: FPC_ENDPOINTS.SHARE_POLICY(fpcId),
+        method: 'PUT',
+        body: { faceValuePerShare, maxSharesPerShareholder },
+      }),
+      transformResponse: (response: ApiResponse<FpcSharePolicyDto>) => response.data,
+      invalidatesTags: (_res, _err, { fpcId }) => [{ type: TAG_TYPES.Fpc, id: fpcId }, TAG_TYPES.Shareholder],
+    }),
   }),
   overrideExisting: false,
 });
@@ -363,5 +392,7 @@ export const {
   useLazyGetFpcDocumentHistoryQuery,
   useUploadFpcDocumentVersionMutation,
   useDeleteFpcDocumentVersionMutation,
+  useGetFpcSharePolicyQuery,
+  useUpdateFpcSharePolicyMutation,
 } = fpcApi;
 

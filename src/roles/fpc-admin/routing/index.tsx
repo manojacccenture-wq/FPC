@@ -12,6 +12,34 @@ const FpcSelfRegistrationPage = lazyWithRetry(
   () => import('../features/registration/pages/FpcSelfRegistrationPage'),
   'FpcSelfRegistrationPage'
 );
+const FarmersPage = lazyWithRetry(
+  () => import('../features/farmers/pages/FarmersPage'),
+  'FarmersPage'
+);
+const FarmerWizardPage = lazyWithRetry(
+  () => import('../features/farmers/pages/FarmerWizardPage'),
+  'FarmerWizardPage'
+);
+const FarmerAcknowledgementPage = lazyWithRetry(
+  () => import('../features/farmers/pages/FarmerAcknowledgementPage'),
+  'FarmerAcknowledgementPage'
+);
+const SurveysPage = lazyWithRetry(
+  () => import('../features/farmer-surveys/pages/SurveysPage'),
+  'SurveysPage'
+);
+const SurveyWizardPage = lazyWithRetry(
+  () => import('../features/farmer-surveys/pages/SurveyWizardPage'),
+  'SurveyWizardPage'
+);
+const ShareholdersPage = lazyWithRetry(
+  () => import('../features/shareholders/pages/ShareholdersPage'),
+  'ShareholdersPage'
+);
+const ShareholderWizardPage = lazyWithRetry(
+  () => import('../features/shareholders/pages/ShareholderWizardPage'),
+  'ShareholderWizardPage'
+);
 
 export const fpcAdminRoutes: RouteObject = {
   path: 'fpc',
@@ -33,6 +61,54 @@ export const fpcAdminRoutes: RouteObject = {
     {
       path: 'register',
       element: <FpcSelfRegistrationPage />,
+    },
+    {
+      path: 'farmers',
+      element: (
+        <RoleGuard allowedRoles={['FpcAdmin']} fallbackUrl="/fpc/dashboard">
+          <FarmersPage />
+        </RoleGuard>
+      ),
+    },
+    {
+      path: 'farmers/:id',
+      element: (
+        <RoleGuard allowedRoles={['FpcAdmin']} fallbackUrl="/fpc/dashboard">
+          <FarmerWizardPage />
+        </RoleGuard>
+      ),
+    },
+    {
+      path: 'farmers/:id/acknowledgement',
+      element: (
+        <RoleGuard allowedRoles={['FpcAdmin']} fallbackUrl="/fpc/dashboard">
+          <FarmerAcknowledgementPage />
+        </RoleGuard>
+      ),
+    },
+    {
+      path: 'surveys',
+      element: (
+        <RoleGuard allowedRoles={['FpcAdmin']} fallbackUrl="/fpc/dashboard">
+          <SurveysPage />
+        </RoleGuard>
+      ),
+    },
+    {
+      path: 'surveys/:surveyId',
+      element: (
+        <RoleGuard allowedRoles={['FpcAdmin']} fallbackUrl="/fpc/dashboard">
+          <SurveyWizardPage />
+        </RoleGuard>
+      ),
+    },
+    {
+      path: 'shareholders',
+      element: <ShareholdersPage />,
+    },
+    {
+      path: 'shareholders/:id',
+      element: <ShareholderWizardPage />,
     },
   ],
 };

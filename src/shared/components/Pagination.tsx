@@ -75,6 +75,20 @@ export const Pagination: React.FC<PaginationProps> = ({
 
   const pageNumbers = getPageNumbers();
 
+  // Central guard: while a page request is in flight every action is ignored,
+  // so rapid clicks cannot queue conflicting page/pageSize transitions.
+  const goToPage = (page: number) => {
+    if (isLoading) return;
+    const nextPage = Math.min(Math.max(1, page), safeTotalPages);
+    if (nextPage === pageNumber) return;
+    onPageChange(nextPage);
+  };
+
+  const handlePageSizeChange = (nextSize: number) => {
+    if (isLoading || !onPageSizeChange || nextSize === pageSize) return;
+    onPageSizeChange(nextSize);
+  };
+
   const selectOptions = useMemo(() => {
     return pageSizeOptions.map((opt) => ({
       value: opt,
@@ -106,7 +120,7 @@ export const Pagination: React.FC<PaginationProps> = ({
               <Select
                 size="xs"
                 value={pageSize}
-                onChange={(e) => onPageSizeChange(Number(e.target.value))}
+                onChange={(e) => handlePageSizeChange(Number(e.target.value))}
                 disabled={isLoading}
                 options={selectOptions}
                 aria-label="Records per page"
@@ -121,7 +135,7 @@ export const Pagination: React.FC<PaginationProps> = ({
           type="button"
           variant="ghost"
           size="xs"
-          onClick={() => onPageChange(pageNumber - 1)}
+          onClick={() => goToPage(pageNumber - 1)}
           disabled={!hasPreviousPage || isLoading}
           className="font-medium h-auto p-1 text-secondary hover:text-primary disabled:opacity-40 disabled:cursor-not-allowed"
           aria-label="Go to previous page"
@@ -167,7 +181,7 @@ export const Pagination: React.FC<PaginationProps> = ({
               variant="ghost"
               size="xs"
               iconOnly
-              onClick={() => onPageChange(page)}
+              onClick={() => goToPage(page)}
               disabled={isLoading}
               className="w-7 h-7 rounded-lg text-secondary hover:text-primary hover:bg-neutral-100 font-semibold text-xs border-0"
               aria-label={`Page ${page}`}
@@ -181,7 +195,7 @@ export const Pagination: React.FC<PaginationProps> = ({
           type="button"
           variant="ghost"
           size="xs"
-          onClick={() => onPageChange(pageNumber + 1)}
+          onClick={() => goToPage(pageNumber + 1)}
           disabled={!hasNextPage || isLoading}
           className="font-medium h-auto p-1 text-secondary hover:text-primary disabled:opacity-40 disabled:cursor-not-allowed"
           aria-label="Go to next page"

@@ -33,6 +33,12 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         breadcrumb: 'FPC Portal > Statutory Registration',
       };
     }
+    if (pathname.startsWith('/fpc/farmers')) {
+      return {
+        eyebrow: 'FARMER ONBOARDING',
+        breadcrumb: 'FPC Portal > Farmer Registration',
+      };
+    }
 
     // TSF Admin Routes
     if (pathname.startsWith('/admin/onboard')) {
