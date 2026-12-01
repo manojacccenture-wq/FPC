@@ -708,4 +708,77 @@ describe('End-to-End Registration Flows (Self-Registration & Invitation)', () =>
     },
     15000
   );
+
+  it(
+    'Self-Registration: displays backend RFC 7807 ProblemDetails detail message when draft save returns 409 UNIQUE_VIOLATION',
+    async () => {
+      const user = userEvent.setup();
+
+      server.use(
+        http.get(/\/api\/v1\/fpcs\/fpc-123\/details/, () =>
+          HttpResponse.json({
+            success: true,
+            data: {
+              id: 'fpc-123',
+              code: 'FPC-ODI-001',
+              name: 'Testing FPC Ltd.',
+              cin: null,
+              pan: null,
+              tan: null,
+              gstin: null,
+              registrationDate: null,
+              state: 'Odisha',
+              district: 'Cuttack',
+              pincode: null,
+              addressLine1: null,
+              addressLine2: null,
+              primaryEmail: 'admin@fpc.in',
+              primaryMobile: '9876543210',
+              status: 'Onboarding',
+              statusLabel: 'Draft',
+              isActive: true,
+              createdAtUtc: '2026-04-01T10:00:00Z',
+              lastModifiedAtUtc: null,
+              completedStepsCount: 0,
+              registrationDataJson: null,
+              documents: [],
+            },
+          })
+        ),
+        http.patch(/\/api\/v1\/fpcs\/fpc-123\/draft/, () =>
+          HttpResponse.json(
+            {
+              type: 'https://tools.ietf.org/html/rfc7231#section-6.5.8',
+              title: 'Duplicate Record Conflict',
+              status: 409,
+              detail: 'CIN is already registered to another FPC.',
+              errorCode: 'UNIQUE_VIOLATION',
+            },
+            { status: 409 }
+          )
+        )
+      );
+
+      const store = createTestStore(true);
+      render(
+        <Provider store={store}>
+          <GlobalLoadingProvider>
+            <MemoryRouter initialEntries={['/fpc/registration?step=1']}>
+              <Routes>
+                <Route path="/fpc/registration" element={<FpcSelfRegistrationPage />} />
+              </Routes>
+            </MemoryRouter>
+          </GlobalLoadingProvider>
+        </Provider>
+      );
+
+      await screen.findByText(/Basic company details/i);
+      await user.type(screen.getByRole('textbox', { name: /^CIN/i }), 'U01100OD2026PTC000001');
+      await user.click(screen.getByRole('button', { name: /Save and Continue/i }));
+
+      expect(await screen.findByText(/CIN is already registered to another FPC\./i)).toBeInTheDocument();
+      expect(screen.queryByText(/Failed to save progress to server\./i)).not.toBeInTheDocument();
+    },
+    15000
+  );
 });

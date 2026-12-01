@@ -66,7 +66,7 @@ export const basicDetailsGuidance: Record<keyof BasicDetailsFormValues, FieldGui
       'Verifies the company against MCA records and links this onboarding to the correct ROC registration.',
     expectedFormat:
       'Exactly 21 characters: L or U, then 5 digits, 2 state letters, the 4-digit year of incorporation, 3 letters and 6 digits.',
-    example: 'U01100OD2026PTC000001',
+    example: 'U01100XX2026PTC000000',
   },
   registrationNumber: {
     description: 'The system-managed registration number assigned to this FPC.',
@@ -77,7 +77,7 @@ export const basicDetailsGuidance: Record<keyof BasicDetailsFormValues, FieldGui
   rocOffice: {
     description: 'The Registrar of Companies office that registered the FPC.',
     purpose: 'Identifies the jurisdictional ROC that maintains the company’s statutory filings.',
-    expectedFormat: 'Enter the ROC office shown on the Certificate of Incorporation.',
+    expectedFormat: 'Select the ROC shown on the Certificate of Incorporation.',
     example: 'ROC Cuttack',
   },
   dateOfIncorporation: {

@@ -95,4 +95,12 @@ describe('FpcBasicDetailsForm ROC Office', () => {
       rocOffice: 'ROC Bhubaneswar',
     });
   });
+
+  it('uses a neutral CIN placeholder rather than a real production identifier', () => {
+    render(<FpcBasicDetailsForm invitation={invitation} onSubmit={vi.fn()} />);
+
+    const cinInput = screen.getByRole('textbox', { name: /^CIN/i });
+    expect(cinInput).not.toHaveAttribute('placeholder', 'U01100OD2026PTC000001');
+    expect(cinInput).toHaveAttribute('placeholder', 'U01100XX2026PTC000000');
+  });
 });

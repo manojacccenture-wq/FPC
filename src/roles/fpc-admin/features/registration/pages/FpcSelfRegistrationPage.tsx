@@ -127,12 +127,12 @@ export const FpcSelfRegistrationPage: React.FC = () => {
       step4: unsavedStepDrafts.step4 ?? serverDrafts.step4,
       step5: unsavedStepDrafts.step5
         ? {
-            ...unsavedStepDrafts.step5,
-            documentIds: {
-              ...(serverDrafts.step5?.documentIds ?? {}),
-              ...(unsavedStepDrafts.step5.documentIds ?? {}),
-            },
-          }
+          ...unsavedStepDrafts.step5,
+          documentIds: {
+            ...(serverDrafts.step5?.documentIds ?? {}),
+            ...(unsavedStepDrafts.step5.documentIds ?? {}),
+          },
+        }
         : serverDrafts.step5,
       step6: unsavedStepDrafts.step6 ?? serverDrafts.step6,
       step7: unsavedStepDrafts.step7 ?? serverDrafts.step7,
@@ -204,12 +204,12 @@ export const FpcSelfRegistrationPage: React.FC = () => {
       step4: nextUnsaved.step4 ?? serverDrafts.step4,
       step5: nextUnsaved.step5
         ? {
-            ...nextUnsaved.step5,
-            documentIds: {
-              ...(serverDrafts.step5?.documentIds ?? {}),
-              ...(nextUnsaved.step5.documentIds ?? {}),
-            },
-          }
+          ...nextUnsaved.step5,
+          documentIds: {
+            ...(serverDrafts.step5?.documentIds ?? {}),
+            ...(nextUnsaved.step5.documentIds ?? {}),
+          },
+        }
         : serverDrafts.step5,
       step6: nextUnsaved.step6 ?? serverDrafts.step6,
       step7: nextUnsaved.step7 ?? serverDrafts.step7,
@@ -270,10 +270,7 @@ export const FpcSelfRegistrationPage: React.FC = () => {
       return true;
     } catch (err: unknown) {
       console.error('Failed to save draft to server', err);
-      const serverMsg =
-        (err as { data?: { message?: string }; message?: string })?.data?.message ||
-        (err as { message?: string })?.message ||
-        'Failed to save progress to server.';
+      const serverMsg = resolveErrorMessage(err, 'Failed to save progress to server.');
       setErrorMessage(`Error saving Step ${completedStepNumber}: ${serverMsg}`);
       return false;
     }

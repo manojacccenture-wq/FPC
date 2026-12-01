@@ -149,7 +149,7 @@ export const FpcBasicDetailsForm = forwardRef<StepFormHandle<BasicDetailsFormVal
             label="CIN *"
             required
             disabled={isReadOnly}
-            placeholder="U01100OD2026PTC000001"
+            placeholder="U01100XX2026PTC000000"
             helperText="21 alphanumeric characters"
             error={errors.cin?.message}
             {...register('cin')}
