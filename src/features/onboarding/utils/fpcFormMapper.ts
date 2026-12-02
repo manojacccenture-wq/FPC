@@ -521,8 +521,29 @@ export function mapFpcToRegistrationDrafts(
       (step6HasExplicitPhoto ? '' : matchingPremisesDoc?.id || ''),
   };
 
-  // 8. Map Step 7: Business Activities
+  // 8. Map Step 7: Business Activities (Strict Master Catalog UUIDs + display mirrors)
+  const pickArray = (a?: string[], b?: string[]): string[] =>
+    (a && a.length > 0 ? a : undefined) || (b && b.length > 0 ? b : undefined) || [];
+
   const step7: Partial<BusinessActivitiesFormValues> = {
+    sectorIds: pickArray(parsedJsonb?.step7?.sectorIds, localDrafts?.step7?.sectorIds),
+    primaryActivityIds: pickArray(
+      parsedJsonb?.step7?.primaryActivityIds,
+      localDrafts?.step7?.primaryActivityIds
+    ),
+    otherActivityIds: pickArray(
+      parsedJsonb?.step7?.otherActivityIds,
+      localDrafts?.step7?.otherActivityIds
+    ),
+    commodityIds: pickArray(
+      parsedJsonb?.step7?.commodityIds,
+      localDrafts?.step7?.commodityIds
+    ),
+    focusedCommodityIds: pickArray(
+      parsedJsonb?.step7?.focusedCommodityIds,
+      localDrafts?.step7?.focusedCommodityIds
+    ),
+    sectors: pickArray(parsedJsonb?.step7?.sectors, localDrafts?.step7?.sectors),
     primaryActivity:
       (parsedJsonb?.step7?.primaryActivity && parsedJsonb.step7.primaryActivity.length > 0
         ? parsedJsonb.step7.primaryActivity
@@ -531,10 +552,10 @@ export function mapFpcToRegistrationDrafts(
         ? localDrafts.step7.primaryActivity
         : undefined) ||
       [],
-    commencementDate:
-      parsedJsonb?.step7?.commencementDate ||
-      localDrafts?.step7?.commencementDate ||
-      '',
+    otherActivities: pickArray(
+      parsedJsonb?.step7?.otherActivities,
+      localDrafts?.step7?.otherActivities
+    ),
     commoditiesHandled:
       (parsedJsonb?.step7?.commoditiesHandled && parsedJsonb.step7.commoditiesHandled.length > 0
         ? parsedJsonb.step7.commoditiesHandled
@@ -543,6 +564,14 @@ export function mapFpcToRegistrationDrafts(
         ? localDrafts.step7.commoditiesHandled
         : undefined) ||
       [],
+    focusedCommodities: pickArray(
+      parsedJsonb?.step7?.focusedCommodities,
+      localDrafts?.step7?.focusedCommodities
+    ),
+    commencementDate:
+      parsedJsonb?.step7?.commencementDate ||
+      localDrafts?.step7?.commencementDate ||
+      '',
     targetFarmers:
       parsedJsonb?.step7?.targetFarmers ||
       localDrafts?.step7?.targetFarmers ||

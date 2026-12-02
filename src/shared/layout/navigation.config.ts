@@ -50,6 +50,11 @@ export const NAVIGATION_CONFIG: Record<'TsfAdmin' | 'FpcAdmin', RoleNavigationCo
                 path: '/admin/pending-approvals',
                 dynamicBadgeKey: 'pendingApprovals',
               },
+              {
+                id: 'master-catalog',
+                name: 'Master Catalog',
+                path: '/admin/catalog',
+              },
             ],
           },
         ],

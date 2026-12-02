@@ -41,7 +41,14 @@ const rawBaseQuery = fetchBaseQuery({
       endpoint === 'getFpcsPaged' ||
       endpoint === 'getFpcById' ||
       endpoint === 'getFpcDetails' ||
-      endpoint === 'getFpcDocumentContent';
+      endpoint === 'getFpcDocumentContent' ||
+      endpoint === 'getBusinessCatalog' ||
+      endpoint === 'getCommoditiesPaged' ||
+      endpoint === 'getActivitiesPaged' ||
+      endpoint === 'createCommodity' ||
+      endpoint === 'updateCommodity' ||
+      endpoint === 'createActivity' ||
+      endpoint === 'updateActivity';
 
     if (activeFpcId && !isPlatformOrInvitation) {
       headers.set('X-Active-Fpc-Id', activeFpcId);
@@ -66,8 +73,34 @@ const rawBaseQuery = fetchBaseQuery({
   },
 });
 
+type RawBaseQueryResult = Awaited<ReturnType<typeof rawBaseQuery>>;
+let inFlightRefreshPromise: Promise<RawBaseQueryResult> | null = null;
+
+async function refreshSessionSingleFlight(
+  api: Parameters<typeof rawBaseQuery>[1],
+  extraOptions: Parameters<typeof rawBaseQuery>[2]
+): Promise<RawBaseQueryResult> {
+  if (!inFlightRefreshPromise) {
+    inFlightRefreshPromise = Promise.resolve(
+      rawBaseQuery(
+        {
+          url: AUTH_ENDPOINTS.REFRESH,
+          method: 'POST',
+        },
+        api,
+        extraOptions
+      )
+    ).finally(() => {
+      inFlightRefreshPromise = null;
+    });
+  }
+
+  return inFlightRefreshPromise;
+}
+
 /**
- * Custom baseQuery that handles automatic token refresh on 401 Unauthorized
+ * Custom baseQuery that handles automatic single-flight token refresh on 401 Unauthorized.
+ * 403 Forbidden (permission / tenant isolation) errors are surfaced directly without logging out.
  */
 export const baseQueryWithReauth: BaseQueryFn<
   string | FetchArgs,
@@ -84,6 +117,7 @@ export const baseQueryWithReauth: BaseQueryFn<
   const endpoint = typeof args === 'string' ? args : args.url;
   const isPlatformOrAuth =
     endpoint.includes('/auth/') ||
+    endpoint.includes('/catalog/') ||
     endpoint.includes('/fpcs/invitations') ||
     endpoint.includes('/onboard') ||
     endpoint.includes('/approve') ||
@@ -97,7 +131,8 @@ export const baseQueryWithReauth: BaseQueryFn<
 
   let result = await rawBaseQuery(args, api, mergedExtra);
 
-  // If 401 Unauthorized occurs and not already on the refresh/login endpoint, attempt token refresh
+  // If 401 Unauthorized occurs and not already on the refresh/login endpoint, attempt single-flight token refresh.
+  // 403 responses are handled separately as authorization/tenant failures and never trigger refresh or logout.
   if (result.error && result.error.status === 401) {
     const isAuthEndpoint =
       typeof args === 'string'
@@ -116,24 +151,17 @@ export const baseQueryWithReauth: BaseQueryFn<
         return result;
       }
 
-      // Attempt to refresh the access token via HttpOnly refresh cookie
-      const refreshResult = await rawBaseQuery(
-        {
-          url: AUTH_ENDPOINTS.REFRESH,
-          method: 'POST',
-        },
-        api,
-        mergedExtra
-      );
+      // Share one concurrent refresh request across all parallel 401 responses
+      const refreshResult = await refreshSessionSingleFlight(api, mergedExtra);
 
       if (refreshResult.data) {
         if (import.meta.env.DEV) {
           console.debug(
-            '[Auth] Access token refreshed; successfully retrying request:',
+            '[Auth] Access token refreshed; retrying request:',
             typeof args === 'string' ? args : args.url
           );
         }
-        // Retry the original query now that cookies are refreshed
+        // Retry the original query now that HttpOnly cookies & XSRF-TOKEN are refreshed
         result = await rawBaseQuery(args, api, mergedExtra);
       } else {
         // Refresh token expired or revoked - trigger client-side logout

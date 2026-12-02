@@ -17,6 +17,7 @@ export const TAG_TYPES = {
   Sync: 'Sync',
   FpcInvitation: 'FpcInvitation',
   Fpc: 'Fpc',
+  Catalog: 'Catalog',
 } as const;
 
 export type TagType = (typeof TAG_TYPES)[keyof typeof TAG_TYPES];

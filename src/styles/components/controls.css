@@ -41,5 +41,49 @@
     align-items: center;
     justify-content: center;
   }
+
+  /* Grouped MultiSelect & Master Catalog controls */
+  .multiselect-group-header {
+    padding: 0.375rem 0.75rem 0.25rem;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--color-neutral-500, #64748b);
+  }
+
+  .multiselect-option-badge {
+    margin-left: 0.5rem;
+    padding: 0.125rem 0.5rem;
+    border-radius: 9999px;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    background-color: var(--color-brand-soft, #eff6f2);
+    color: var(--color-brand-700, #0f4c36);
+    white-space: nowrap;
+  }
+
+  .catalog-status-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    border-radius: var(--radius-md, 12px);
+    font-size: 0.75rem;
+    line-height: 1.4;
+  }
+
+  .catalog-status-banner--error {
+    background-color: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #991b1b;
+  }
+
+  .catalog-status-banner--info {
+    background-color: #f8fafc;
+    border: 1px solid #e2e8f0;
+    color: #475569;
+  }
 }
 

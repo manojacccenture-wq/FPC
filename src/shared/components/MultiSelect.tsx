@@ -21,6 +21,9 @@ export interface MultiSelectOption {
   value: string;
   label: string;
   disabled?: boolean;
+  group?: string;
+  badge?: string;
+  searchKeywords?: string[];
 }
 
 export interface MultiSelectProps {
@@ -40,6 +43,7 @@ export interface MultiSelectProps {
   onChange?: (selectedValues: string[]) => void;
   onBlur?: () => void;
   placeholder?: string;
+  emptyMessage?: React.ReactNode;
   disabled?: boolean;
   searchable?: boolean;
   clearable?: boolean;
@@ -86,6 +90,7 @@ export const MultiSelect = forwardRef<HTMLInputElement, MultiSelectProps>(({
   onChange,
   onBlur,
   placeholder = 'Select options...',
+  emptyMessage,
   disabled = false,
   searchable = true,
   clearable = true,
@@ -144,14 +149,15 @@ export const MultiSelect = forwardRef<HTMLInputElement, MultiSelectProps>(({
   const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const listboxCleanupRef = useRef<(() => void) | null>(null);
 
-  // Filtered options based on search query
+  // Filtered options based on search query (matches label, value, and optional searchKeywords)
   const filteredOptions = useMemo(() => {
     if (!searchTerm.trim()) return effectiveOptions;
     const cleanSearch = searchTerm.trim().toLowerCase();
     return effectiveOptions.filter(
       (opt) =>
         opt.label.toLowerCase().includes(cleanSearch) ||
-        opt.value.toLowerCase().includes(cleanSearch)
+        opt.value.toLowerCase().includes(cleanSearch) ||
+        Boolean(opt.searchKeywords?.some((kw) => kw.toLowerCase().includes(cleanSearch)))
     );
   }, [effectiveOptions, searchTerm]);
 
@@ -206,7 +212,9 @@ export const MultiSelect = forwardRef<HTMLInputElement, MultiSelectProps>(({
     // Desktop/Trackpad wheel event isolation: stops propagation to modal/page and locks boundaries
     const handleWheel = (e: WheelEvent) => {
       e.stopPropagation();
-      const { scrollTop, scrollHeight, clientHeight } = node;
+      const scrollTarget =
+        (node.querySelector('[data-multiselect-options="true"]') as HTMLElement | null) ?? node;
+      const { scrollTop, scrollHeight, clientHeight } = scrollTarget;
       const isScrollable = scrollHeight > clientHeight;
 
       if (!isScrollable) {
@@ -234,7 +242,9 @@ export const MultiSelect = forwardRef<HTMLInputElement, MultiSelectProps>(({
       if (e.touches.length === 0) return;
       const currentY = e.touches[0].clientY;
       const deltaY = startY - currentY;
-      const { scrollTop, scrollHeight, clientHeight } = node;
+      const scrollTarget =
+        (node.querySelector('[data-multiselect-options="true"]') as HTMLElement | null) ?? node;
+      const { scrollTop, scrollHeight, clientHeight } = scrollTarget;
       const isScrollable = scrollHeight > clientHeight;
 
       if (!isScrollable) {
@@ -640,52 +650,68 @@ export const MultiSelect = forwardRef<HTMLInputElement, MultiSelectProps>(({
           )}
 
           {/* Options List */}
-          <div className="space-y-1 flex-1 overflow-y-auto pt-1">
+          <div
+            data-multiselect-options="true"
+            className="space-y-1 flex-1 min-h-0 overflow-y-auto pt-1"
+          >
             {filteredOptions.length === 0 ? (
-              <div className="px-4 py-4 text-xs text-neutral-400 text-center font-medium">
-                No matching options
+              <div className="px-4 py-4 text-xs text-neutral-500 text-center font-medium leading-relaxed">
+                {emptyMessage ?? 'No matching options'}
               </div>
             ) : (
               filteredOptions.map((opt, index) => {
                 const isSelected = selectedValues.includes(opt.value);
                 const isHighlighted = index === highlightedIndex;
+                const previousGroup = index > 0 ? filteredOptions[index - 1]?.group : undefined;
+                const showGroupHeader = Boolean(opt.group && opt.group !== previousGroup);
 
                 return (
-                  <button
-                    key={opt.value}
-                    ref={(el) => { optionRefs.current[index] = el; }}
-                    type="button"
-                    role="option"
-                    aria-selected={isSelected}
-                    disabled={opt.disabled}
-                    onClick={() => handleToggleOption(opt.value)}
-                    onMouseEnter={() => !opt.disabled && setHighlightedIndex(index)}
-                    className={cn(
-                      "w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-colors duration-150 flex items-center justify-between select-none min-h-[42px] cursor-pointer",
-                      // Selected state pill matching Select.tsx (#EFF2F0 and #0F4C36)
-                      isSelected && "bg-[#EFF2F0] text-[#0F4C36]",
-                      // Unselected state
-                      !isSelected && !opt.disabled && "bg-transparent text-[#0F4C36] hover:bg-[#F4F6F5]",
-                      // Highlighted index
-                      !isSelected && isHighlighted && !opt.disabled && "bg-[#F4F6F5]",
-                      // Disabled state
-                      opt.disabled && "text-neutral-400 bg-transparent cursor-not-allowed opacity-50"
+                  <React.Fragment key={opt.value}>
+                    {showGroupHeader && (
+                      <div className="multiselect-group-header">
+                        {opt.group}
+                      </div>
                     )}
-                  >
-                    <span className="truncate pr-2">{opt.label}</span>
-
-                    {/* Checkbox indicator */}
-                    <div
+                    <button
+                      ref={(el) => { optionRefs.current[index] = el; }}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      disabled={opt.disabled}
+                      onClick={() => handleToggleOption(opt.value)}
+                      onMouseEnter={() => !opt.disabled && setHighlightedIndex(index)}
                       className={cn(
-                        "w-5 h-5 rounded-md flex items-center justify-center shrink-0 border transition-colors",
-                        isSelected
-                          ? "bg-[#0F4C36] border-[#0F4C36] text-white"
-                          : "border-neutral-300 bg-white"
+                        "w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-colors duration-150 flex items-center justify-between select-none min-h-[42px] cursor-pointer",
+                        // Selected state pill matching Select.tsx (#EFF2F0 and #0F4C36)
+                        isSelected && "bg-[#EFF2F0] text-[#0F4C36]",
+                        // Unselected state
+                        !isSelected && !opt.disabled && "bg-transparent text-[#0F4C36] hover:bg-[#F4F6F5]",
+                        // Highlighted index
+                        !isSelected && isHighlighted && !opt.disabled && "bg-[#F4F6F5]",
+                        // Disabled state
+                        opt.disabled && "text-neutral-400 bg-transparent cursor-not-allowed opacity-50"
                       )}
                     >
-                      {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                    </div>
-                  </button>
+                      <span className="flex items-center min-w-0 pr-2">
+                        <span className="truncate">{opt.label}</span>
+                        {opt.badge && (
+                          <span className="multiselect-option-badge shrink-0">{opt.badge}</span>
+                        )}
+                      </span>
+
+                      {/* Checkbox indicator */}
+                      <div
+                        className={cn(
+                          "w-5 h-5 rounded-md flex items-center justify-center shrink-0 border transition-colors",
+                          isSelected
+                            ? "bg-[#0F4C36] border-[#0F4C36] text-white"
+                            : "border-neutral-300 bg-white"
+                        )}
+                      >
+                        {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                      </div>
+                    </button>
+                  </React.Fragment>
                 );
               })
             )}

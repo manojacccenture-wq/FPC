@@ -7,4 +7,5 @@ export * from './identity.endpoints';
 export * from './farmerSurveys.endpoints';
 export * from './shareholders.endpoints';
 export * from './emailVerification.endpoints';
+export * from './catalog.endpoints';
 

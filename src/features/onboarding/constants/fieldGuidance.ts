@@ -7,7 +7,6 @@ import type {
 } from '../schemas/financialInformation.schema';
 import type { LogoDocumentsFormValues } from '../schemas/logoDocuments.schema';
 import type { AddressLocationFormValues } from '../schemas/addressLocation.schema';
-import type { BusinessActivitiesFormValues } from '../schemas/businessActivities.schema';
 
 /**
  * Centralized guidance for every data-entry field in the FPC onboarding wizard.
@@ -601,12 +600,35 @@ export const addressLocationGuidance: Record<
 };
 
 /** Step 7 — Business activities */
-export const businessActivitiesGuidance: Record<keyof BusinessActivitiesFormValues, FieldGuidance> = {
-  primaryActivity: {
-    description: 'The main business activities of the FPC.',
-    purpose: 'Defines how the FPC operates and which procurement categories it can be mapped to.',
-    expectedFormat: 'Select at least one activity; select every activity the FPC actually performs.',
-    example: 'Input Supply, Procurement & Aggregation',
+export const businessActivitiesGuidance: Record<
+  | 'sectorIds'
+  | 'primaryActivityIds'
+  | 'otherActivityIds'
+  | 'commodityIds'
+  | 'focusedCommodityIds'
+  | 'commencementDate'
+  | 'targetFarmers'
+  | 'villagesCovered'
+  | 'activityScope',
+  FieldGuidance
+> = {
+  sectorIds: {
+    description: 'Agricultural and allied sub-sectors the FPC operates in.',
+    purpose: 'Groups and prioritizes relevant business activities and commodities.',
+    expectedFormat: 'Optional; select one or more sectors.',
+    example: 'Cereals, Pulses, Vegetables',
+  },
+  primaryActivityIds: {
+    description: 'The main business activities of the FPC from the master catalog.',
+    purpose: 'Defines how the FPC operates and determines recommended commodities.',
+    expectedFormat: 'Select at least one primary business activity.',
+    example: 'Paddy Procurement & Marketing, Agriculture Input Supply',
+  },
+  otherActivityIds: {
+    description: 'Supporting or secondary business activities alongside the primary activity.',
+    purpose: 'Captures allied services such as input supply, nursery raising, or processing.',
+    expectedFormat: 'Optional; excludes activities already chosen as Primary Business.',
+    example: 'Nursery Raising, Primary Processing',
   },
   commencementDate: {
     description: 'The date the FPC began business operations.',
@@ -614,11 +636,17 @@ export const businessActivitiesGuidance: Record<keyof BusinessActivitiesFormValu
     expectedFormat: 'DD-MM-YYYY, on or before today for an operating FPC.',
     example: '01-04-2022',
   },
-  commoditiesHandled: {
-    description: 'The commodities the FPC procures, processes or markets.',
+  commodityIds: {
+    description: 'Approved master catalog commodities, products, inputs or services handled by the FPC.',
     purpose: 'Drives aggregation planning and commodity-level reporting.',
-    expectedFormat: 'Select at least one commodity; use the search box to find them quickly.',
-    example: 'Paddy, Maize, Turmeric',
+    expectedFormat: 'Select at least one commodity; search by name, regional alias, or code.',
+    example: 'Paddy, Gram (Chana), Finger Millet (Ragi)',
+  },
+  focusedCommodityIds: {
+    description: 'Headline focus commodities highlighted from the FPC’s selected commodities.',
+    purpose: 'Identifies the core cluster commodities the FPC prioritizes.',
+    expectedFormat: 'Optional; selectable only from commodities already chosen above.',
+    example: 'Paddy, Mango',
   },
   targetFarmers: {
     description: 'The number of farmers the FPC plans to enrol.',

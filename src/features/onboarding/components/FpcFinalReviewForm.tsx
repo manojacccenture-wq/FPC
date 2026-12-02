@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Card } from '../../../shared/components/Card';
 import { Button } from '../../../shared/components/Button';
 import { Badge } from '../../../shared/components/Badge';
 import { ProgressBar } from '../../../shared/components/ProgressBar';
+import { useGetBusinessCatalogQuery } from '../api/businessCatalogApi';
 import type {
   FpcBasicDetailsFormData,
   FpcLegalRegistrationFormData,
@@ -53,6 +54,48 @@ export const FpcFinalReviewForm: React.FC<FpcFinalReviewFormProps> = ({
   isSubmitting = false,
   isReadOnly = false,
 }) => {
+  const { data: catalog } = useGetBusinessCatalogQuery();
+
+  const step7Summary = useMemo(() => {
+    const activityMap = new Map((catalog?.activities ?? []).map((a) => [a.id, a.name]));
+    const commodityMap = new Map((catalog?.commodities ?? []).map((c) => [c.id, c.displayName]));
+
+    const primaryLabels =
+      step7Data?.primaryActivityIds && step7Data.primaryActivityIds.length > 0
+        ? step7Data.primaryActivityIds.map((id) => activityMap.get(id) ?? id)
+        : Array.isArray(step7Data?.primaryActivity)
+          ? step7Data.primaryActivity
+          : step7Data?.primaryActivity
+            ? [step7Data.primaryActivity]
+            : [];
+
+    const otherLabels =
+      step7Data?.otherActivityIds && step7Data.otherActivityIds.length > 0
+        ? step7Data.otherActivityIds.map((id) => activityMap.get(id) ?? id)
+        : step7Data?.otherActivities ?? [];
+
+    const commodityLabels =
+      step7Data?.commodityIds && step7Data.commodityIds.length > 0
+        ? step7Data.commodityIds.map((id) => commodityMap.get(id) ?? id)
+        : Array.isArray(step7Data?.commoditiesHandled)
+          ? step7Data.commoditiesHandled
+          : step7Data?.commoditiesHandled
+            ? [step7Data.commoditiesHandled]
+            : [];
+
+    const focusedLabels =
+      step7Data?.focusedCommodityIds && step7Data.focusedCommodityIds.length > 0
+        ? step7Data.focusedCommodityIds.map((id) => commodityMap.get(id) ?? id)
+        : step7Data?.focusedCommodities ?? [];
+
+    const parts: string[] = [];
+    parts.push(primaryLabels.length > 0 ? primaryLabels.join(', ') : 'Primary activity pending');
+    if (otherLabels.length > 0) parts.push(`Other: ${otherLabels.join(', ')}`);
+    if (commodityLabels.length > 0) parts.push(`Commodities: ${commodityLabels.join(', ')}`);
+    if (focusedLabels.length > 0) parts.push(`Focused: ${focusedLabels.join(', ')}`);
+    return parts.join(' • ');
+  }, [catalog, step7Data]);
+
   const verifiedCount = stepStatuses
     ? [1, 2, 3, 4, 5, 6, 7].filter((s) => stepStatuses[s] === 'completed').length
     : 0;
@@ -98,15 +141,7 @@ export const FpcFinalReviewForm: React.FC<FpcFinalReviewFormProps> = ({
       step: 7,
       badge: '07',
       title: 'Business activities',
-      summary: `${
-        Array.isArray(step7Data?.primaryActivity)
-          ? step7Data.primaryActivity.join(', ')
-          : (step7Data?.primaryActivity || 'Primary activity pending')
-      }${
-        step7Data?.commoditiesHandled?.length
-          ? ` • ${Array.isArray(step7Data?.commoditiesHandled) ? step7Data.commoditiesHandled.join(', ') : step7Data.commoditiesHandled}`
-          : ''
-      }`,
+      summary: step7Summary,
     },
   ];
 

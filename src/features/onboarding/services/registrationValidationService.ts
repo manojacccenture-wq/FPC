@@ -114,9 +114,14 @@ const STEP6_SELECTOR_MAP: Record<string, string> = {
 };
 
 const STEP7_SELECTOR_MAP: Record<string, string> = {
+  sectorIds: '#fpc-sectors',
+  primaryActivityIds: '#fpc-primary-activity',
   primaryActivity: '#fpc-primary-activity',
+  otherActivityIds: '#fpc-other-activity',
   commencementDate: '#fpc-commencement-date',
+  commodityIds: '#fpc-commodities-handled',
   commoditiesHandled: '#fpc-commodities-handled',
+  focusedCommodityIds: '#fpc-focused-commodities',
   targetFarmers: '#fpc-target-farmers',
   villagesCovered: '#fpc-villages-covered',
   activityScope: '#fpc-activity-scope',
@@ -550,7 +555,18 @@ export function validateStep(
     }
 
     case 7: {
-      const parsed = businessActivitiesSchema.safeParse(drafts.step7 ?? {});
+      const parsed = businessActivitiesSchema.safeParse({
+        sectorIds: [],
+        primaryActivityIds: [],
+        otherActivityIds: [],
+        commodityIds: [],
+        focusedCommodityIds: [],
+        commencementDate: '',
+        targetFarmers: '',
+        villagesCovered: '',
+        activityScope: '',
+        ...(drafts.step7 ?? {}),
+      });
       if (!parsed.success) {
         for (const issue of parsed.error.issues) {
           const field = issue.path.join('.') || 'primaryActivity';

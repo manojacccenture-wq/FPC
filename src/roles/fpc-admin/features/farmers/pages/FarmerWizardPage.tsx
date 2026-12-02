@@ -319,9 +319,9 @@ const FarmerWizardForm: React.FC<FarmerWizardFormProps> = ({
               currentStep={currentStep}
               onBack={goBack}
               onNext={() => void handleWizardNext(currentStep)}
-              isNextLoading={isSubmittingFinal}
+              isNextLoading={isSaving || isSubmittingFinal}
               isApproved={isApproved}
-              isBackDisabled={isSubmittingFinal}
+              isBackDisabled={isSaving || isSubmittingFinal}
             />
           }
         >

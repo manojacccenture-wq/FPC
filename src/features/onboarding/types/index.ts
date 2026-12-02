@@ -154,9 +154,17 @@ export interface FpcAddressLocationFormData {
 }
 
 export interface FpcBusinessActivitiesFormData {
-  primaryActivity: string[] | string;
+  sectorIds: string[];
+  primaryActivityIds: string[];
+  otherActivityIds: string[];
+  commodityIds: string[];
+  focusedCommodityIds: string[];
+  sectors?: string[];
+  primaryActivity?: string[] | string;
+  otherActivities?: string[];
+  commoditiesHandled?: string[] | string;
+  focusedCommodities?: string[];
   commencementDate: string;
-  commoditiesHandled: string[] | string;
   targetFarmers: string;
   villagesCovered: string;
   activityScope: string;

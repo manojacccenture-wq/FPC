@@ -44,6 +44,10 @@ const AdministrationPage = lazyWithRetry(
   () => import('../features/administration/pages/AdministrationPage'),
   'AdministrationPage'
 );
+const CatalogManagementPage = lazyWithRetry(
+  () => import('../features/catalog/pages/CatalogManagementPage'),
+  'CatalogManagementPage'
+);
 
 export const tsfAdminRoutes: RouteObject = {
   path: 'admin',
@@ -97,6 +101,10 @@ export const tsfAdminRoutes: RouteObject = {
     {
       path: 'administration',
       element: <AdministrationPage />,
+    },
+    {
+      path: 'catalog',
+      element: <CatalogManagementPage />,
     },
   ],
 };

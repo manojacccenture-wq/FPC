@@ -88,20 +88,24 @@ export function useFarmerSubmission({
   const { saveDraft: saveBaselineDraft } = useSurveyDraftSaver();
 
   const submitGuardRef = useRef(false);
+  const nextGuardRef = useRef(false);
+  const saveDraftGuardRef = useRef(false);
+  const [isAdvancing, setIsAdvancing] = useState(false);
   const [amendmentReason, setAmendmentReason] = useState('');
   const [amendmentError, setAmendmentError] = useState<string | undefined>(undefined);
 
   const buildDraftPayload = useCallback(
-    (primaryBankAccountOverride?: string | null) => {
+    (primaryBankAccountOverride?: string | null, personIdOverride?: string | null) => {
       const step1 = stepOneForm.getValues();
       const survey = surveyForm.getValues();
+      const resolvedPersonId = personIdOverride === undefined ? personId : personIdOverride;
       return {
-        personId,
+        personId: resolvedPersonId,
         serialNo: survey.serialNo.trim() || null,
         fullName: step1.fullName.trim(),
         fatherOrSpouseName: step1.fatherOrSpouseName.trim() || null,
         mobileNumber: step1.mobileNumber.trim(),
-        aadhaarNumber: personId && !step1.aadhaarNumber.trim() ? null : step1.aadhaarNumber.trim() || null,
+        aadhaarNumber: resolvedPersonId && !step1.aadhaarNumber.trim() ? null : step1.aadhaarNumber.trim() || null,
         dateOfBirth: formatDateToISO(step1.dateOfBirth) ?? null,
         gender: step1.gender || null,
         socialCategory: step1.socialCategory || null,
@@ -127,71 +131,81 @@ export function useFarmerSubmission({
 
   const handleSaveDraft = useCallback(
     async (
-      overrides?: { primaryBankAccountId?: string | null }
+      overrides?: { primaryBankAccountId?: string | null; skipBaselineSurvey?: boolean }
     ): Promise<{ farmerId: string | null; surveyId: string | null; personId: string | null } | null> => {
-      setStatusBanner(null);
-      setDraftSaveState('saving');
-
-      const payload = buildDraftPayload(overrides?.primaryBankAccountId);
-      const surveyPayload = toSurveyDraftPayload(surveyForm.getValues()) as unknown as Record<string, unknown>;
-
-      await saveOfflineDraft(payload, surveyPayload);
-
-      if (!isOnline) {
-        setStatusBanner({
-          tone: 'warning',
-          text: 'Offline mode: farmer draft and baseline survey draft queued in Dexie IndexedDB (Aadhaar excluded for security).',
-        });
-        return { farmerId, surveyId: resolvedBaselineSurveyId, personId };
-      }
-
-      let savedFarmerId: string;
-      let savedPersonId: string | null;
+      if (saveDraftGuardRef.current) return null;
+      saveDraftGuardRef.current = true;
       try {
-        const saved = farmerId
-          ? await updateDraft({ id: farmerId, body: payload }).unwrap()
-          : await createDraft(payload).unwrap();
-        savedFarmerId = saved.id;
-        savedPersonId = saved.personId ?? null;
-        setFarmerId(saved.id);
-        setPersonId(saved.personId ?? null);
-        if (saved.memberCode) {
-          setAssignedMemberCode(saved.memberCode);
-        }
-        setMaskedAadhaarDisplay(saved.maskedAadhaar);
-        if (!isEditMode) {
-          navigate(`/fpc/farmers/${saved.id}`, { replace: true });
-        }
-      } catch (err: unknown) {
-        const detail = (err as { data?: { detail?: string } })?.data?.detail;
-        const message = detail ?? 'Failed to save farmer draft.';
-        setStatusBanner({ tone: 'danger', text: message });
-        if (detail && detail.toLowerCase().includes('aadhaar')) {
-          stepOneForm.setError('aadhaarNumber', { type: 'manual', message: detail });
-        }
-        setDraftSaveState('error');
-        return null;
-      }
+        setStatusBanner(null);
+        setDraftSaveState('saving');
 
-      try {
-        const savedSurvey = await saveBaselineDraft({
-          farmerId: savedFarmerId,
-          values: surveyForm.getValues(),
-          surveyId: resolvedBaselineSurveyId,
-        });
-        setBaselineSurveyId(savedSurvey.id);
-        setStatusBanner({ tone: 'success', text: 'Farmer draft and baseline survey draft saved.' });
-        setDraftSaveState('saved_server');
-        setDraftSavedAt(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }));
-        return { farmerId: savedFarmerId, surveyId: savedSurvey.id, personId: savedPersonId };
-      } catch (err: unknown) {
-        const detail = (err as { data?: { detail?: string } })?.data?.detail;
-        setStatusBanner({
-          tone: 'danger',
-          text: detail ?? 'Farmer draft saved, but the baseline survey could not be saved. Retry to complete it.',
-        });
-        setDraftSaveState('error');
-        return { farmerId: savedFarmerId, surveyId: null, personId: savedPersonId };
+        const payload = buildDraftPayload(overrides?.primaryBankAccountId);
+        const surveyPayload = toSurveyDraftPayload(surveyForm.getValues()) as unknown as Record<string, unknown>;
+
+        await saveOfflineDraft(payload, surveyPayload);
+
+        if (!isOnline) {
+          setStatusBanner({
+            tone: 'warning',
+            text: 'Offline mode: farmer draft and baseline survey draft queued in Dexie IndexedDB (Aadhaar excluded for security).',
+          });
+          return { farmerId, surveyId: resolvedBaselineSurveyId, personId };
+        }
+
+        let savedFarmerId: string;
+        let savedPersonId: string | null;
+        try {
+          const saved = farmerId
+            ? await updateDraft({ id: farmerId, body: payload }).unwrap()
+            : await createDraft(payload).unwrap();
+          savedFarmerId = saved.id;
+          savedPersonId = saved.personId ?? null;
+          setFarmerId(saved.id);
+          setPersonId(saved.personId ?? null);
+          if (saved.memberCode) {
+            setAssignedMemberCode(saved.memberCode);
+          }
+          setMaskedAadhaarDisplay(saved.maskedAadhaar);
+          if (!isEditMode) {
+            navigate(`/fpc/farmers/${saved.id}`, { replace: true });
+          }
+        } catch (err: unknown) {
+          const detail = (err as { data?: { detail?: string } })?.data?.detail;
+          const message = detail ?? 'Failed to save farmer draft.';
+          setStatusBanner({ tone: 'danger', text: message });
+          if (detail && detail.toLowerCase().includes('aadhaar')) {
+            stepOneForm.setError('aadhaarNumber', { type: 'manual', message: detail });
+          }
+          setDraftSaveState('error');
+          return null;
+        }
+
+        if (overrides?.skipBaselineSurvey) {
+          return { farmerId: savedFarmerId, surveyId: resolvedBaselineSurveyId, personId: savedPersonId };
+        }
+
+        try {
+          const savedSurvey = await saveBaselineDraft({
+            farmerId: savedFarmerId,
+            values: surveyForm.getValues(),
+            surveyId: resolvedBaselineSurveyId,
+          });
+          setBaselineSurveyId(savedSurvey.id);
+          setStatusBanner({ tone: 'success', text: 'Farmer draft and baseline survey draft saved.' });
+          setDraftSaveState('saved_server');
+          setDraftSavedAt(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }));
+          return { farmerId: savedFarmerId, surveyId: savedSurvey.id, personId: savedPersonId };
+        } catch (err: unknown) {
+          const detail = (err as { data?: { detail?: string } })?.data?.detail;
+          setStatusBanner({
+            tone: 'danger',
+            text: detail ?? 'Farmer draft saved, but the baseline survey could not be saved. Retry to complete it.',
+          });
+          setDraftSaveState('error');
+          return { farmerId: savedFarmerId, surveyId: null, personId: savedPersonId };
+        }
+      } finally {
+        saveDraftGuardRef.current = false;
       }
     },
     [
@@ -239,9 +253,11 @@ export function useFarmerSubmission({
     }
 
     let activePersonId = personId;
+    let createdDraftFarmerId: string | null = null;
     if (rows.length > 0 && !activePersonId) {
-      const createdDraft = await handleSaveDraft();
+      const createdDraft = await handleSaveDraft({ skipBaselineSurvey: true });
       activePersonId = createdDraft?.personId ?? null;
+      createdDraftFarmerId = createdDraft?.farmerId ?? null;
       if (!activePersonId) {
         setStatusBanner({
           tone: 'danger',
@@ -282,8 +298,37 @@ export function useFarmerSubmission({
     if (rows.length > 0) stepOneForm.setValue('accounts', [], { shouldDirty: true });
 
     if (!isApproved) {
-      const saved = await handleSaveDraft({ primaryBankAccountId: selectedBankAccountId });
-      if (!saved) return false;
+      if (createdDraftFarmerId) {
+        // Initial draft was just created/updated to obtain personId; update only primaryBankAccountId & save baseline once.
+        try {
+          if (selectedBankAccountId) {
+            await updateDraft({
+              id: createdDraftFarmerId,
+              body: buildDraftPayload(selectedBankAccountId, activePersonId),
+            }).unwrap();
+          }
+          const savedSurvey = await saveBaselineDraft({
+            farmerId: createdDraftFarmerId,
+            values: surveyForm.getValues(),
+            surveyId: resolvedBaselineSurveyId,
+          });
+          setBaselineSurveyId(savedSurvey.id);
+          setStatusBanner({ tone: 'success', text: 'Farmer draft and baseline survey draft saved.' });
+          setDraftSaveState('saved_server');
+          setDraftSavedAt(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }));
+        } catch (err: unknown) {
+          const detail = (err as { data?: { detail?: string } })?.data?.detail;
+          setStatusBanner({
+            tone: 'danger',
+            text: detail ?? 'Failed to link primary bank account or save baseline survey.',
+          });
+          setDraftSaveState('error');
+          return false;
+        }
+      } else {
+        const saved = await handleSaveDraft({ primaryBankAccountId: selectedBankAccountId });
+        if (!saved) return false;
+      }
     }
 
     return true;
@@ -296,46 +341,62 @@ export function useFarmerSubmission({
     setPrimaryBankAccountId,
     isApproved,
     setStatusBanner,
+    updateDraft,
+    buildDraftPayload,
+    saveBaselineDraft,
+    surveyForm,
+    resolvedBaselineSurveyId,
+    setBaselineSurveyId,
+    setDraftSaveState,
+    setDraftSavedAt,
   ]);
 
   const handleWizardNext = useCallback(
     async (currentStep: number) => {
-      const drafts: FarmerRegistrationDrafts = {
-        step1: stepOneForm.getValues(),
-        step2: surveyForm.getValues(),
-      };
+      if (nextGuardRef.current) return;
+      nextGuardRef.current = true;
+      setIsAdvancing(true);
+      try {
+        const drafts: FarmerRegistrationDrafts = {
+          step1: stepOneForm.getValues(),
+          step2: surveyForm.getValues(),
+        };
 
-      if (currentStep === 1) {
-        const step1Errors = validateFarmerStep(1, drafts, { personId, primaryBankAccountId });
-        if (step1Errors.length > 0) {
-          setStatusBanner({ tone: 'danger', text: 'Please correct the highlighted Profile & contact fields.' });
-          navigateToError(step1Errors[0], goToStep);
+        if (currentStep === 1) {
+          const step1Errors = validateFarmerStep(1, drafts, { personId, primaryBankAccountId });
+          if (step1Errors.length > 0) {
+            setStatusBanner({ tone: 'danger', text: 'Please correct the highlighted Profile & contact fields.' });
+            navigateToError(step1Errors[0], goToStep);
+            return;
+          }
+
+          const pendingRows = stepOneForm.getValues('accounts') ?? [];
+          if (pendingRows.length > 0) {
+            const bankStepSaved = await handleBankStepContinue();
+            if (!bankStepSaved) return;
+          } else if (!isApproved) {
+            const saved = await handleSaveDraft();
+            if (!saved) return;
+          }
+
+          setStatusBanner(null);
+          clearActiveTarget();
+          goToStep(2);
           return;
         }
 
-        const pendingRows = stepOneForm.getValues('accounts') ?? [];
-        if (pendingRows.length > 0) {
-          const bankStepSaved = await handleBankStepContinue();
-          if (!bankStepSaved) return;
-        } else if (!isApproved) {
-          const saved = await handleSaveDraft();
-          if (!saved) return;
+        if (currentStep === 2) {
+          if (!isApproved) {
+            const saved = await handleSaveDraft();
+            if (!saved) return;
+          }
+          setStatusBanner(null);
+          clearActiveTarget();
+          goToStep(3);
         }
-
-        setStatusBanner(null);
-        clearActiveTarget();
-        goToStep(2);
-        return;
-      }
-
-      if (currentStep === 2) {
-        if (!isApproved) {
-          const saved = await handleSaveDraft();
-          if (!saved) return;
-        }
-        setStatusBanner(null);
-        clearActiveTarget();
-        goToStep(3);
+      } finally {
+        nextGuardRef.current = false;
+        setIsAdvancing(false);
       }
     },
     [
@@ -488,7 +549,7 @@ export function useFarmerSubmission({
     amendmentReason,
     setAmendmentReason,
     amendmentError,
-    isSaving: isCreating || isUpdating,
+    isSaving: isCreating || isUpdating || isAdvancing,
     isSubmittingFinal: isSubmitting || isAmending || isSubmittingSurvey || isCreatingBankAccount,
   };
 }
