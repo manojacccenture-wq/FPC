@@ -1,11 +1,18 @@
 import React from 'react';
 import { Pencil, Printer, Send, ShieldCheck } from 'lucide-react';
-import { Alert, Badge, Button, Card, Input } from '../../../shared/components';
+import { Alert, Badge, Button, Card, Checkbox, Input } from '../../../shared/components';
 import { useGetPersonBankAccountsQuery } from '../../identity/api/identityApi';
 import type { SurveyFormValues } from '../../farmer-surveys/schemas/surveyForm.schema';
-import type { FarmerBankAccountRowValues } from '../schemas/farmerBankKyc.schema';
+import {
+  FARMER_CONSENT_HELPER_TEXT,
+  FARMER_CONSENT_LABEL,
+  FARMER_CONSENT_REQUIRED_MESSAGE,
+  type FarmerBankAccountRowValues,
+} from '../schemas/farmerBankKyc.schema';
 import type { FarmerDocumentLetterhead } from '../types/farmerRegistrationDocument.types';
 import { buildFarmerRegistrationDocument } from '../services/farmerRegistrationDocumentMapper';
+import { useFarmerPhoto } from '../hooks/useFarmerPhoto';
+import { FarmerPhotoUpload } from './FarmerPhotoUpload';
 import { FarmerRegistrationDocument } from './print/FarmerRegistrationDocument';
 import { PrintPortal } from './print/PrintPortal';
 
@@ -43,10 +50,16 @@ export interface FarmerReviewStepProps {
   identity: FarmerReviewIdentity;
   address: FarmerReviewAddress;
   survey: SurveyFormValues;
+  /** Farmer draft id: the photograph (uploaded here on Review & Submit) is stored against it. */
+  farmerId?: string | null;
   personId: string | null;
   primaryBankAccountId: string | null;
   pendingAccounts: FarmerBankAccountRowValues[];
+  /** The wizard's single consent value; only this screen can change it. */
   consentAccepted: boolean;
+  onConsentChange: (accepted: boolean) => void;
+  consentError?: string;
+  consentReadOnly?: boolean;
   onEditStep: (step: number, section?: 'identity' | 'bank') => void;
   onPrint: () => void;
   onSubmit: () => void;
@@ -107,10 +120,14 @@ export const FarmerReviewStep: React.FC<FarmerReviewStepProps> = ({
   identity,
   address,
   survey,
+  farmerId,
   personId,
   primaryBankAccountId,
   pendingAccounts,
   consentAccepted,
+  onConsentChange,
+  consentError,
+  consentReadOnly = false,
   onEditStep,
   onPrint,
   onSubmit,
@@ -126,6 +143,9 @@ export const FarmerReviewStep: React.FC<FarmerReviewStepProps> = ({
     personId ?? '',
     { skip: !personId }
   );
+
+  // Optional portrait stored as a FARMER document; placeholder stays when absent.
+  const { photoUrl } = useFarmerPhoto(farmerId);
 
   // Saved rows come from the API, pending rows from the wizard form. Saved rows
   // win, so the printed primary account always matches the persisted record.
@@ -152,6 +172,7 @@ export const FarmerReviewStep: React.FC<FarmerReviewStepProps> = ({
 
   const documentModel = buildFarmerRegistrationDocument({
     letterhead: documentMeta.letterhead,
+    photoUrl,
     identity: {
       memberCode: documentMeta.memberCode,
       serialNo: documentMeta.serialNo,
@@ -340,21 +361,10 @@ export const FarmerReviewStep: React.FC<FarmerReviewStepProps> = ({
             </div>
           ))}
         </div>
-        <ReviewRow
-          label="Consent"
-          value={
-            consentAccepted ? (
-              <Badge variant="success" size="sm">
-                Accepted by the farmer
-              </Badge>
-            ) : (
-              <Badge variant="danger" size="sm">
-                Not accepted
-              </Badge>
-            )
-          }
-        />
       </ReviewSection>
+
+      {/* Optional portrait, stored as a FARMER document against the farmer draft id. */}
+      <FarmerPhotoUpload key={farmerId ?? 'new'} farmerId={farmerId} readOnly={isApproved} />
 
       {isApproved && onAmendmentReasonChange && (
         <Card className="p-4 sm:p-5 border border-amber-200 bg-amber-50/40 space-y-2">
@@ -373,6 +383,25 @@ export const FarmerReviewStep: React.FC<FarmerReviewStepProps> = ({
           />
         </Card>
       )}
+
+      {/* The only consent capture in the whole registration flow. */}
+      <Card className="p-4 sm:p-5 border border-neutral-200 space-y-2">
+        <h3 className="text-sm font-semibold text-primary">Farmer declaration &amp; consent</h3>
+        <Checkbox
+          id="farmer-consent"
+          label={FARMER_CONSENT_LABEL}
+          checked={consentAccepted}
+          disabled={consentReadOnly}
+          error={consentError || false}
+          onChange={(event) => onConsentChange(event.target.checked)}
+        />
+        <p className="text-xs text-secondary">{FARMER_CONSENT_HELPER_TEXT}</p>
+        {consentError && (
+          <p className="text-xs text-danger" role="alert">
+            {consentError || FARMER_CONSENT_REQUIRED_MESSAGE}
+          </p>
+        )}
+      </Card>
 
       <div className="flex flex-wrap items-center justify-end gap-3 no-print">
         <Button

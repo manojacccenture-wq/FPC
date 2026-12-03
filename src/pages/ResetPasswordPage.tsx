@@ -6,6 +6,7 @@ import { KeyRound, Eye, EyeOff, Check, CheckCircle2, AlertCircle, ArrowLeft, Loa
 import { useValidateResetTokenQuery, useResetPasswordMutation } from '../features/auth/api/authApi';
 import { resetPasswordSchema, type ResetPasswordFormValues } from '../features/auth/schemas/passwordReset.schema';
 import { Button, Input, Card, Alert, LoginHeader } from '../shared/components';
+import { resolveErrorMessage } from '../shared/forms/apiErrors';
 
 export const ResetPasswordPage: FC = () => {
   const navigate = useNavigate();
@@ -69,16 +70,12 @@ export const ResetPasswordPage: FC = () => {
 
       setIsResetSuccess(true);
     } catch (err: unknown) {
-      const errorObj = err as { data?: { detail?: string; message?: string } | string };
-      let detail = 'Unable to reset your password. Please ensure all requirements are satisfied or request a new link.';
-      if (typeof errorObj?.data === 'string') {
-        detail = errorObj.data;
-      } else if (errorObj?.data?.detail) {
-        detail = errorObj.data.detail;
-      } else if (errorObj?.data?.message) {
-        detail = errorObj.data.message;
-      }
-      setSubmitError(detail);
+      setSubmitError(
+        resolveErrorMessage(
+          err,
+          'Unable to reset your password. Please ensure all requirements are satisfied or request a new link.'
+        )
+      );
     }
   };
 

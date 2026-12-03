@@ -56,4 +56,43 @@ export const farmerFieldGuidance: Record<string, FieldGuidance> = {
     expectedFormat: 'Free text, e.g. Agriculture, Dairy, Horticulture',
     example: 'Agriculture & Dairy',
   },
+  bankName: {
+    title: 'Bank Name',
+    description: 'Name of the bank where the farmer holds their payout account. Auto-populated when a valid IFSC code is entered.',
+    expectedFormat: 'Official bank name',
+    example: 'State Bank of India',
+    isRequired: true,
+  },
+  accountNumber: {
+    title: 'Bank Account Number',
+    description: 'Farmer bank account number used for procurement payouts and dividend transfers. Encrypted before storage and displayed masked.',
+    expectedFormat: '9 to 18 numeric digits',
+    example: '123456789012',
+    isRequired: true,
+  },
+  ifscCode: {
+    title: 'IFSC Code',
+    description: '11-character Indian Financial System Code identifying the bank branch. Entering a valid IFSC auto-fills bank and branch details.',
+    expectedFormat: '4 letters, 0, and 6 alphanumeric characters',
+    example: 'SBIN0002054',
+    isRequired: true,
+  },
+  branchName: {
+    title: 'Branch Name',
+    description: 'Bank branch name corresponding to the IFSC code.',
+    expectedFormat: 'Branch name (optional)',
+    example: 'MG Road Branch',
+  },
+  accountType: {
+    title: 'Account Type',
+    description: 'Account classification used for farmer payouts within the FPC.',
+    expectedFormat: 'Fixed to Current / Payout Account',
+  },
+  accountHolderName: {
+    title: 'Account Holder Name',
+    description: 'Full name of the account holder exactly as printed in the bank passbook.',
+    expectedFormat: 'Letters and spaces matching bank records',
+    example: 'Ramesh Chandra Patel',
+    isRequired: true,
+  },
 };

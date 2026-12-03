@@ -6,6 +6,7 @@ import { ArrowLeft, CheckCircle2, Mail } from 'lucide-react';
 import { useForgotPasswordMutation } from '../features/auth/api/authApi';
 import { forgotPasswordSchema, type ForgotPasswordFormValues } from '../features/auth/schemas/passwordReset.schema';
 import { Button, Input, Card, Alert, LoginHeader } from '../shared/components';
+import { resolveErrorMessage } from '../shared/forms/apiErrors';
 
 export const ForgotPasswordPage: FC = () => {
   const navigate = useNavigate();
@@ -36,16 +37,7 @@ export const ForgotPasswordPage: FC = () => {
       setSubmittedEmail(email);
       setIsSubmitted(true);
     } catch (err: unknown) {
-      const errorObj = err as { data?: { detail?: string; message?: string } | string };
-      let detail = 'Unable to process your request. Please try again.';
-      if (typeof errorObj?.data === 'string') {
-        detail = errorObj.data;
-      } else if (errorObj?.data?.detail) {
-        detail = errorObj.data.detail;
-      } else if (errorObj?.data?.message) {
-        detail = errorObj.data.message;
-      }
-      setErrorMessage(detail);
+      setErrorMessage(resolveErrorMessage(err, 'Unable to process your request. Please try again.'));
     }
   };
 

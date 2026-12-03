@@ -1,7 +1,8 @@
 import React from 'react';
 import { Controller, type Control, type FieldPath } from 'react-hook-form';
-import { Checkbox, DatePicker, Input, Select } from '../../../shared/components';
+import { Checkbox, DatePicker, InfoTooltip, Input, Select } from '../../../shared/components';
 import type { SelectOption } from '../../../shared/components';
+import type { FieldGuidance } from '../../../shared/types/fieldGuidance.types';
 import type { SurveyFormValues } from '../schemas/surveyForm.schema';
 
 /**
@@ -26,6 +27,7 @@ interface SurveyTextFieldProps extends SurveyControlProps {
   max?: string;
   placeholder?: string;
   helperText?: string;
+  guidance?: FieldGuidance;
 }
 
 export const SurveyTextField: React.FC<SurveyTextFieldProps> = ({
@@ -57,6 +59,7 @@ interface SurveySelectFieldProps extends SurveyControlProps {
   options: readonly SelectOption[];
   placeholder?: string;
   helperText?: string;
+  guidance?: FieldGuidance;
 }
 
 export const SurveySelectField: React.FC<SurveySelectFieldProps> = ({
@@ -99,6 +102,7 @@ export const SurveyYesNoField: React.FC<SurveyYesNoFieldProps> = ({
   name,
   label,
   helperText,
+  guidance,
 }) => (
   <Controller
     control={control}
@@ -107,6 +111,7 @@ export const SurveyYesNoField: React.FC<SurveyYesNoFieldProps> = ({
       <Select
         label={label}
         helperText={helperText}
+        guidance={guidance}
         disabled={readOnly}
         options={[...YES_NO]}
         value={field.value ? 'YES' : 'NO'}
@@ -122,12 +127,14 @@ interface SurveySelectProps extends SurveyControlProps {
   name: FieldPath<SurveyFormValues>;
   label: string;
   helperText?: string;
+  guidance?: FieldGuidance;
 }
 
 interface SurveyCheckboxFieldProps extends SurveyControlProps {
   name: FieldPath<SurveyFormValues>;
   label: React.ReactNode;
   id?: string;
+  guidance?: FieldGuidance;
 }
 
 export const SurveyCheckboxField: React.FC<SurveyCheckboxFieldProps> = ({
@@ -136,20 +143,24 @@ export const SurveyCheckboxField: React.FC<SurveyCheckboxFieldProps> = ({
   name,
   label,
   id,
+  guidance,
 }) => (
   <Controller
     control={control}
     name={name}
     render={({ field, fieldState }) => (
       <div className="space-y-1">
-        <Checkbox
-          id={id}
-          label={label}
-          disabled={readOnly}
-          checked={Boolean(field.value)}
-          onChange={(event) => field.onChange(event.target.checked)}
-          onBlur={field.onBlur}
-        />
+        <div className="inline-flex items-center gap-1.5">
+          <Checkbox
+            id={id}
+            label={label}
+            disabled={readOnly}
+            checked={Boolean(field.value)}
+            onChange={(event) => field.onChange(event.target.checked)}
+            onBlur={field.onBlur}
+          />
+          {guidance && <InfoTooltip guidance={guidance} />}
+        </div>
         {fieldState.error?.message && (
           <p className="text-xs text-danger" role="alert">
             {fieldState.error.message}
@@ -165,6 +176,7 @@ interface SurveyDateFieldProps extends SurveyControlProps {
   label: string;
   helperText?: string;
   maxDate?: Date;
+  guidance?: FieldGuidance;
 }
 
 /** Emits and stores `DD-MM-YYYY`, exactly like every other date field in the app. */
@@ -175,6 +187,7 @@ export const SurveyDateField: React.FC<SurveyDateFieldProps> = ({
   label,
   helperText,
   maxDate,
+  guidance,
 }) => (
   <Controller
     control={control}
@@ -183,6 +196,7 @@ export const SurveyDateField: React.FC<SurveyDateFieldProps> = ({
       <DatePicker
         label={label}
         helperText={helperText}
+        guidance={guidance}
         maxDate={maxDate}
         disabled={readOnly}
         value={typeof field.value === 'string' ? field.value : ''}

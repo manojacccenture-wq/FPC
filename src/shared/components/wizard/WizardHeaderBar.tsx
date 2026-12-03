@@ -48,7 +48,7 @@ export const WizardHeaderBar: React.FC<WizardHeaderBarProps> = ({
     return (
       <div
         className={cn(
-          'flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 rounded-xl border border-[#E1E8E6] shadow-sm',
+          'flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 rounded-sm border border-[#E1E8E6] shadow-sm',
           className
         )}
       >

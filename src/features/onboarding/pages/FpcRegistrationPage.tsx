@@ -361,10 +361,7 @@ export const FpcRegistrationPage: React.FC = () => {
           }
           uploadQueue.markUploaded(itemId);
         } catch (err: unknown) {
-          const errorMessage =
-            (err as { data?: { message?: string }; message?: string })?.data?.message ||
-            (err as { message?: string })?.message ||
-            'Upload failed';
+          const errorMessage = resolveErrorMessage(err, 'Upload failed');
           uploadQueue.markFailed(itemId, errorMessage);
           failedUploads.push(`${upload.field}: ${errorMessage}`);
         }
@@ -529,8 +526,21 @@ export const FpcRegistrationPage: React.FC = () => {
   const handleFinalSubmit = async () => {
     if (finalSubmitInFlightRef.current) return;
 
-    // 1. Strict client-side validation across all 7 steps before uploading or calling complete
-    const validationErrors = validateCompleteRegistration(effectiveDrafts, { pendingFiles });
+    // 1. Capture active step values/files into memory before validating across all steps
+    const { nextDrafts, nextPendingFiles } = captureActiveStepToMemory();
+    const latestEffectiveDrafts = {
+      ...effectiveDrafts,
+      ...nextDrafts,
+      step1: {
+        ...effectiveDrafts.step1,
+        ...(nextDrafts.step1 ?? {}),
+      },
+    };
+
+    // 2. Strict client-side validation across all 7 steps before uploading or calling complete
+    const validationErrors = validateCompleteRegistration(latestEffectiveDrafts, {
+      pendingFiles: nextPendingFiles,
+    });
     if (validationErrors.length > 0) {
       setSubmissionErrors(validationErrors);
       navigateToValidationError(validationErrors[0]);
@@ -550,31 +560,31 @@ export const FpcRegistrationPage: React.FC = () => {
 
     try {
       if (activeToken) {
-        // 2. Collect latest drafts and upload any still-pending in-memory files from Steps 4/5/6
-        const step1 = effectiveDrafts.step1 || invitationApi.getStepOneData(activeToken);
-        const step2 = drafts.step2 || invitationApi.getStepTwoData(activeToken);
-        const step3 = drafts.step3 || invitationApi.getStepThreeData(activeToken);
-        let step4 = drafts.step4 || invitationApi.getStepFourData(activeToken);
-        let step5 = drafts.step5 || invitationApi.getStepFiveData(activeToken);
-        let step6 = drafts.step6 || invitationApi.getStepSixData(activeToken);
-        const step7 = drafts.step7 || invitationApi.getStepSevenData(activeToken);
+        // 3. Collect latest drafts and upload any still-pending in-memory files from Steps 4/5/6
+        const step1 = latestEffectiveDrafts.step1 || invitationApi.getStepOneData(activeToken);
+        const step2 = nextDrafts.step2 || invitationApi.getStepTwoData(activeToken);
+        const step3 = nextDrafts.step3 || invitationApi.getStepThreeData(activeToken);
+        let step4 = nextDrafts.step4 || invitationApi.getStepFourData(activeToken);
+        let step5 = nextDrafts.step5 || invitationApi.getStepFiveData(activeToken);
+        let step6 = nextDrafts.step6 || invitationApi.getStepSixData(activeToken);
+        const step7 = nextDrafts.step7 || invitationApi.getStepSevenData(activeToken);
 
-        if (pendingFiles.step4 && Object.keys(pendingFiles.step4).length > 0 && step4) {
-          step4 = await prepareStepFourWithUploads(step4 as BoardOfDirectorsFormValues, pendingFiles.step4);
+        if (nextPendingFiles.step4 && Object.keys(nextPendingFiles.step4).length > 0 && step4) {
+          step4 = await prepareStepFourWithUploads(step4 as BoardOfDirectorsFormValues, nextPendingFiles.step4);
           setPendingFiles((prev) => ({ ...prev, step4: {} }));
           setDrafts((prev) => ({ ...prev, step4 }));
           await invitationApi.submitStepFour(activeToken, step4 as FpcBoardOfDirectorsFormData);
         }
 
-        if (pendingFiles.step5 && Object.keys(pendingFiles.step5).length > 0 && step5) {
-          step5 = await prepareStepFiveWithUploads(step5 as LogoDocumentsFormValues, pendingFiles.step5);
+        if (nextPendingFiles.step5 && Object.keys(nextPendingFiles.step5).length > 0 && step5) {
+          step5 = await prepareStepFiveWithUploads(step5 as LogoDocumentsFormValues, nextPendingFiles.step5);
           setPendingFiles((prev) => ({ ...prev, step5: {} }));
           setDrafts((prev) => ({ ...prev, step5 }));
           await invitationApi.submitStepFive(activeToken, step5);
         }
 
-        if (pendingFiles.step6?.premisesPhoto && step6) {
-          step6 = await prepareStepSixWithUpload(step6 as AddressLocationFormValues, pendingFiles.step6);
+        if (nextPendingFiles.step6?.premisesPhoto && step6) {
+          step6 = await prepareStepSixWithUpload(step6 as AddressLocationFormValues, nextPendingFiles.step6);
           setPendingFiles((prev) => ({ ...prev, step6: {} }));
           setDrafts((prev) => ({ ...prev, step6 }));
           await invitationApi.submitStepSix(activeToken, step6 as FpcAddressLocationFormData);
@@ -980,6 +990,17 @@ export const FpcRegistrationPage: React.FC = () => {
                 invitation={invitation}
                 onStepOneSubmit={handleStepOneSubmit}
                 onStepTwoSubmit={handleStepTwoSubmit}
+                onStepTwoLiveChange={(values) => {
+                  const updated = { ...drafts, step2: values };
+                  setDrafts(updated);
+                  if (submissionErrors.some((e) => e.step === 2)) {
+                    const refreshed = evaluateStepStatuses(updated, { pendingFiles });
+                    setSubmissionErrors([
+                      ...submissionErrors.filter((e) => e.step !== 2),
+                      ...(refreshed.errorsByStep[2] ?? []),
+                    ]);
+                  }
+                }}
                 onStepThreeSubmit={handleStepThreeSubmit}
                 onStepFourSubmit={handleStepFourSubmit}
                 onStepFiveSubmit={handleStepFiveSubmit}

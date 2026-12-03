@@ -13,6 +13,8 @@ import {
   ConfirmationModal,
 } from '../../../../../shared/components';
 import { usePaginationState } from '../../../../../shared/hooks/usePaginationState';
+import { GlobalLoadingOverlay, usePageLoading } from '../../../../../shared/loading';
+import { resolveErrorMessage } from '../../../../../shared/forms/apiErrors';
 import { useGetFarmersPagedQuery } from '../../../../../features/farmers/api/farmersApi';
 import {
   useGetSurveysPagedQuery,
@@ -26,6 +28,7 @@ import {
 
 export const SurveysPage: React.FC = () => {
   const navigate = useNavigate();
+  const { withPageLoading } = usePageLoading();
   const [searchParams] = useSearchParams();
   const initialFarmerId = searchParams.get('farmerId') ?? '';
 
@@ -80,28 +83,35 @@ export const SurveysPage: React.FC = () => {
     }
     setBannerError(null);
     try {
-      const created = await createSurveyDraft({
-        farmerId: selectedFarmerId,
-        surveyKind: newKind,
-        surveyYear: yearNum,
-        totalLandAcres: 0,
-        sourceSurveyId: sourceSurveyId || null,
-        prefillFromSource: Boolean(sourceSurveyId) && prefillFromSource,
-      }).unwrap();
+      const created = await withPageLoading(
+        () =>
+          createSurveyDraft({
+            farmerId: selectedFarmerId,
+            surveyKind: newKind,
+            surveyYear: yearNum,
+            totalLandAcres: 0,
+            sourceSurveyId: sourceSurveyId || null,
+            prefillFromSource: Boolean(sourceSurveyId) && prefillFromSource,
+          }).unwrap(),
+        { message: 'Creating survey draft…' }
+      );
       setShowCreateModal(false);
       navigate(`/fpc/surveys/${created.id}`);
     } catch (err: unknown) {
-      setBannerError((err as { data?: { detail?: string } })?.data?.detail ?? 'Unable to create survey draft.');
+      setBannerError(resolveErrorMessage(err, 'Unable to create survey draft.'));
     }
   };
 
   const handleCreateAmendment = async (approvedId: string) => {
     setBannerError(null);
     try {
-      const created = await createAmendmentDraft(approvedId).unwrap();
+      const created = await withPageLoading(
+        () => createAmendmentDraft(approvedId).unwrap(),
+        { message: 'Creating survey amendment draft…' }
+      );
       navigate(`/fpc/surveys/${created.id}`);
     } catch (err: unknown) {
-      setBannerError((err as { data?: { detail?: string } })?.data?.detail ?? 'Unable to create amendment draft.');
+      setBannerError(resolveErrorMessage(err, 'Unable to create amendment draft.'));
     }
   };
 
@@ -111,6 +121,7 @@ export const SurveysPage: React.FC = () => {
 
   return (
     <div className="section-flow text-left space-y-6">
+      <GlobalLoadingOverlay isOpen={isLoading} message="Loading surveys…" />
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <div className="page-eyebrow mb-1">BASELINE & ANNUAL SURVEYS</div>
@@ -448,10 +459,15 @@ export const SurveysPage: React.FC = () => {
         onClose={() => setDeleteTarget(null)}
         onConfirm={async () => {
           if (!deleteTarget) return;
-          const totalCountBeforeRemoval = pagedSurveys?.totalCount ?? 0;
-          await deleteDraftSurvey(deleteTarget.id).unwrap();
-          restorePageAfterRemoval(1, totalCountBeforeRemoval);
-          setDeleteTarget(null);
+          await withPageLoading(
+            async () => {
+              const totalCountBeforeRemoval = pagedSurveys?.totalCount ?? 0;
+              await deleteDraftSurvey(deleteTarget.id).unwrap();
+              restorePageAfterRemoval(1, totalCountBeforeRemoval);
+              setDeleteTarget(null);
+            },
+            { message: 'Deleting draft survey…' }
+          );
         }}
         title="Delete Draft Survey"
         description="Delete this unlocked survey draft?"

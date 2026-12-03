@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { resolveErrorMessage } from '../../../../../shared/forms/apiErrors';
 import { useNavigate } from 'react-router-dom';
 import {
   Plus,
@@ -10,6 +11,7 @@ import {
   Trash2,
   ShieldAlert,
   Settings2,
+  Receipt,
 } from 'lucide-react';
 import {
   Button,
@@ -23,6 +25,7 @@ import {
   Modal,
 } from '../../../../../shared/components';
 import { usePaginationState } from '../../../../../shared/hooks/usePaginationState';
+import { GlobalLoadingOverlay, usePageLoading } from '../../../../../shared/loading';
 import { useAppSelector } from '../../../../../app/store/hooks';
 import {
   useGetFpcSharePolicyQuery,
@@ -38,6 +41,7 @@ import {
 
 export const ShareholdersPage: React.FC = () => {
   const navigate = useNavigate();
+  const { withPageLoading } = usePageLoading();
   const { activeFpcId, activeRole } = useAppSelector((state) => state.auth);
   const isTsfAdmin = activeRole === 'TsfAdmin';
   const isFpcAdmin = activeRole === 'FpcAdmin';
@@ -83,33 +87,43 @@ export const ShareholdersPage: React.FC = () => {
     if (!activeFpcId) return;
     setBanner(null);
     try {
-      await updateSharePolicy({
-        fpcId: activeFpcId,
-        faceValuePerShare: Number(policyFaceValue),
-        maxSharesPerShareholder: Number(policyMaxShares),
-      }).unwrap();
+      await withPageLoading(
+        () =>
+          updateSharePolicy({
+            fpcId: activeFpcId,
+            faceValuePerShare: Number(policyFaceValue),
+            maxSharesPerShareholder: Number(policyMaxShares),
+          }).unwrap(),
+        { message: 'Updating share policy…' }
+      );
       setShowPolicyModal(false);
       setBanner({ tone: 'success', text: 'FPC share policy updated successfully.' });
     } catch (err: unknown) {
       setBanner({
         tone: 'danger',
-        text: (err as { data?: { detail?: string } })?.data?.detail ?? 'Unable to update share policy.',
+        text: resolveErrorMessage(err, 'Unable to update share policy.'),
       });
     }
   };
 
   const handleConfirmVerifyPayment = async (remarks?: string) => {
     if (!verifyTarget?.latestSubscriptionId || isTsfAdmin) return;
+    const shareholderId = verifyTarget.id;
+    const subscriptionId = verifyTarget.latestSubscriptionId;
     setBanner(null);
     const isCash = verifyTarget.latestPaymentMode === 'CASH';
     try {
-      await verifyPayment({
-        shareholderId: verifyTarget.id,
-        subscriptionId: verifyTarget.latestSubscriptionId,
-        approve: true,
-        confirmPhysicalCashReceived: isCash,
-        remarks,
-      }).unwrap();
+      await withPageLoading(
+        () =>
+          verifyPayment({
+            shareholderId,
+            subscriptionId,
+            approve: true,
+            confirmPhysicalCashReceived: isCash,
+            remarks,
+          }).unwrap(),
+        { message: 'Verifying payment & approving shareholder…' }
+      );
       setVerifyTarget(null);
       setBanner({
         tone: 'success',
@@ -118,13 +132,14 @@ export const ShareholdersPage: React.FC = () => {
     } catch (err: unknown) {
       setBanner({
         tone: 'danger',
-        text: (err as { data?: { detail?: string } })?.data?.detail ?? 'Payment verification failed.',
+        text: resolveErrorMessage(err, 'Payment verification failed.'),
       });
     }
   };
 
   return (
     <div className="section-flow text-left space-y-6">
+      <GlobalLoadingOverlay isOpen={isLoading} message="Loading shareholders…" />
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <div className="page-eyebrow mb-1">
@@ -297,6 +312,16 @@ export const ShareholdersPage: React.FC = () => {
                           >
                             {isTsfAdmin ? 'Inspect' : sh.status === 'Draft' ? 'Resume' : 'View'}
                           </Button>
+                          {sh.status !== 'Draft' && (
+                            <Button
+                              variant="outline"
+                              size="xs"
+                              leadingIcon={<Receipt className="w-3 h-3" />}
+                              onClick={() => navigate(`/fpc/shareholders/${sh.id}/receipt`)}
+                            >
+                              Receipt
+                            </Button>
+                          )}
                           {isFpcAdmin && isPendingVerify && (
                             <Button
                               variant="primary"
@@ -415,10 +440,15 @@ export const ShareholdersPage: React.FC = () => {
         onClose={() => setOptionATarget(null)}
         onConfirm={async (reason) => {
           if (!optionATarget || !reason) return;
-          const totalCountBeforeRemoval = pagedShareholders?.totalCount ?? 0;
-          await deleteApproved({ id: optionATarget.id, reason }).unwrap();
-          restorePageAfterRemoval(1, totalCountBeforeRemoval);
-          setOptionATarget(null);
+          await withPageLoading(
+            async () => {
+              const totalCountBeforeRemoval = pagedShareholders?.totalCount ?? 0;
+              await deleteApproved({ id: optionATarget.id, reason }).unwrap();
+              restorePageAfterRemoval(1, totalCountBeforeRemoval);
+              setOptionATarget(null);
+            },
+            { message: 'Removing approved shareholder…' }
+          );
         }}
         title="Option A — Soft-Delete Shareholder"
         description={`Confirm soft-deletion of ${optionATarget?.fullName ?? 'shareholder'}. Preserves audit logs.`}
@@ -436,10 +466,15 @@ export const ShareholdersPage: React.FC = () => {
         onClose={() => setOptionBTarget(null)}
         onConfirm={async () => {
           if (!optionBTarget) return;
-          const totalCountBeforeRemoval = pagedShareholders?.totalCount ?? 0;
-          await deleteDraft(optionBTarget.id).unwrap();
-          restorePageAfterRemoval(1, totalCountBeforeRemoval);
-          setOptionBTarget(null);
+          await withPageLoading(
+            async () => {
+              const totalCountBeforeRemoval = pagedShareholders?.totalCount ?? 0;
+              await deleteDraft(optionBTarget.id).unwrap();
+              restorePageAfterRemoval(1, totalCountBeforeRemoval);
+              setOptionBTarget(null);
+            },
+            { message: 'Deleting draft shareholder…' }
+          );
         }}
         title="Option B — Delete Shareholder Draft"
         description="Delete this Draft shareholder application?"

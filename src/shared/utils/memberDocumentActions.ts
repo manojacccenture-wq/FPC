@@ -5,6 +5,34 @@ import { API_BASE_URL } from '../config/env';
  * header (never placing tokens or PII in query URLs) and either opens an inline preview tab or
  * triggers a browser file download.
  */
+/**
+ * Fetches an authenticated document stream as a Blob using the same cookie +
+ * `X-Active-Fpc-Id` transport as the open/download helper below. Used by inline
+ * image previews (e.g. the farmer photograph), which need a Blob to build an
+ * object URL instead of navigating to the endpoint.
+ */
+export async function fetchAuthenticatedDocumentBlob(params: {
+  endpointPath: string;
+  activeFpcId?: string | null;
+}): Promise<Blob> {
+  const headers: Record<string, string> = {};
+  if (params.activeFpcId) {
+    headers['X-Active-Fpc-Id'] = params.activeFpcId;
+  }
+
+  const response = await fetch(`${API_BASE_URL}${params.endpointPath}`, {
+    method: 'GET',
+    credentials: 'include',
+    headers,
+  });
+
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+
+  return response.blob();
+}
+
 export async function openOrDownloadAuthenticatedDocument(params: {
   endpointPath: string;
   fileName: string;
@@ -12,8 +40,6 @@ export async function openOrDownloadAuthenticatedDocument(params: {
   download?: boolean;
 }): Promise<void> {
   const { endpointPath, fileName, activeFpcId, download = false } = params;
-  const separator = endpointPath.includes('?') ? '&' : '?';
-  const url = `${API_BASE_URL}${endpointPath}${download ? `${separator}download=true` : ''}`;
 
   let previewTab: Window | null = null;
   if (!download && typeof window !== 'undefined') {
@@ -24,23 +50,12 @@ export async function openOrDownloadAuthenticatedDocument(params: {
     }
   }
 
-  const headers: Record<string, string> = {};
-  if (activeFpcId) {
-    headers['X-Active-Fpc-Id'] = activeFpcId;
-  }
-
   try {
-    const response = await fetch(url, {
-      method: 'GET',
-      credentials: 'include',
-      headers,
+    const separator = endpointPath.includes('?') ? '&' : '?';
+    const blob = await fetchAuthenticatedDocumentBlob({
+      endpointPath: `${endpointPath}${download ? `${separator}download=true` : ''}`,
+      activeFpcId,
     });
-
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
-    }
-
-    const blob = await response.blob();
     const objectUrl = URL.createObjectURL(blob);
 
     if (download) {

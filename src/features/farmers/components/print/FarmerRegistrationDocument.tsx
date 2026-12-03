@@ -116,7 +116,11 @@ export const FarmerRegistrationDocument: FC<FarmerRegistrationDocumentProps> = (
           {letterhead.contactLine && <p className="a4-letterhead-line">{letterhead.contactLine}</p>}
         </div>
         <div className="a4-photo">
-          <span className="a4-photo-caption">Photograph</span>
+          {model.photoUrl ? (
+            <img src={model.photoUrl} alt={`${letterhead.fpcName || 'Farmer'} photograph`} />
+          ) : (
+            <span className="a4-photo-caption">Photograph</span>
+          )}
         </div>
       </header>
 

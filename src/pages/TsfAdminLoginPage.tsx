@@ -8,6 +8,7 @@ import { useAppDispatch } from '../app/store/hooks';
 import { setCredentials, setPendingTwoFactor, type CurrentUserProfile } from '../features/auth/slices/authSlice';
 import { loginSchema, type LoginFormValues } from '../features/auth/schemas/login.schema';
 import { Button, Input, Checkbox, Card, Alert, LoginHeader } from '../shared/components';
+import { resolveErrorMessage } from '../shared/forms/apiErrors';
 
 interface TsfAdminLoginPageProps {
   isEmbedPreview?: boolean;
@@ -99,18 +100,9 @@ export const TsfAdminLoginPage: FC<TsfAdminLoginPageProps> = ({
         setErrorMessage(response.message || 'Authentication failed. Please verify your credentials.');
       }
     } catch (err: unknown) {
-      const errorObj = err as { data?: { detail?: string; message?: string } | string };
-      let detail = 'Authentication failed. Please verify your credentials.';
-
-      if (typeof errorObj?.data === 'string') {
-        detail = errorObj.data;
-      } else if (errorObj?.data?.detail) {
-        detail = errorObj.data.detail;
-      } else if (errorObj?.data?.message) {
-        detail = errorObj.data.message;
-      }
-
-      setErrorMessage(detail);
+      setErrorMessage(
+        resolveErrorMessage(err, 'Authentication failed. Please verify your credentials.')
+      );
     }
   };
 

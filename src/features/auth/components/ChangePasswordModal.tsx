@@ -4,6 +4,7 @@ import { Modal, Input, Button, Alert } from '../../../shared/components';
 import { useChangePasswordMutation } from '../api/authApi';
 import { useAppDispatch } from '../../../app/store/hooks';
 import { passwordChanged } from '../slices/authSlice';
+import { resolveErrorMessage } from '../../../shared/forms/apiErrors';
 
 interface ChangePasswordModalProps {
   isOpen: boolean;
@@ -54,9 +55,8 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({ isOpen
 
       dispatch(passwordChanged());
     } catch (err: unknown) {
-      const apiErr = err as { data?: { detail?: string; message?: string } };
       setErrorMessage(
-        apiErr?.data?.detail || apiErr?.data?.message || 'Failed to change password. Please verify your current password.'
+        resolveErrorMessage(err, 'Failed to change password. Please verify your current password.')
       );
     }
   };

@@ -24,13 +24,8 @@ export const FarmerWizardHeader: React.FC<FarmerWizardHeaderProps> = ({
   isSavingAndExit,
   status,
   isApproved,
-  isEditMode,
-  farmerName,
-  memberCode,
 }) => {
-  const displayTitle = isEditMode
-    ? `${farmerName ?? 'Farmer Profile'}${memberCode ? ` (${memberCode})` : ''}`
-    : 'New Farmer Registration';
+
 
   return (
     <>
@@ -55,11 +50,6 @@ export const FarmerWizardHeader: React.FC<FarmerWizardHeaderProps> = ({
         }
       />
 
-      <WizardHeaderBar
-        eyebrow="FARMER REGISTRATION"
-        title={displayTitle}
-        subtitle="Three-step member onboarding with person identity linking, encrypted Aadhaar, baseline survey, secure bank ownership, review and official acknowledgement."
-      />
     </>
   );
 };

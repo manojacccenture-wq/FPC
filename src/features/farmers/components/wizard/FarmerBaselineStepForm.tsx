@@ -12,6 +12,8 @@ import { SurveySectionWorkspace } from '../../../farmer-surveys/components/Surve
 export interface FarmerBaselineStepFormProps {
   form: UseFormReturn<SurveyFormValues>;
   readOnly?: boolean;
+  activeSectionId?: string;
+  onSelectSection?: (sectionId: string) => void;
   stepErrors?: WizardValidationError[];
   validationTarget?: WizardValidationTarget | null;
 }
@@ -19,29 +21,51 @@ export interface FarmerBaselineStepFormProps {
 export const FarmerBaselineStepForm = forwardRef<
   WizardStepFormHandle<SurveyFormValues>,
   FarmerBaselineStepFormProps
->(({ form, readOnly = false, stepErrors, validationTarget }, ref) => {
-  const [activeSectionId, setActiveSectionId] = useState<string>(DEFAULT_SURVEY_SECTION_ID);
-
-  useStepValidationTarget(2, form.setError, stepErrors, validationTarget, {
-    onSubSectionFocus: (subSectionId) => {
-      setActiveSectionId(subSectionId as SurveySectionId);
+>(
+  (
+    {
+      form,
+      readOnly = false,
+      activeSectionId: controlledSectionId,
+      onSelectSection,
+      stepErrors,
+      validationTarget,
     },
-  });
+    ref
+  ) => {
+    const [uncontrolledSectionId, setUncontrolledSectionId] = useState<string>(
+      DEFAULT_SURVEY_SECTION_ID
+    );
+    const activeSectionId = controlledSectionId ?? uncontrolledSectionId;
+    const handleSelectSection = (sectionId: string) => {
+      if (onSelectSection) {
+        onSelectSection(sectionId);
+      } else {
+        setUncontrolledSectionId(sectionId);
+      }
+    };
 
-  useImperativeHandle(ref, () => ({
-    getDraftValues: () => form.getValues(),
-  }), [form]);
+    useStepValidationTarget(2, form.setError, stepErrors, validationTarget, {
+      onSubSectionFocus: (subSectionId) => {
+        handleSelectSection(subSectionId as SurveySectionId);
+      },
+    });
 
-  return (
-    <div id="survey-workspace" className="space-y-4">
-      <SurveySectionWorkspace
-        control={form.control}
-        activeSectionId={activeSectionId}
-        onSelectSection={setActiveSectionId}
-        readOnly={readOnly}
-      />
-    </div>
-  );
-});
+    useImperativeHandle(ref, () => ({
+      getDraftValues: () => form.getValues(),
+    }), [form]);
+
+    return (
+      <div id="survey-workspace" className="space-y-4">
+        <SurveySectionWorkspace
+          control={form.control}
+          activeSectionId={activeSectionId}
+          onSelectSection={handleSelectSection}
+          readOnly={readOnly}
+        />
+      </div>
+    );
+  }
+);
 
 FarmerBaselineStepForm.displayName = 'FarmerBaselineStepForm';

@@ -35,6 +35,10 @@ export function useFarmerWizardForm({
   baselineSurvey,
   personId,
 }: UseFarmerWizardFormOptions): UseFarmerWizardFormReturn {
+  // Consent is accepted once and is never revoked by loading older records: if either
+  // the farmer record or its baseline survey already carries it, the wizard keeps it.
+  const consentAccepted = Boolean(existingFarmer?.consentAccepted || baselineSurvey?.consentAccepted);
+
   const stepOneInitialValues = useMemo<FarmerStepOneFormValues>(
     () => ({
       fullName: existingFarmer?.fullName ?? '',
@@ -46,9 +50,9 @@ export function useFarmerWizardForm({
       fatherOrSpouseName: existingFarmer?.fatherOrSpouseName ?? '',
       occupation: existingFarmer?.occupation ?? '',
       accounts: [],
-      consentAccepted: existingFarmer?.consentAccepted ?? false,
+      consentAccepted,
     }),
-    [existingFarmer]
+    [existingFarmer, consentAccepted]
   );
 
   const stepOneSchema = useMemo(

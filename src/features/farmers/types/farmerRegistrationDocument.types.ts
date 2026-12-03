@@ -52,6 +52,8 @@ export interface FarmerDocumentLetterhead {
 
 export interface FarmerRegistrationDocumentModel {
   letterhead: FarmerDocumentLetterhead;
+  /** Farmer portrait object URL; null prints the existing photograph placeholder. */
+  photoUrl?: string | null;
   /** Title lines, rendered uppercase. */
   titleLines: string[];
   /** Grey instruction lines under the title. */

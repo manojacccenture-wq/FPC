@@ -40,6 +40,10 @@ const ShareholderWizardPage = lazyWithRetry(
   () => import('../features/shareholders/pages/ShareholderWizardPage'),
   'ShareholderWizardPage'
 );
+const ShareholderReceiptPage = lazyWithRetry(
+  () => import('../features/shareholders/pages/ShareholderReceiptPage'),
+  'ShareholderReceiptPage'
+);
 
 export const fpcAdminRoutes: RouteObject = {
   path: 'fpc',
@@ -109,6 +113,10 @@ export const fpcAdminRoutes: RouteObject = {
     {
       path: 'shareholders/:id',
       element: <ShareholderWizardPage />,
+    },
+    {
+      path: 'shareholders/:id/receipt',
+      element: <ShareholderReceiptPage />,
     },
   ],
 };

@@ -398,11 +398,7 @@ export const FpcSelfRegistrationPage: React.FC = () => {
           }
           uploadQueue.markUploaded(itemId);
         } catch (uploadErr: unknown) {
-          const apiMsg =
-            (uploadErr as { data?: { detail?: string; message?: string } })?.data?.detail ||
-            (uploadErr as { data?: { message?: string } })?.data?.message ||
-            (uploadErr as { message?: string })?.message ||
-            `Failed to upload ${upload.field}.`;
+          const apiMsg = resolveErrorMessage(uploadErr, `Failed to upload ${upload.field}.`);
 
           uploadQueue.markFailed(itemId, apiMsg);
           setErrorMessage(`Upload failed for ${upload.file.name}: ${apiMsg}`);
@@ -505,12 +501,7 @@ export const FpcSelfRegistrationPage: React.FC = () => {
       };
 
       if (result.error) {
-        const errData = (result.error as { data?: { detail?: string; message?: string } })?.data;
-        const apiMsg =
-          errData?.detail ||
-          errData?.message ||
-          (result.error as { message?: string })?.message ||
-          'Failed to upload document.';
+        const apiMsg = resolveErrorMessage(result.error, 'Failed to upload document.');
 
         setUnsavedStepDrafts((prev) => ({ ...prev, step5: updatedStep5 }));
         setErrorMessage(`Upload failed for ${result.failedFileName || 'document'}: ${apiMsg}`);
@@ -567,11 +558,7 @@ export const FpcSelfRegistrationPage: React.FC = () => {
         }
       );
     } catch (uploadErr: unknown) {
-      const apiMsg =
-        (uploadErr as { data?: { detail?: string; message?: string } })?.data?.detail ||
-        (uploadErr as { data?: { message?: string } })?.data?.message ||
-        (uploadErr as { message?: string })?.message ||
-        'Failed to upload business location photograph.';
+      const apiMsg = resolveErrorMessage(uploadErr, 'Failed to upload business location photograph.');
 
       setErrorMessage(`Upload failed for ${files.premisesPhoto.name}: ${apiMsg}`);
       return null;
@@ -651,9 +638,12 @@ export const FpcSelfRegistrationPage: React.FC = () => {
   const handleFinalSubmit = async () => {
     if (!activeFpcId || finalSubmitInFlightRef.current) return;
 
-    // 1. Strict client-side cross-step validation before touching upload or submit APIs
-    const errors = validateCompleteRegistration(drafts, {
-      pendingFiles,
+    // 1. Capture active step values/files into memory before validating across all steps
+    const { nextDrafts, nextUnsaved, nextPendingFiles } = captureActiveStepToMemory();
+
+    // 2. Strict client-side cross-step validation before touching upload or submit APIs
+    const errors = validateCompleteRegistration(nextDrafts, {
+      pendingFiles: nextPendingFiles,
       storedDocuments: fpcDetails?.documents,
     });
 
@@ -669,15 +659,15 @@ export const FpcSelfRegistrationPage: React.FC = () => {
     finalSubmitInFlightRef.current = true;
 
     try {
-      // 2. Upload any still-pending in-memory files from Steps 4/5/6 and sync draft if needed
-      const resolvedDrafts = await uploadPendingFilesIntoDrafts(drafts, pendingFiles);
+      // 3. Upload any still-pending in-memory files from Steps 4/5/6 and sync draft if needed
+      const resolvedDrafts = await uploadPendingFilesIntoDrafts(nextDrafts, nextPendingFiles);
       if (!resolvedDrafts) return;
 
       const hasPendingDraftSync =
-        Object.keys(unsavedStepDrafts).length > 0 ||
-        Boolean(pendingFiles.step4 && Object.keys(pendingFiles.step4).length > 0) ||
-        Boolean(pendingFiles.step5 && Object.keys(pendingFiles.step5).length > 0) ||
-        Boolean(pendingFiles.step6?.premisesPhoto);
+        Object.keys(nextUnsaved).length > 0 ||
+        Boolean(nextPendingFiles.step4 && Object.keys(nextPendingFiles.step4).length > 0) ||
+        Boolean(nextPendingFiles.step5 && Object.keys(nextPendingFiles.step5).length > 0) ||
+        Boolean(nextPendingFiles.step6?.premisesPhoto);
 
       if (hasPendingDraftSync) {
         const draftSaved = await persistDraft(resolvedDrafts, 7);
@@ -825,6 +815,20 @@ export const FpcSelfRegistrationPage: React.FC = () => {
             fpcDetails={fpcDetails}
             onStepOneSubmit={handleStepOneSubmit}
             onStepTwoSubmit={handleStepTwoSubmit}
+            onStepTwoLiveChange={(values) => {
+              setUnsavedStepDrafts((prev) => ({ ...prev, step2: values }));
+              if (submissionErrors.some((e) => e.step === 2)) {
+                const updated = { ...drafts, step2: values };
+                const refreshed = evaluateStepStatuses(updated, {
+                  pendingFiles,
+                  storedDocuments: fpcDetails?.documents,
+                });
+                setSubmissionErrors((prev) => [
+                  ...prev.filter((e) => e.step !== 2),
+                  ...(refreshed.errorsByStep[2] ?? []),
+                ]);
+              }
+            }}
             onStepThreeSubmit={handleStepThreeSubmit}
             onStepFourSubmit={handleStepFourSubmit}
             onStepFiveSubmit={handleStepFiveSubmit}

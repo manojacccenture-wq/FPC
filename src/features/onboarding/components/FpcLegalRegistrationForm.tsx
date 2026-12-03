@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, type FormEvent } from 'react';
+import { forwardRef, useImperativeHandle, useMemo } from 'react';
 import { useFieldArray, Controller } from 'react-hook-form';
 import { ChevronRight, Plus } from 'lucide-react';
 import { Card } from '../../../shared/components/Card';
@@ -8,6 +8,7 @@ import { Button } from '../../../shared/components/Button';
 import { useFpcForm, applyServerErrors, FormServerError } from '../../../shared/forms';
 import {
   legalRegistrationSchema,
+  normalizeStep2Draft,
   type LegalRegistrationFormValues,
 } from '../schemas/legalRegistration.schema';
 import type {
@@ -28,6 +29,7 @@ export interface FpcLegalRegistrationFormProps {
   onPreviousStep: () => void;
   isReadOnly?: boolean;
   onNextStep?: () => void;
+  onLiveDraftChange?: (values: LegalRegistrationFormValues) => void;
   stepErrors?: StepValidationError[];
   validationTarget?: ValidationTarget | null;
 }
@@ -49,37 +51,49 @@ export const FpcLegalRegistrationForm = forwardRef<StepFormHandle<LegalRegistrat
   onPreviousStep,
   isReadOnly = false,
   onNextStep,
+  onLiveDraftChange,
   stepErrors,
   validationTarget,
 }, ref) => {
-  const defaultLicenses = isReadOnly
-    ? []
-    : [
-        {
-          id: 'license-1',
-          licenseType: '',
-          licenseNumber: '',
-          issuingAuthority: '',
-        },
-      ];
+  const formValues = useMemo<LegalRegistrationFormValues>(() => {
+    const defaultLicenses = isReadOnly
+      ? []
+      : [
+          {
+            id: 'license-1',
+            licenseType: '',
+            licenseNumber: '',
+            issuingAuthority: '',
+          },
+        ];
 
-  const formValues: LegalRegistrationFormValues = {
-    companyPan: initialData?.companyPan || '',
-    companyTan: initialData?.companyTan || '',
-    gstin: initialData?.gstin || '',
-    fssaiLicense: initialData?.fssaiLicense || '',
-    seedLicense: initialData?.seedLicense || '',
-    fertilizerLicense: initialData?.fertilizerLicense || '',
-    additionalLicenses: initialData?.additionalLicenses && initialData.additionalLicenses.length > 0
-      ? initialData.additionalLicenses
-      : defaultLicenses,
-  };
+    const normalizedLicenses =
+      initialData?.additionalLicenses && initialData.additionalLicenses.length > 0
+        ? initialData.additionalLicenses.map((lic, idx) => ({
+            id: lic?.id || `license-${idx + 1}`,
+            licenseType: lic?.licenseType || '',
+            licenseNumber: lic?.licenseNumber || '',
+            issuingAuthority: lic?.issuingAuthority || '',
+          }))
+        : defaultLicenses;
+
+    return {
+      companyPan: initialData?.companyPan || '',
+      companyTan: initialData?.companyTan || '',
+      gstin: initialData?.gstin || '',
+      fssaiLicense: initialData?.fssaiLicense || '',
+      seedLicense: initialData?.seedLicense || '',
+      fertilizerLicense: initialData?.fertilizerLicense || '',
+      additionalLicenses: normalizedLicenses,
+    };
+  }, [initialData, isReadOnly]);
 
   // ZERO useEffect: initial values populated directly during component mount
   const {
     register,
     control,
     getValues,
+    handleSubmit,
     setError,
     formState: { errors, isSubmitting },
   } = useFpcForm<LegalRegistrationFormValues>({
@@ -92,22 +106,22 @@ export const FpcLegalRegistrationForm = forwardRef<StepFormHandle<LegalRegistrat
   useStepValidationTarget(2, setError, stepErrors, validationTarget);
 
   useImperativeHandle(ref, () => ({
-    getDraftValues: () => getValues(),
+    getDraftValues: () => normalizeStep2Draft(getValues()),
   }), [getValues]);
 
   const { fields, append, remove } = useFieldArray({
     control,
     name: 'additionalLicenses',
+    keyName: '_rhfKey',
   });
 
-  const submit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  const submit = handleSubmit(async (values) => {
     try {
-      await onSubmit(getValues());
+      await onSubmit(normalizeStep2Draft(values));
     } catch (err: unknown) {
       applyServerErrors(err, setError);
     }
-  };
+  });
 
   const handleAddLicense = () => {
     append({
@@ -119,7 +133,12 @@ export const FpcLegalRegistrationForm = forwardRef<StepFormHandle<LegalRegistrat
   };
 
   return (
-    <form onSubmit={submit} className="space-y-6" noValidate>
+    <form
+      onSubmit={submit}
+      onBlurCapture={() => onLiveDraftChange?.(normalizeStep2Draft(getValues()))}
+      className="space-y-6"
+      noValidate
+    >
       <FormServerError errors={errors} />
 
       {/* Main Card */}
@@ -226,7 +245,7 @@ export const FpcLegalRegistrationForm = forwardRef<StepFormHandle<LegalRegistrat
 
             return (
               <div
-                key={field.id}
+                key={field._rhfKey}
                 className="rounded-2xl border border-neutral-200/80 p-5 sm:p-6 bg-white space-y-4 shadow-2xs"
               >
                 {/* Header with Title & Delete button */}

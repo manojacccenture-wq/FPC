@@ -2,6 +2,7 @@ import React from 'react';
 import { useFieldArray, useWatch, type Control } from 'react-hook-form';
 import { RepeatableRecordList, WizardSectionCard } from '../../../shared/components/wizard';
 import { SEASON_OPTIONS, SURVEY_SECTION_IDS } from '../constants/surveySections';
+import { surveyFieldGuidance } from '../constants/surveyFieldGuidance';
 import type { SurveyFormValues } from '../schemas/surveyForm.schema';
 import {
   createEmptyAlliedRow,
@@ -29,15 +30,15 @@ const ProfileSection: React.FC<SurveySectionBodyProps> = ({ control, readOnly = 
     subtitle="Register serial, operational unit and location details for this survey version."
   >
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-      <SurveyTextField control={control} readOnly={readOnly} name="serialNo" label="Serial Number (Manual)" placeholder="Optional register serial #" />
-      <SurveyTextField control={control} readOnly={readOnly} name="state" label="State" />
-      <SurveyTextField control={control} readOnly={readOnly} name="district" label="District" />
-      <SurveyTextField control={control} readOnly={readOnly} name="unitName" label="Operational Unit (Manual)" placeholder="e.g. Unit 1, Block East" />
-      <SurveyTextField control={control} readOnly={readOnly} name="blockName" label="Block / Taluk" />
-      <SurveyTextField control={control} readOnly={readOnly} name="gramPanchayat" label="Gram Panchayat" />
-      <SurveyTextField control={control} readOnly={readOnly} name="village" label="Village" />
-      <SurveyTextField control={control} readOnly={readOnly} name="pinCode" label="PIN Code" placeholder="6-digit PIN" />
-      <SurveyTextField control={control} readOnly={readOnly} name="farmerType" label="Type of Farmer (Manual)" placeholder="e.g. Small Farmer, Marginal Farmer" />
+      <SurveyTextField control={control} readOnly={readOnly} name="serialNo" label="Serial Number (Manual)" placeholder="Optional register serial #" guidance={surveyFieldGuidance.serialNo} />
+      <SurveyTextField control={control} readOnly={readOnly} name="state" label="State" guidance={surveyFieldGuidance.state} />
+      <SurveyTextField control={control} readOnly={readOnly} name="district" label="District" guidance={surveyFieldGuidance.district} />
+      <SurveyTextField control={control} readOnly={readOnly} name="unitName" label="Operational Unit (Manual)" placeholder="e.g. Unit 1, Block East" guidance={surveyFieldGuidance.unitName} />
+      <SurveyTextField control={control} readOnly={readOnly} name="blockName" label="Block / Taluk" guidance={surveyFieldGuidance.blockName} />
+      <SurveyTextField control={control} readOnly={readOnly} name="gramPanchayat" label="Gram Panchayat" guidance={surveyFieldGuidance.gramPanchayat} />
+      <SurveyTextField control={control} readOnly={readOnly} name="village" label="Village" guidance={surveyFieldGuidance.village} />
+      <SurveyTextField control={control} readOnly={readOnly} name="pinCode" label="PIN Code" placeholder="6-digit PIN" guidance={surveyFieldGuidance.pinCode} />
+      <SurveyTextField control={control} readOnly={readOnly} name="farmerType" label="Type of Farmer (Manual)" placeholder="e.g. Small Farmer, Marginal Farmer" guidance={surveyFieldGuidance.farmerType} />
     </div>
   </WizardSectionCard>
 );
@@ -49,17 +50,17 @@ const LandSection: React.FC<SurveySectionBodyProps> = ({ control, readOnly = fal
     subtitle="Owned, leased, irrigated and rainfed area with the soil profile."
   >
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-      <SurveyTextField control={control} readOnly={readOnly} name="totalLandAcres" label="Total Land Holding (Acres)" type="number" step="0.01" min="0" />
-      <SurveyTextField control={control} readOnly={readOnly} name="landIrrigation.ownLandAcres" label="Own Land (Acres)" type="number" step="0.01" min="0" />
-      <SurveyTextField control={control} readOnly={readOnly} name="landIrrigation.leasedInAcres" label="Leased In (Acres)" type="number" step="0.01" min="0" />
-      <SurveyTextField control={control} readOnly={readOnly} name="landIrrigation.leasedOutAcres" label="Leased Out (Acres)" type="number" step="0.01" min="0" />
-      <SurveyTextField control={control} readOnly={readOnly} name="landIrrigation.irrigatedAcres" label="Irrigated Area (Acres)" type="number" step="0.01" min="0" />
-      <SurveyTextField control={control} readOnly={readOnly} name="landIrrigation.rainfedAcres" label="Rainfed Area (Acres)" type="number" step="0.01" min="0" />
-      <SurveyTextField control={control} readOnly={readOnly} name="landIrrigation.primaryIrrigationSource" label="Primary Irrigation Source" />
-      <SurveyTextField control={control} readOnly={readOnly} name="landIrrigation.secondaryIrrigationSource" label="Secondary Irrigation Source" />
-      <SurveyTextField control={control} readOnly={readOnly} name="landIrrigation.soilType" label="Soil Type" />
+      <SurveyTextField control={control} readOnly={readOnly} name="totalLandAcres" label="Total Land Holding (Acres)" type="number" step="0.01" min="0" guidance={surveyFieldGuidance.totalLandAcres} />
+      <SurveyTextField control={control} readOnly={readOnly} name="landIrrigation.ownLandAcres" label="Own Land (Acres)" type="number" step="0.01" min="0" guidance={surveyFieldGuidance.ownLandAcres} />
+      <SurveyTextField control={control} readOnly={readOnly} name="landIrrigation.leasedInAcres" label="Leased In (Acres)" type="number" step="0.01" min="0" guidance={surveyFieldGuidance.leasedInAcres} />
+      <SurveyTextField control={control} readOnly={readOnly} name="landIrrigation.leasedOutAcres" label="Leased Out (Acres)" type="number" step="0.01" min="0" guidance={surveyFieldGuidance.leasedOutAcres} />
+      <SurveyTextField control={control} readOnly={readOnly} name="landIrrigation.irrigatedAcres" label="Irrigated Area (Acres)" type="number" step="0.01" min="0" guidance={surveyFieldGuidance.irrigatedAcres} />
+      <SurveyTextField control={control} readOnly={readOnly} name="landIrrigation.rainfedAcres" label="Rainfed Area (Acres)" type="number" step="0.01" min="0" guidance={surveyFieldGuidance.rainfedAcres} />
+      <SurveyTextField control={control} readOnly={readOnly} name="landIrrigation.primaryIrrigationSource" label="Primary Irrigation Source" guidance={surveyFieldGuidance.primaryIrrigationSource} />
+      <SurveyTextField control={control} readOnly={readOnly} name="landIrrigation.secondaryIrrigationSource" label="Secondary Irrigation Source" guidance={surveyFieldGuidance.secondaryIrrigationSource} />
+      <SurveyTextField control={control} readOnly={readOnly} name="landIrrigation.soilType" label="Soil Type" guidance={surveyFieldGuidance.soilType} />
     </div>
-    <SurveyTextField control={control} readOnly={readOnly} name="landIrrigation.remarks" label="Land Remarks" placeholder="Optional observations" />
+    <SurveyTextField control={control} readOnly={readOnly} name="landIrrigation.remarks" label="Land Remarks" placeholder="Optional observations" guidance={surveyFieldGuidance.landRemarks} />
   </WizardSectionCard>
 );
 
@@ -81,13 +82,13 @@ const CropsSection: React.FC<SurveySectionBodyProps> = ({ control, readOnly = fa
         onRemove={(index) => crops.remove(index)}
         renderItem={(_item, index) => (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <SurveySelectField control={control} readOnly={readOnly} name={`crops.${index}.season`} label="Season" options={SEASON_OPTIONS} />
-            <SurveyTextField control={control} readOnly={readOnly} name={`crops.${index}.cropName`} label="Crop Name" />
-            <SurveyTextField control={control} readOnly={readOnly} name={`crops.${index}.variety`} label="Variety" />
-            <SurveyTextField control={control} readOnly={readOnly} name={`crops.${index}.areaAcres`} label="Area (Acres)" type="number" step="0.01" min="0" />
-            <SurveyTextField control={control} readOnly={readOnly} name={`crops.${index}.estimatedYieldQuintals`} label="Estimated Yield (Qtl)" type="number" step="0.01" min="0" />
-            <SurveyTextField control={control} readOnly={readOnly} name={`crops.${index}.marketableSurplusQuintals`} label="Marketable Surplus (Qtl)" type="number" step="0.01" min="0" />
-            <SurveyTextField control={control} readOnly={readOnly} name={`crops.${index}.remarks`} label="Remarks" />
+            <SurveySelectField control={control} readOnly={readOnly} name={`crops.${index}.season`} label="Season" options={SEASON_OPTIONS} guidance={surveyFieldGuidance.cropSeason} />
+            <SurveyTextField control={control} readOnly={readOnly} name={`crops.${index}.cropName`} label="Crop Name" guidance={surveyFieldGuidance.cropName} />
+            <SurveyTextField control={control} readOnly={readOnly} name={`crops.${index}.variety`} label="Variety" guidance={surveyFieldGuidance.cropVariety} />
+            <SurveyTextField control={control} readOnly={readOnly} name={`crops.${index}.areaAcres`} label="Area (Acres)" type="number" step="0.01" min="0" guidance={surveyFieldGuidance.cropAreaAcres} />
+            <SurveyTextField control={control} readOnly={readOnly} name={`crops.${index}.estimatedYieldQuintals`} label="Estimated Yield (Qtl)" type="number" step="0.01" min="0" guidance={surveyFieldGuidance.estimatedYieldQuintals} />
+            <SurveyTextField control={control} readOnly={readOnly} name={`crops.${index}.marketableSurplusQuintals`} label="Marketable Surplus (Qtl)" type="number" step="0.01" min="0" guidance={surveyFieldGuidance.marketableSurplusQuintals} />
+            <SurveyTextField control={control} readOnly={readOnly} name={`crops.${index}.remarks`} label="Remarks" guidance={surveyFieldGuidance.cropRemarks} />
           </div>
         )}
       />
@@ -113,20 +114,21 @@ const LivestockSection: React.FC<SurveySectionBodyProps> = ({ control, readOnly 
         onRemove={(index) => livestocks.remove(index)}
         renderItem={(_item, index) => (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <SurveyTextField control={control} readOnly={readOnly} name={`livestocks.${index}.animalType`} label="Animal Type" />
-            <SurveyTextField control={control} readOnly={readOnly} name={`livestocks.${index}.breed`} label="Breed" />
-            <SurveyTextField control={control} readOnly={readOnly} name={`livestocks.${index}.count`} label="Count" type="number" min="0" />
-            <SurveyTextField control={control} readOnly={readOnly} name={`livestocks.${index}.shedType`} label="Shed Type" />
+            <SurveyTextField control={control} readOnly={readOnly} name={`livestocks.${index}.animalType`} label="Animal Type" guidance={surveyFieldGuidance.animalType} />
+            <SurveyTextField control={control} readOnly={readOnly} name={`livestocks.${index}.breed`} label="Breed" guidance={surveyFieldGuidance.breed} />
+            <SurveyTextField control={control} readOnly={readOnly} name={`livestocks.${index}.count`} label="Count" type="number" min="0" guidance={surveyFieldGuidance.livestockCount} />
+            <SurveyTextField control={control} readOnly={readOnly} name={`livestocks.${index}.shedType`} label="Shed Type" guidance={surveyFieldGuidance.shedType} />
             <SurveyTextField
               control={control}
               readOnly={readOnly}
               name={`livestocks.${index}.purpose`}
               label="Purpose"
               helperText="e.g. Dairy, Meat, Eggs"
+              guidance={surveyFieldGuidance.livestockPurpose}
             />
-            <SurveyTextField control={control} readOnly={readOnly} name={`livestocks.${index}.annualIncomeInr`} label="Annual Income (INR)" type="number" step="0.01" min="0" />
+            <SurveyTextField control={control} readOnly={readOnly} name={`livestocks.${index}.annualIncomeInr`} label="Annual Income (INR)" type="number" step="0.01" min="0" guidance={surveyFieldGuidance.livestockAnnualIncomeInr} />
             <div className="md:col-span-3">
-              <SurveyCheckboxField control={control} readOnly={readOnly} name={`livestocks.${index}.isVaccinated`} label="Vaccination up to date" />
+              <SurveyCheckboxField control={control} readOnly={readOnly} name={`livestocks.${index}.isVaccinated`} label="Vaccination up to date" guidance={surveyFieldGuidance.isVaccinated} />
             </div>
           </div>
         )}
@@ -139,7 +141,7 @@ const LivestockSection: React.FC<SurveySectionBodyProps> = ({ control, readOnly 
 const PlantationSection: React.FC<SurveySectionBodyProps> = ({ control, readOnly = false }) => (
   <WizardSectionCard title="05 · Plantation & Horticulture" subtitle="Orchard area, species, tree count and drip irrigation.">
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-      <SurveyYesNoField control={control} readOnly={readOnly} name="hasPlantation" label="Does the farmer have plantation / horticulture?" />
+      <SurveyYesNoField control={control} readOnly={readOnly} name="hasPlantation" label="Does the farmer have plantation / horticulture?" guidance={surveyFieldGuidance.hasPlantation} />
     </div>
     <PlantationFields control={control} readOnly={readOnly} />
   </WizardSectionCard>
@@ -150,12 +152,12 @@ const PlantationFields: React.FC<SurveySectionBodyProps> = ({ control, readOnly 
   return hasPlantation ? (
     <>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <SurveyTextField control={control} readOnly={readOnly} name="plantation.plantationAcres" label="Plantation Area (Acres)" type="number" step="0.01" min="0" />
-        <SurveyTextField control={control} readOnly={readOnly} name="plantation.primarySpecies" label="Primary Species" />
-        <SurveyTextField control={control} readOnly={readOnly} name="plantation.treesCount" label="Trees Count" type="number" min="0" />
+        <SurveyTextField control={control} readOnly={readOnly} name="plantation.plantationAcres" label="Plantation Area (Acres)" type="number" step="0.01" min="0" guidance={surveyFieldGuidance.plantationAcres} />
+        <SurveyTextField control={control} readOnly={readOnly} name="plantation.primarySpecies" label="Primary Species" guidance={surveyFieldGuidance.primarySpecies} />
+        <SurveyTextField control={control} readOnly={readOnly} name="plantation.treesCount" label="Trees Count" type="number" min="0" guidance={surveyFieldGuidance.treesCount} />
       </div>
-      <SurveyCheckboxField control={control} readOnly={readOnly} name="plantation.isDripIrrigated" label="Drip irrigation installed" />
-      <SurveyTextField control={control} readOnly={readOnly} name="plantation.remarks" label="Plantation Remarks" placeholder="Optional observations" />
+      <SurveyCheckboxField control={control} readOnly={readOnly} name="plantation.isDripIrrigated" label="Drip irrigation installed" guidance={surveyFieldGuidance.isDripIrrigated} />
+      <SurveyTextField control={control} readOnly={readOnly} name="plantation.remarks" label="Plantation Remarks" placeholder="Optional observations" guidance={surveyFieldGuidance.plantationRemarks} />
     </>
   ) : null;
 };
@@ -170,6 +172,7 @@ const AquacultureSection: React.FC<SurveySectionBodyProps> = ({ control, readOnl
         name="hasAquaculture"
         label="Does the farmer practise fish farming / pond aquaculture?"
         helperText="Answering No removes the pond record from this survey version."
+        guidance={surveyFieldGuidance.hasAquaculture}
       />
     </div>
     <AquacultureFields control={control} readOnly={readOnly} />
@@ -181,13 +184,13 @@ const AquacultureFields: React.FC<SurveySectionBodyProps> = ({ control, readOnly
   return hasAquaculture ? (
     <>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <SurveyTextField control={control} readOnly={readOnly} name="aquaculturePond.pondCount" label="Pond Count" type="number" min="0" />
-        <SurveyTextField control={control} readOnly={readOnly} name="aquaculturePond.waterSurfaceAcres" label="Water Surface (Acres)" type="number" step="0.01" min="0" />
-        <SurveyTextField control={control} readOnly={readOnly} name="aquaculturePond.fishSpecies" label="Fish Species" />
-        <SurveyTextField control={control} readOnly={readOnly} name="aquaculturePond.ownershipType" label="Ownership Type" />
-        <SurveyTextField control={control} readOnly={readOnly} name="aquaculturePond.annualYieldKg" label="Annual Yield (Kg)" type="number" step="0.01" min="0" />
+        <SurveyTextField control={control} readOnly={readOnly} name="aquaculturePond.pondCount" label="Pond Count" type="number" min="0" guidance={surveyFieldGuidance.pondCount} />
+        <SurveyTextField control={control} readOnly={readOnly} name="aquaculturePond.waterSurfaceAcres" label="Water Surface (Acres)" type="number" step="0.01" min="0" guidance={surveyFieldGuidance.waterSurfaceAcres} />
+        <SurveyTextField control={control} readOnly={readOnly} name="aquaculturePond.fishSpecies" label="Fish Species" guidance={surveyFieldGuidance.fishSpecies} />
+        <SurveyTextField control={control} readOnly={readOnly} name="aquaculturePond.ownershipType" label="Ownership Type" guidance={surveyFieldGuidance.ownershipType} />
+        <SurveyTextField control={control} readOnly={readOnly} name="aquaculturePond.annualYieldKg" label="Annual Yield (Kg)" type="number" step="0.01" min="0" guidance={surveyFieldGuidance.annualYieldKg} />
       </div>
-      <SurveyTextField control={control} readOnly={readOnly} name="aquaculturePond.remarks" label="Pond Remarks" placeholder="Optional observations" />
+      <SurveyTextField control={control} readOnly={readOnly} name="aquaculturePond.remarks" label="Pond Remarks" placeholder="Optional observations" guidance={surveyFieldGuidance.pondRemarks} />
     </>
   ) : null;
 };
@@ -209,10 +212,10 @@ const AlliedSection: React.FC<SurveySectionBodyProps> = ({ control, readOnly = f
         onRemove={(index) => allied.remove(index)}
         renderItem={(_item, index) => (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <SurveyTextField control={control} readOnly={readOnly} name={`alliedActivities.${index}.activityName`} label="Activity Name" />
-            <SurveyTextField control={control} readOnly={readOnly} name={`alliedActivities.${index}.involvementLevel`} label="Involvement Level" />
-            <SurveyTextField control={control} readOnly={readOnly} name={`alliedActivities.${index}.annualIncomeInr`} label="Annual Income (INR)" type="number" step="0.01" min="0" />
-            <SurveyTextField control={control} readOnly={readOnly} name={`alliedActivities.${index}.remarks`} label="Remarks" />
+            <SurveyTextField control={control} readOnly={readOnly} name={`alliedActivities.${index}.activityName`} label="Activity Name" guidance={surveyFieldGuidance.activityName} />
+            <SurveyTextField control={control} readOnly={readOnly} name={`alliedActivities.${index}.involvementLevel`} label="Involvement Level" guidance={surveyFieldGuidance.involvementLevel} />
+            <SurveyTextField control={control} readOnly={readOnly} name={`alliedActivities.${index}.annualIncomeInr`} label="Annual Income (INR)" type="number" step="0.01" min="0" guidance={surveyFieldGuidance.alliedAnnualIncomeInr} />
+            <SurveyTextField control={control} readOnly={readOnly} name={`alliedActivities.${index}.remarks`} label="Remarks" guidance={surveyFieldGuidance.alliedRemarks} />
           </div>
         )}
       />
@@ -234,6 +237,7 @@ const AgroforestrySection: React.FC<SurveySectionBodyProps> = ({ control, readOn
         label="Agroforestry Tree Species"
         placeholder="e.g. Teak, Bamboo, Neem, Subabul, Eucalyptus"
         helperText="Tree species planted or cultivated on farm boundaries or agroforestry plots"
+        guidance={surveyFieldGuidance.treeSpecies}
       />
       <SurveyTextField
         control={control}
@@ -242,6 +246,7 @@ const AgroforestrySection: React.FC<SurveySectionBodyProps> = ({ control, readOn
         label="NTFP Collection Activities"
         placeholder="e.g. Mahua flower, Sal seeds, Tendupatta, Lac, Wild honey"
         helperText="Non-Timber Forest Products collected, processed or traded"
+        guidance={surveyFieldGuidance.ntfpActivities}
       />
     </div>
   </WizardSectionCard>
@@ -261,6 +266,7 @@ const DairySection: React.FC<SurveySectionBodyProps> = ({ control, readOnly = fa
         label="Dairy Details"
         placeholder="e.g. 4 Gir cows, 2 Murrah buffaloes, local milk cooperative member"
         helperText="Details of dairy animals, shed type, or dairy equipment"
+        guidance={surveyFieldGuidance.dairyDetails}
       />
       <SurveyTextField
         control={control}
@@ -269,6 +275,7 @@ const DairySection: React.FC<SurveySectionBodyProps> = ({ control, readOnly = fa
         label="Estimated Outputs (Litre / Day)"
         placeholder="e.g. 25-30 litres/day"
         helperText="Estimated daily milk production across all milch animals"
+        guidance={surveyFieldGuidance.estimatedDailyOutput}
       />
     </div>
     {sectionNineSlot}

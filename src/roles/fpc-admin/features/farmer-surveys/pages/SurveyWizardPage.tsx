@@ -8,7 +8,8 @@ import {
   Badge,
 } from '../../../../../shared/components';
 import { WizardHeaderBar, WizardStepFooter } from '../../../../../shared/components/wizard';
-import { useFpcForm, applyServerErrors, FormServerError } from '../../../../../shared/forms';
+import { GlobalLoadingOverlay, usePageLoading } from '../../../../../shared/loading';
+import { useFpcForm, applyServerErrors, resolveErrorMessage, FormServerError } from '../../../../../shared/forms';
 import type { FieldPath } from 'react-hook-form';
 import { useAppSelector } from '../../../../../app/store/hooks';
 import { getOrCreateFileIdempotencyKey } from '../../../../../shared/utils/idempotentUpload';
@@ -49,8 +50,12 @@ export const SurveyWizardPage: React.FC = () => {
   const { data: survey, isLoading } = useGetSurveyByIdQuery(surveyId ?? '', { skip: !surveyId });
   const { data: surveyDocs = [] } = useListSurveyDocumentsQuery(surveyId ?? '', { skip: !surveyId });
 
-  if (isLoading || !survey || !surveyId) {
-    return <div className="p-8 text-center text-secondary">Loading survey workspace...</div>;
+  if (isLoading) {
+    return <GlobalLoadingOverlay isOpen message="Loading survey workspace…" />;
+  }
+
+  if (!survey || !surveyId) {
+    return <div className="p-8 text-center text-secondary">Survey not found.</div>;
   }
 
   return <SurveyWizardForm key={survey.id} surveyId={surveyId} survey={survey} surveyDocs={surveyDocs} />;
@@ -64,6 +69,7 @@ interface SurveyWizardFormProps {
 
 const SurveyWizardForm: React.FC<SurveyWizardFormProps> = ({ surveyId, survey, surveyDocs }) => {
   const navigate = useNavigate();
+  const { withPageLoading } = usePageLoading();
   const { activeFpcId, currentUser } = useAppSelector((state) => state.auth);
 
   const [updateDraft, { isLoading: isSaving }] = useUpdateSurveyDraftMutation();
@@ -103,7 +109,10 @@ const SurveyWizardForm: React.FC<SurveyWizardFormProps> = ({ surveyId, survey, s
     }
 
     try {
-      await updateDraft({ surveyId: survey.id, body: toSurveyDraftPayload(values) }).unwrap();
+      await withPageLoading(
+        () => updateDraft({ surveyId: survey.id, body: toSurveyDraftPayload(values) }).unwrap(),
+        { message: 'Saving survey draft…' }
+      );
       return true;
     } catch (error: unknown) {
       applyServerErrors(error, setError);
@@ -131,22 +140,27 @@ const SurveyWizardForm: React.FC<SurveyWizardFormProps> = ({ surveyId, survey, s
       return;
     }
 
-    if (!(await persist())) return;
+    await withPageLoading(
+      async () => {
+        if (!(await persist())) return;
 
-    try {
-      if (survey.status === 'Draft') {
-        await submitSurvey({ surveyId: survey.id, approveImmediately: true }).unwrap();
-      } else {
-        await approveSurvey(survey.id).unwrap();
-      }
-      setBanner({ tone: 'success', text: 'Survey approved and locked immutably.' });
-    } catch (error: unknown) {
-      applyServerErrors(error, setError);
-      setBanner({
-        tone: 'danger',
-        text: (error as { data?: { detail?: string } })?.data?.detail ?? 'Approval failed.',
-      });
-    }
+        try {
+          if (survey.status === 'Draft') {
+            await submitSurvey({ surveyId: survey.id, approveImmediately: true }).unwrap();
+          } else {
+            await approveSurvey(survey.id).unwrap();
+          }
+          setBanner({ tone: 'success', text: 'Survey approved and locked immutably.' });
+        } catch (error: unknown) {
+          applyServerErrors(error, setError);
+          setBanner({
+            tone: 'danger',
+            text: resolveErrorMessage(error, 'Approval failed.'),
+          });
+        }
+      },
+      { message: 'Submitting and approving survey…' }
+    );
   };
 
   const handleUploadSurveyDoc = async (fileList: FileList | null) => {
@@ -156,16 +170,20 @@ const SurveyWizardForm: React.FC<SurveyWizardFormProps> = ({ surveyId, survey, s
     formData.append('DocumentType', docType);
     formData.append('File', file);
     try {
-      await uploadDoc({
-        surveyId: survey.id,
-        formData,
-        idempotencyKey: getOrCreateFileIdempotencyKey(file, surveyUploadIdempotencyCache),
-      }).unwrap();
+      await withPageLoading(
+        () =>
+          uploadDoc({
+            surveyId: survey.id,
+            formData,
+            idempotencyKey: getOrCreateFileIdempotencyKey(file, surveyUploadIdempotencyCache),
+          }).unwrap(),
+        { message: 'Uploading survey document…' }
+      );
       setBanner({ tone: 'success', text: `Document '${file.name}' uploaded.` });
     } catch (error: unknown) {
       setBanner({
         tone: 'danger',
-        text: (error as { data?: { detail?: string } })?.data?.detail ?? 'Upload failed.',
+        text: resolveErrorMessage(error, 'Upload failed.'),
       });
     }
   };

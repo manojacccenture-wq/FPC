@@ -34,6 +34,28 @@ const SESSION_MESSAGE = 'Your session has expired. Please sign in again.';
 const RATE_LIMIT_MESSAGE = 'Too many attempts. Please wait a moment and try again.';
 const GENERIC_MESSAGE = 'Something went wrong. Please try again.';
 
+export type ApiErrorCategory =
+  | 'validation'
+  | 'business_rule'
+  | 'auth'
+  | 'forbidden'
+  | 'not_found'
+  | 'conflict'
+  | 'network'
+  | 'server'
+  | 'unknown';
+
+export interface NormalizedApiError {
+  category: ApiErrorCategory;
+  status: ServerStatus | null;
+  message: string;
+  title?: string;
+  detail?: string;
+  errorCode?: string | null;
+  correlationId?: string;
+  fieldErrors: Record<string, string[]>;
+}
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 
@@ -50,6 +72,13 @@ export function extractProblemDetails(error: unknown): ExtractedError {
     const data = error.data;
 
     if (isRecord(data)) {
+      const detail =
+        typeof data.detail === 'string' && data.detail.trim().length > 0
+          ? data.detail
+          : typeof data.message === 'string' && data.message.trim().length > 0
+            ? data.message
+            : undefined;
+
       const problem: ProblemDetails = {
         type: typeof data.type === 'string' ? data.type : undefined,
         title: typeof data.title === 'string' ? data.title : undefined,
@@ -59,7 +88,7 @@ export function extractProblemDetails(error: unknown): ExtractedError {
             : typeof status === 'number'
               ? status
               : undefined,
-        detail: typeof data.detail === 'string' ? data.detail : undefined,
+        detail,
         instance: typeof data.instance === 'string' ? data.instance : undefined,
         correlationId: typeof data.correlationId === 'string' ? data.correlationId : undefined,
         errorCode: typeof data.errorCode === 'string' ? data.errorCode : null,
@@ -130,6 +159,44 @@ export function resolveErrorMessage(error: unknown, fallback: string = GENERIC_M
   return detail || title || thrownMessage || fallback;
 }
 
+/** Classifies and normalizes any API or runtime error into a consistent structure. */
+export function normalizeApiError(error: unknown, fallback: string = GENERIC_MESSAGE): NormalizedApiError {
+  const { problem, status } = extractProblemDetails(error);
+  const effectiveStatus: ServerStatus | null = problem?.status ?? status;
+  const fieldErrors = problem?.errors ?? {};
+  const hasFieldErrors = Object.keys(fieldErrors).length > 0;
+
+  let category: ApiErrorCategory = 'unknown';
+  if (effectiveStatus === 'FETCH_ERROR' || effectiveStatus === 'TIMEOUT_ERROR') {
+    category = 'network';
+  } else if (effectiveStatus === 401) {
+    category = 'auth';
+  } else if (effectiveStatus === 403) {
+    category = 'forbidden';
+  } else if (effectiveStatus === 404) {
+    category = 'not_found';
+  } else if (effectiveStatus === 409) {
+    category = 'conflict';
+  } else if (effectiveStatus === 422) {
+    category = 'business_rule';
+  } else if (effectiveStatus === 400) {
+    category = hasFieldErrors ? 'validation' : 'business_rule';
+  } else if (typeof effectiveStatus === 'number' && effectiveStatus >= 500) {
+    category = 'server';
+  }
+
+  return {
+    category,
+    status: effectiveStatus,
+    message: resolveErrorMessage(error, fallback),
+    title: problem?.title,
+    detail: problem?.detail,
+    errorCode: problem?.errorCode,
+    correlationId: problem?.correlationId,
+    fieldErrors,
+  };
+}
+
 export interface ApplyServerErrorsOptions<TFieldValues extends FieldValues> {
   /**
    * Fields the form actually renders. Backend keys that do not resolve to one of
@@ -170,7 +237,7 @@ export function applyServerErrors<TFieldValues extends FieldValues>(
     }
 
     for (const [rawName, messages] of Object.entries(problem.errors)) {
-      const message = messages[0];
+      const message = messages.filter(Boolean).join(' ');
       if (!message) continue;
 
       const normalized = normalizeFieldName(rawName);

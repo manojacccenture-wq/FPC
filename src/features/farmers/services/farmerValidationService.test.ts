@@ -119,15 +119,15 @@ describe('farmerValidationService', () => {
     expect(errors).toHaveLength(0);
   });
 
-  it('requires consent and at least one bank account in Step 1', () => {
+  it('requires at least one bank account in Step 1 but never the consent', () => {
     const withoutConsent = validateFarmerStep(1, {
       ...emptyDrafts,
       step1: { ...validStepOne, consentAccepted: false },
     });
 
-    expect(
-      withoutConsent.some((e) => e.field === 'consentAccepted' && e.selector === '#farmer-consent')
-    ).toBe(true);
+    // Consent is captured once, on the final Review & Submit screen, so Step 1 must
+    // never ask for it or send the operator back for it.
+    expect(withoutConsent.some((e) => e.field === 'consentAccepted')).toBe(false);
     expect(
       withoutConsent.some((e) => e.field === 'accounts' && e.selector === '#farmer-bank-accounts')
     ).toBe(true);
@@ -182,6 +182,38 @@ describe('farmerValidationService', () => {
     expect(errors.some((e) => e.field.startsWith('accounts') && e.selector === '#farmer-bank-accounts')).toBe(true);
   });
 
+  it('validates the survey information in Step 2 without requiring consent', () => {
+    const withoutConsent = validateFarmerStep(2, {
+      ...emptyDrafts,
+      step2: { ...validStepTwo, consentAccepted: false },
+    });
+
+    expect(withoutConsent).toHaveLength(0);
+    expect(withoutConsent.some((e) => e.subSectionId === 'sec-9')).toBe(false);
+  });
+
+  it('requires the farmer declaration on Step 3 only', () => {
+    const errors = validateFarmerStep(3, {
+      ...emptyDrafts,
+      step1: { ...validStepOne, consentAccepted: false },
+      step2: validStepTwo,
+    });
+
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatchObject({
+      step: 3,
+      field: 'consentAccepted',
+      selector: '#farmer-consent',
+    });
+
+    const accepted = validateFarmerStep(3, {
+      ...emptyDrafts,
+      step1: validStepOne,
+      step2: validStepTwo,
+    });
+    expect(accepted).toHaveLength(0);
+  });
+
   it('computes 100% readiness when steps 1-2 pass validation', () => {
     const validDrafts: FarmerRegistrationDrafts = {
       step1: validStepOne,
@@ -204,5 +236,18 @@ describe('farmerValidationService', () => {
     });
     expect(allErrors).toHaveLength(0);
     expect(allErrors.some((e) => e.step === 3)).toBe(false);
+  });
+
+  it('blocks a complete registration only for the missing declaration', () => {
+    const errors = validateCompleteFarmerRegistration(
+      {
+        step1: { ...validStepOne, consentAccepted: false },
+        step2: validStepTwo,
+      },
+      { primaryBankAccountId: 'acc-123' }
+    );
+
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatchObject({ step: 3, field: 'consentAccepted' });
   });
 });

@@ -1,5 +1,14 @@
-import React, { createContext, useContext, useState, type ReactNode } from 'react';
+import React, { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Alert, type AlertTone } from '../components/Alert';
+
+type GlobalNotifier = (message: string, tone?: AlertTone, title?: string) => void;
+let activeGlobalNotifier: GlobalNotifier | null = null;
+
+/** Emits a toast notification from non-React modules (e.g. Redux error middleware) when mounted. */
+// eslint-disable-next-line react-refresh/only-export-components
+export function emitGlobalNotification(message: string, tone: AlertTone = 'danger', title?: string): void {
+  activeGlobalNotifier?.(message, tone, title);
+}
 
 export interface NotificationItem {
   id: string;
@@ -23,6 +32,15 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
     const id = `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
     setNotifications((prev) => [...prev, { id, message, tone, title }]);
   };
+
+  useEffect(() => {
+    activeGlobalNotifier = notify;
+    return () => {
+      if (activeGlobalNotifier === notify) {
+        activeGlobalNotifier = null;
+      }
+    };
+  }, []);
 
   const dismiss = (id: string) => {
     setNotifications((prev) => prev.filter((item) => item.id !== id));

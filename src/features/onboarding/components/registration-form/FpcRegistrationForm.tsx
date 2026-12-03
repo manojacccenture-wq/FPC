@@ -46,6 +46,7 @@ export interface FpcRegistrationFormProps {
   invitation?: FpcInvitation | FpcInvitationDto | null;
   onStepOneSubmit?: (values: BasicDetailsFormValues) => Promise<void> | void;
   onStepTwoSubmit?: (values: LegalRegistrationFormValues) => Promise<void> | void;
+  onStepTwoLiveChange?: (values: LegalRegistrationFormValues) => void;
   onStepThreeSubmit?: (values: FinancialInformationFormValues) => Promise<void> | void;
   onStepFourSubmit?: (
     values: BoardOfDirectorsFormValues,
@@ -75,6 +76,7 @@ export const FpcRegistrationForm = forwardRef<FpcRegistrationFormHandle, FpcRegi
   invitation,
   onStepOneSubmit,
   onStepTwoSubmit,
+  onStepTwoLiveChange,
   onStepThreeSubmit,
   onStepFourSubmit,
   onStepFiveSubmit,
@@ -147,6 +149,7 @@ export const FpcRegistrationForm = forwardRef<FpcRegistrationFormHandle, FpcRegi
           ref={stepFormRef}
           initialData={drafts.step2}
           onSubmit={onStepTwoSubmit || noop}
+          onLiveDraftChange={onStepTwoLiveChange}
           onPreviousStep={() => onStepChange(1)}
           isReadOnly={isReadOnly}
           onNextStep={() => onStepChange(3)}

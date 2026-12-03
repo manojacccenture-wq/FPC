@@ -3,6 +3,7 @@ import {
 } from '../schemas/basicDetails.schema';
 import {
   legalRegistrationSchema,
+  normalizeStep2Draft,
 } from '../schemas/legalRegistration.schema';
 import {
   financialInformationSchema,
@@ -332,7 +333,7 @@ export function validateStep(
     }
 
     case 2: {
-      const parsed = legalRegistrationSchema.safeParse(drafts.step2 ?? {});
+      const parsed = legalRegistrationSchema.safeParse(normalizeStep2Draft(drafts.step2));
       if (!parsed.success) {
         for (const issue of parsed.error.issues) {
           const field = issue.path.join('.') || 'companyPan';

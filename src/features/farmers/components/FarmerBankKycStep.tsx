@@ -1,16 +1,14 @@
 import React from 'react';
 import { useFieldArray, type UseFormReturn } from 'react-hook-form';
 import { Landmark, Plus, Trash2 } from 'lucide-react';
-import { Alert, Button, Card, Checkbox, Input } from '../../../shared/components';
+import { Alert, Button, Card, Input } from '../../../shared/components';
 import { MemberBankAccountsSection } from '../../identity/components/MemberBankAccountsSection';
 import { useLazyLookupIfscQuery } from '../../onboarding/api/ifscApi';
 import {
   FARMER_BANK_ACCOUNT_TYPE,
-  FARMER_CONSENT_HELPER_TEXT,
-  FARMER_CONSENT_LABEL,
-  FARMER_CONSENT_REQUIRED_MESSAGE,
   createEmptyBankAccountRow,
 } from '../schemas/farmerBankKyc.schema';
+import { farmerFieldGuidance } from '../constants/farmerFieldGuidance';
 import type { FarmerStepOneFormValues } from '../schemas/farmerProfile.schema';
 
 export interface FarmerBankKycStepProps {
@@ -47,15 +45,12 @@ export const FarmerBankKycStep: React.FC<FarmerBankKycStepProps> = ({
     register,
     setValue,
     getValues,
-    watch,
     formState: { errors },
   } = form;
 
   const { fields, append, remove } = useFieldArray({ control, name: 'accounts' });
   const [lookupIfsc, { isFetching: isLookingUpIfsc }] = useLazyLookupIfscQuery();
-  const consentAccepted = watch('consentAccepted');
   const accountsError = (errors.accounts as { message?: string } | undefined)?.message;
-  const consentError = errors.consentAccepted?.message;
 
   const handleIfscBlur = async (index: number) => {
     const code = getValues(`accounts.${index}.ifscCode`).trim().toUpperCase();
@@ -155,6 +150,7 @@ export const FarmerBankKycStep: React.FC<FarmerBankKycStepProps> = ({
                       required
                       disabled={readOnly}
                       placeholder="Bank name"
+                      guidance={farmerFieldGuidance.bankName}
                       error={rowErrors?.bankName?.message}
                       {...register(`accounts.${index}.bankName`)}
                     />
@@ -165,6 +161,7 @@ export const FarmerBankKycStep: React.FC<FarmerBankKycStepProps> = ({
                       placeholder="9–18 digit account number"
                       inputMode="numeric"
                       autoComplete="off"
+                      guidance={farmerFieldGuidance.accountNumber}
                       error={rowErrors?.accountNumber?.message}
                       {...accountNumberField}
                       onChange={(event) => {
@@ -180,6 +177,7 @@ export const FarmerBankKycStep: React.FC<FarmerBankKycStepProps> = ({
                       autoComplete="off"
                       className="uppercase"
                       helperText={isLookingUpIfsc ? 'Looking up IFSC details...' : 'Auto-fills bank and branch'}
+                      guidance={farmerFieldGuidance.ifscCode}
                       error={rowErrors?.ifscCode?.message}
                       {...ifscField}
                       onChange={(event) => {
@@ -195,6 +193,7 @@ export const FarmerBankKycStep: React.FC<FarmerBankKycStepProps> = ({
                       label="Branch Name"
                       disabled={readOnly}
                       placeholder="Branch name"
+                      guidance={farmerFieldGuidance.branchName}
                       error={rowErrors?.branchName?.message}
                       {...register(`accounts.${index}.branchName`)}
                     />
@@ -202,6 +201,7 @@ export const FarmerBankKycStep: React.FC<FarmerBankKycStepProps> = ({
                       label="Account Type"
                       disabled
                       value={FARMER_BANK_ACCOUNT_TYPE}
+                      guidance={farmerFieldGuidance.accountType}
                       helperText="Current accounts are used for farmer payouts."
                     />
                     <Input
@@ -209,6 +209,7 @@ export const FarmerBankKycStep: React.FC<FarmerBankKycStepProps> = ({
                       required
                       disabled={readOnly}
                       placeholder="As printed in the passbook"
+                      guidance={farmerFieldGuidance.accountHolderName}
                       error={rowErrors?.accountHolderName?.message}
                       {...register(`accounts.${index}.accountHolderName`)}
                     />
@@ -220,23 +221,6 @@ export const FarmerBankKycStep: React.FC<FarmerBankKycStepProps> = ({
         )}
       </div>
 
-      <Card className="p-4 border border-neutral-200 space-y-2">
-        <Checkbox
-          id="farmer-consent"
-          label={FARMER_CONSENT_LABEL}
-          disabled={readOnly}
-          checked={consentAccepted}
-          onChange={(event) =>
-            setValue('consentAccepted', event.target.checked, { shouldDirty: true, shouldValidate: true })
-          }
-        />
-        <p className="text-xs text-secondary">{FARMER_CONSENT_HELPER_TEXT}</p>
-        {consentError && (
-          <p className="text-xs text-danger" role="alert">
-            {consentError || FARMER_CONSENT_REQUIRED_MESSAGE}
-          </p>
-        )}
-      </Card>
     </div>
   );
 };

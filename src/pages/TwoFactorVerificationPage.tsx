@@ -8,6 +8,7 @@ import { useAppDispatch, useAppSelector } from '../app/store/hooks';
 import { setCredentials, clearPendingTwoFactor, setPendingTwoFactor } from '../features/auth/slices/authSlice';
 import { twoFactorSchema, type TwoFactorFormValues } from '../features/auth/schemas/twoFactor.schema';
 import { Button, Input, Card, Alert, LoginHeader } from '../shared/components';
+import { resolveErrorMessage } from '../shared/forms/apiErrors';
 
 const RESEND_COOLDOWN_SECONDS = 60;
 
@@ -91,18 +92,9 @@ export const TwoFactorVerificationPage: FC = () => {
         setErrorMessage(response.message || 'Verification failed. Please check the code and try again.');
       }
     } catch (err: unknown) {
-      const errorObj = err as { data?: { detail?: string; message?: string } | string };
-      let detail = 'Verification code is invalid or has expired. Please try again.';
-
-      if (typeof errorObj?.data === 'string') {
-        detail = errorObj.data;
-      } else if (errorObj?.data?.detail) {
-        detail = errorObj.data.detail;
-      } else if (errorObj?.data?.message) {
-        detail = errorObj.data.message;
-      }
-
-      setErrorMessage(detail);
+      setErrorMessage(
+        resolveErrorMessage(err, 'Verification code is invalid or has expired. Please try again.')
+      );
       setValue('code', '');
     }
   };
@@ -136,18 +128,9 @@ export const TwoFactorVerificationPage: FC = () => {
         setErrorMessage(response.message || 'Unable to resend verification code. Please try again later.');
       }
     } catch (err: unknown) {
-      const errorObj = err as { data?: { detail?: string; message?: string } | string };
-      let detail = 'Failed to resend verification code. Please try again.';
-
-      if (typeof errorObj?.data === 'string') {
-        detail = errorObj.data;
-      } else if (errorObj?.data?.detail) {
-        detail = errorObj.data.detail;
-      } else if (errorObj?.data?.message) {
-        detail = errorObj.data.message;
-      }
-
-      setErrorMessage(detail);
+      setErrorMessage(
+        resolveErrorMessage(err, 'Failed to resend verification code. Please try again.')
+      );
     }
   };
 

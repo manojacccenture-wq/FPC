@@ -10,6 +10,7 @@ import { useGetFpcDetailsQuery, useApproveFpcMutation, useRejectFpcMutation } fr
 import { invitationApi } from '../../../../../features/onboarding/api/invitation.api';
 import { calculateRegistrationProgress } from '../utils/registrationProgress';
 import { mapFpcToRegistrationDrafts } from '../../../../../features/onboarding/utils/fpcFormMapper';
+import { normalizeApiError } from '../../../../../shared/forms/apiErrors';
 
 export const FpcInviteDetailsPage: React.FC = () => {
   const { id = '' } = useParams<{ id: string }>();
@@ -62,16 +63,16 @@ export const FpcInviteDetailsPage: React.FC = () => {
       notify('FPC enterprise has been approved and activated successfully.', 'success');
       refetchFpcDetails();
     } catch (err: unknown) {
-      const apiErr = err as { status?: number; data?: { detail?: string } };
-      if (apiErr?.status === 409) {
+      const normalized = normalizeApiError(err, 'Failed to approve FPC.');
+      if (normalized.status === 409) {
         notify(
-          apiErr.data?.detail || 'Another administrator updated this FPC concurrently. Refreshing latest record...',
+          normalized.detail || 'Another administrator updated this FPC concurrently. Refreshing latest record...',
           'danger',
           'Concurrency Conflict'
         );
         refetchFpcDetails();
       } else {
-        notify(apiErr?.data?.detail || 'Failed to approve FPC.', 'danger');
+        notify(normalized.message, 'danger');
       }
     }
   };
@@ -107,17 +108,17 @@ export const FpcInviteDetailsPage: React.FC = () => {
       setRejectionReason('');
       refetchFpcDetails();
     } catch (err: unknown) {
-      const apiErr = err as { status?: number; data?: { detail?: string } };
-      if (apiErr?.status === 409) {
+      const normalized = normalizeApiError(err, 'Failed to reject FPC.');
+      if (normalized.status === 409) {
         notify(
-          apiErr.data?.detail || 'Another administrator updated this FPC concurrently. Refreshing latest record...',
+          normalized.detail || 'Another administrator updated this FPC concurrently. Refreshing latest record...',
           'danger',
           'Concurrency Conflict'
         );
         setIsRejectModalOpen(false);
         refetchFpcDetails();
       } else {
-        notify(apiErr?.data?.detail || 'Failed to reject FPC.', 'danger');
+        notify(normalized.message, 'danger');
       }
     }
   };

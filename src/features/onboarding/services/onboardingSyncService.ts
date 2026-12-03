@@ -112,7 +112,7 @@ class OnboardingSyncService {
         fpcId: request.token,
         userId: 'anonymous',
         clientMutationId: request.clientMutationId || this.generateMutationId(request.token),
-        entityType: 'farmer', // Reusing entityType schema
+        entityType: 'onboarding',
         entityId: request.token,
         operation: 'INSERT',
         baseSyncVersion: 1,
@@ -123,7 +123,9 @@ class OnboardingSyncService {
 
       await offlineDb.mutationsQueue.put(record);
 
-      const count = await offlineDb.mutationsQueue.count();
+      const count = (await offlineDb.mutationsQueue.toArray()).filter(
+        (item) => item.entityType === 'onboarding'
+      ).length;
       store.dispatch(setPendingCount(count));
     } catch (err) {
       console.warn('Failed to queue mutation in Dexie:', err);
@@ -144,7 +146,12 @@ class OnboardingSyncService {
     store.dispatch(setSyncing(true));
 
     try {
-      const pending = await offlineDb.mutationsQueue.toArray();
+      // Only onboarding records may be replayed into `completeFpcInvitation`. Farmer and
+      // baseline survey drafts are deliberately never auto-replayed: their payloads are
+      // PII-stripped, so replaying them would create incomplete or duplicate records.
+      const pending = (await offlineDb.mutationsQueue.toArray()).filter(
+        (item) => item.entityType === 'onboarding'
+      );
       if (pending.length === 0) {
         store.dispatch(syncCompleted({ syncedAt: new Date().toISOString(), remainingPending: 0, conflicts: 0 }));
         return;
@@ -164,7 +171,9 @@ class OnboardingSyncService {
         }
       }
 
-      const remaining = await offlineDb.mutationsQueue.count();
+      const remaining = (await offlineDb.mutationsQueue.toArray()).filter(
+        (item) => item.entityType === 'onboarding'
+      ).length;
       store.dispatch(
         syncCompleted({
           syncedAt: new Date().toISOString(),

@@ -4,6 +4,8 @@ import type { UseFormReturn } from 'react-hook-form';
 import type { AutoSaveState } from '../../../shared/components/wizard';
 import type { WizardValidationError } from '../../../shared/forms/wizard/types';
 import { formatDateToISO } from '../../../shared/utils/date';
+import { resolveErrorMessage } from '../../../shared/forms/apiErrors';
+import { usePageLoading } from '../../../shared/loading';
 import {
   useCreateFarmerDraftMutation,
   useUpdateFarmerDraftMutation,
@@ -13,8 +15,16 @@ import {
 import { useCreateMemberBankAccountMutation } from '../../identity/api/identityApi';
 import { useSubmitSurveyMutation } from '../../farmer-surveys/api/farmerSurveysApi';
 import { useSurveyDraftSaver } from '../../farmer-surveys/hooks/useSurveyDraftSaver';
-import { toSurveyDraftPayload } from '../../farmer-surveys/services/surveyFormMapper';
-import { FARMER_BANK_ACCOUNT_TYPE } from '../schemas/farmerBankKyc.schema';
+import {
+  DEFAULT_SURVEY_SECTION_ID,
+  SURVEY_SECTIONS,
+} from '../../farmer-surveys/constants/surveySections';
+
+const SURVEY_SECTION_ORDER = SURVEY_SECTIONS.map((section) => section.id);
+import {
+  FARMER_BANK_ACCOUNT_TYPE,
+  FARMER_CONSENT_REQUIRED_MESSAGE,
+} from '../schemas/farmerBankKyc.schema';
 import type { FarmerStepOneFormValues } from '../schemas/farmerProfile.schema';
 import type { SurveyFormValues } from '../../farmer-surveys/schemas/surveyForm.schema';
 import type { FarmerRegistrationDrafts } from '../types/farmerWizard.types';
@@ -43,13 +53,16 @@ export interface UseFarmerSubmissionOptions {
   setBaselineSurveyId: (id: string | null) => void;
   resolvedBaselineSurveyId: string | null;
   isOnline: boolean;
-  saveOfflineDraft: (payload: Record<string, unknown>, surveyPayload: Record<string, unknown>) => Promise<boolean>;
+  saveOfflineDraft: () => Promise<boolean>;
+  clearOfflineDraft: () => Promise<void>;
   setDraftSaveState: (state: AutoSaveState) => void;
   setDraftSavedAt: (time: string | undefined) => void;
   setStatusBanner: (banner: { tone: 'success' | 'danger' | 'warning'; text: string } | null) => void;
   goToStep: (step: number) => void;
   clearActiveTarget: () => void;
   navigateToError: (error: WizardValidationError, goToStep: (step: number) => void) => void;
+  activeSectionId?: string;
+  onSelectSection?: (sectionId: string) => void;
 }
 
 export function useFarmerSubmission({
@@ -69,6 +82,7 @@ export function useFarmerSubmission({
   resolvedBaselineSurveyId,
   isOnline,
   saveOfflineDraft,
+  clearOfflineDraft,
   setDraftSaveState,
   setDraftSavedAt,
   setStatusBanner,
@@ -76,8 +90,11 @@ export function useFarmerSubmission({
   clearActiveTarget,
   navigateToError,
   setBaselineSurveyId,
+  activeSectionId = DEFAULT_SURVEY_SECTION_ID,
+  onSelectSection,
 }: UseFarmerSubmissionOptions) {
   const navigate = useNavigate();
+  const { withPageLoading } = usePageLoading();
 
   const [createDraft, { isLoading: isCreating }] = useCreateFarmerDraftMutation();
   const [updateDraft, { isLoading: isUpdating }] = useUpdateFarmerDraftMutation();
@@ -129,6 +146,18 @@ export function useFarmerSubmission({
     [personId, stepOneForm, surveyForm, primaryBankAccountId, identityDecision]
   );
 
+  /**
+   * Survey values carrying the wizard's single consent. Both the farmer and the baseline
+   * survey payloads always receive the exact same accepted value.
+   */
+  const buildSurveyValues = useCallback(
+    (): SurveyFormValues => ({
+      ...surveyForm.getValues(),
+      consentAccepted: stepOneForm.getValues('consentAccepted'),
+    }),
+    [surveyForm, stepOneForm]
+  );
+
   const handleSaveDraft = useCallback(
     async (
       overrides?: { primaryBankAccountId?: string | null; skipBaselineSurvey?: boolean }
@@ -136,19 +165,22 @@ export function useFarmerSubmission({
       if (saveDraftGuardRef.current) return null;
       saveDraftGuardRef.current = true;
       try {
-        setStatusBanner(null);
-        setDraftSaveState('saving');
+        return await withPageLoading(
+          async () => {
+            setStatusBanner(null);
+            setDraftSaveState('saving');
 
         const payload = buildDraftPayload(overrides?.primaryBankAccountId);
-        const surveyPayload = toSurveyDraftPayload(surveyForm.getValues()) as unknown as Record<string, unknown>;
 
-        await saveOfflineDraft(payload, surveyPayload);
+        // Local snapshot first: it survives a refresh/lost connection at any later step.
+        await saveOfflineDraft();
 
         if (!isOnline) {
           setStatusBanner({
             tone: 'warning',
-            text: 'Offline mode: farmer draft and baseline survey draft queued in Dexie IndexedDB (Aadhaar excluded for security).',
+            text: 'Offline: the farmer and baseline survey drafts are saved on this device (Aadhaar and bank account numbers are never stored offline). Reconnect and submit to sync them.',
           });
+          setDraftSaveState('sync_pending');
           return { farmerId, surveyId: resolvedBaselineSurveyId, personId };
         }
 
@@ -170,11 +202,10 @@ export function useFarmerSubmission({
             navigate(`/fpc/farmers/${saved.id}`, { replace: true });
           }
         } catch (err: unknown) {
-          const detail = (err as { data?: { detail?: string } })?.data?.detail;
-          const message = detail ?? 'Failed to save farmer draft.';
+          const message = resolveErrorMessage(err, 'Failed to save farmer draft.');
           setStatusBanner({ tone: 'danger', text: message });
-          if (detail && detail.toLowerCase().includes('aadhaar')) {
-            stepOneForm.setError('aadhaarNumber', { type: 'manual', message: detail });
+          if (message.toLowerCase().includes('aadhaar')) {
+            stepOneForm.setError('aadhaarNumber', { type: 'manual', message });
           }
           setDraftSaveState('error');
           return null;
@@ -187,32 +218,54 @@ export function useFarmerSubmission({
         try {
           const savedSurvey = await saveBaselineDraft({
             farmerId: savedFarmerId,
-            values: surveyForm.getValues(),
+            values: buildSurveyValues(),
             surveyId: resolvedBaselineSurveyId,
           });
           setBaselineSurveyId(savedSurvey.id);
+          // Both drafts are now on the server: the local snapshot is no longer needed.
+          await clearOfflineDraft();
           setStatusBanner({ tone: 'success', text: 'Farmer draft and baseline survey draft saved.' });
           setDraftSaveState('saved_server');
           setDraftSavedAt(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }));
           return { farmerId: savedFarmerId, surveyId: savedSurvey.id, personId: savedPersonId };
         } catch (err: unknown) {
-          const detail = (err as { data?: { detail?: string } })?.data?.detail;
+          const code = (err as { data?: { code?: string; errorCode?: string } })?.data;
+          const errorCode = code?.errorCode ?? code?.code;
+          // An already approved/locked survey is final, not a failure: the draft is intact.
+          if (errorCode === 'SURVEY_LOCKED' || errorCode === 'SURVEY_ALREADY_APPROVED') {
+            await clearOfflineDraft();
+            setDraftSaveState('saved_server');
+            return {
+              farmerId: savedFarmerId,
+              surveyId: resolvedBaselineSurveyId,
+              personId: savedPersonId,
+            };
+          }
           setStatusBanner({
             tone: 'danger',
-            text: detail ?? 'Farmer draft saved, but the baseline survey could not be saved. Retry to complete it.',
+            text: resolveErrorMessage(
+              err,
+              'Farmer draft saved, but the baseline survey could not be saved. Retry to complete it.'
+            ),
           });
           setDraftSaveState('error');
           return { farmerId: savedFarmerId, surveyId: null, personId: savedPersonId };
         }
+          },
+          { message: 'Saving draft…' }
+        );
       } finally {
         saveDraftGuardRef.current = false;
       }
     },
     [
+      withPageLoading,
       buildDraftPayload,
-      surveyForm,
+      buildSurveyValues,
+      clearOfflineDraft,
       saveOfflineDraft,
       isOnline,
+      stepOneForm,
       farmerId,
       resolvedBaselineSurveyId,
       personId,
@@ -240,8 +293,9 @@ export function useFarmerSubmission({
   }, [handleSaveDraft, navigate]);
 
   const handleBankStepContinue = useCallback(async (): Promise<boolean> => {
-    setStatusBanner(null);
-    const rows = stepOneForm.getValues('accounts') ?? [];
+    return withPageLoading(async () => {
+      setStatusBanner(null);
+      const rows = stepOneForm.getValues('accounts') ?? [];
 
     let selectedBankAccountId = primaryBankAccountId;
     if (!selectedBankAccountId && rows.length === 0) {
@@ -288,7 +342,7 @@ export function useFarmerSubmission({
         stepOneForm.setValue('accounts', rows.slice(index), { shouldDirty: true });
         setStatusBanner({
           tone: 'danger',
-          text: `Bank account ${index + 1}: ${(err as { data?: { detail?: string } })?.data?.detail ?? 'could not be saved.'}`,
+          text: `Bank account ${index + 1}: ${resolveErrorMessage(err, 'could not be saved.')}`,
         });
         return false;
       }
@@ -309,10 +363,11 @@ export function useFarmerSubmission({
           }
           const savedSurvey = await saveBaselineDraft({
             farmerId: createdDraftFarmerId,
-            values: surveyForm.getValues(),
+            values: buildSurveyValues(),
             surveyId: resolvedBaselineSurveyId,
           });
           setBaselineSurveyId(savedSurvey.id);
+          await clearOfflineDraft();
           setStatusBanner({ tone: 'success', text: 'Farmer draft and baseline survey draft saved.' });
           setDraftSaveState('saved_server');
           setDraftSavedAt(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }));
@@ -331,8 +386,10 @@ export function useFarmerSubmission({
       }
     }
 
-    return true;
+      return true;
+    }, { message: 'Saving bank details & draft…' });
   }, [
+    withPageLoading,
     stepOneForm,
     primaryBankAccountId,
     personId,
@@ -343,8 +400,9 @@ export function useFarmerSubmission({
     setStatusBanner,
     updateDraft,
     buildDraftPayload,
+    buildSurveyValues,
+    clearOfflineDraft,
     saveBaselineDraft,
-    surveyForm,
     resolvedBaselineSurveyId,
     setBaselineSurveyId,
     setDraftSaveState,
@@ -390,7 +448,20 @@ export function useFarmerSubmission({
             const saved = await handleSaveDraft();
             if (!saved) return;
           }
-          setStatusBanner(null);
+          const currentIndex = SURVEY_SECTION_ORDER.indexOf(activeSectionId);
+          if (onSelectSection && currentIndex >= 0 && currentIndex < SURVEY_SECTION_ORDER.length - 1) {
+            const nextSectionId = SURVEY_SECTION_ORDER[currentIndex + 1];
+            if (isOnline) setStatusBanner(null);
+            clearActiveTarget();
+            onSelectSection(nextSectionId);
+            if (typeof window !== 'undefined') {
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+            return;
+          }
+          // Only Section 09 (or non-sectioned fallback) advances to Step 3 (Review & Submit).
+          // Keep the offline "saved on this device" notice visible on the Review step.
+          if (isOnline) setStatusBanner(null);
           clearActiveTarget();
           goToStep(3);
         }
@@ -405,17 +476,41 @@ export function useFarmerSubmission({
       personId,
       primaryBankAccountId,
       isApproved,
+      isOnline,
       handleBankStepContinue,
       handleSaveDraft,
       setStatusBanner,
       navigateToError,
       goToStep,
       clearActiveTarget,
+      activeSectionId,
+      onSelectSection,
     ]
   );
 
   const runSubmitOrAmend = useCallback(async () => {
     setStatusBanner(null);
+
+    // Final submission needs the server: offline the draft stays on this device.
+    if (!isOnline) {
+      setStatusBanner({
+        tone: 'danger',
+        text: 'You are offline. This registration is saved on this device — reconnect to submit it for approval.',
+      });
+      return;
+    }
+
+    // The farmer declaration is captured on this screen only, so it is checked here
+    // (and the error is rendered next to the checkbox, not on an earlier step).
+    if (!isApproved && !stepOneForm.getValues('consentAccepted')) {
+      stepOneForm.setError('consentAccepted', {
+        type: 'manual',
+        message: FARMER_CONSENT_REQUIRED_MESSAGE,
+      });
+      setStatusBanner({ tone: 'danger', text: FARMER_CONSENT_REQUIRED_MESSAGE });
+      return;
+    }
+
     const drafts: FarmerRegistrationDrafts = {
       step1: stepOneForm.getValues(),
       step2: surveyForm.getValues(),
@@ -431,35 +526,39 @@ export function useFarmerSubmission({
       setAmendmentError(undefined);
       const survey = surveyForm.getValues();
       try {
-        await amendApproved({
-          id: farmerId!,
-          body: {
-            amendmentReason: amendmentReason.trim(),
-            serialNo: survey.serialNo.trim() || null,
-            fullName: step1.fullName.trim(),
-            fatherOrSpouseName: step1.fatherOrSpouseName.trim() || null,
-            mobileNumber: step1.mobileNumber.trim(),
-            dateOfBirth: formatDateToISO(step1.dateOfBirth) ?? null,
-            gender: step1.gender || null,
-            socialCategory: step1.socialCategory || null,
-            occupation: step1.occupation || null,
-            state: survey.state.trim() || null,
-            district: survey.district.trim() || null,
-            unitName: survey.unitName.trim() || null,
-            blockName: survey.blockName.trim() || null,
-            gramPanchayat: survey.gramPanchayat.trim() || null,
-            village: survey.village.trim(),
-            pinCode: survey.pinCode.trim() || null,
-            typeOfFarmer: survey.farmerType.trim() || null,
-            totalLandAcres: Number(survey.totalLandAcres) || 0,
-            shareCount: 0,
-            primaryBankAccountId,
-          },
-        }).unwrap();
+        await withPageLoading(
+          () =>
+            amendApproved({
+              id: farmerId!,
+              body: {
+                amendmentReason: amendmentReason.trim(),
+                serialNo: survey.serialNo.trim() || null,
+                fullName: step1.fullName.trim(),
+                fatherOrSpouseName: step1.fatherOrSpouseName.trim() || null,
+                mobileNumber: step1.mobileNumber.trim(),
+                dateOfBirth: formatDateToISO(step1.dateOfBirth) ?? null,
+                gender: step1.gender || null,
+                socialCategory: step1.socialCategory || null,
+                occupation: step1.occupation || null,
+                state: survey.state.trim() || null,
+                district: survey.district.trim() || null,
+                unitName: survey.unitName.trim() || null,
+                blockName: survey.blockName.trim() || null,
+                gramPanchayat: survey.gramPanchayat.trim() || null,
+                village: survey.village.trim(),
+                pinCode: survey.pinCode.trim() || null,
+                typeOfFarmer: survey.farmerType.trim() || null,
+                totalLandAcres: Number(survey.totalLandAcres) || 0,
+                shareCount: 0,
+                primaryBankAccountId,
+              },
+            }).unwrap(),
+          { message: 'Saving approved farmer amendment…' }
+        );
         setAmendmentReason('');
         setStatusBanner({ tone: 'success', text: 'Approved farmer amended and audited.' });
       } catch (err: unknown) {
-        setStatusBanner({ tone: 'danger', text: (err as { data?: { detail?: string } })?.data?.detail ?? 'Amendment failed.' });
+        setStatusBanner({ tone: 'danger', text: resolveErrorMessage(err, 'Amendment failed.') });
       }
       return;
     }
@@ -477,41 +576,71 @@ export function useFarmerSubmission({
       return;
     }
 
-    const pendingBankAccounts = stepOneForm.getValues('accounts') ?? [];
-    if (pendingBankAccounts.length > 0) {
-      const bankStepSaved = await handleBankStepContinue();
-      if (!bankStepSaved) return;
-    }
+    await withPageLoading(
+      async () => {
+        const pendingBankAccounts = stepOneForm.getValues('accounts') ?? [];
+        if (pendingBankAccounts.length > 0) {
+          const bankStepSaved = await handleBankStepContinue();
+          if (!bankStepSaved) return;
+        }
 
-    const saved = await handleSaveDraft();
-    const ensuredId = saved?.farmerId ?? farmerId;
-    if (!ensuredId) return;
+        // Step 1: persist both drafts, including the accepted consent.
+        const saved = await handleSaveDraft();
+        const ensuredFarmerId = saved?.farmerId ?? farmerId;
+        const ensuredSurveyId = saved?.surveyId ?? resolvedBaselineSurveyId;
+        if (!ensuredFarmerId) return;
+        if (!ensuredSurveyId) {
+          setStatusBanner({
+            tone: 'danger',
+            text: 'The baseline survey draft could not be saved, so nothing was submitted. Retry to complete the registration.',
+          });
+          return;
+        }
 
-    try {
-      await submitFarmer({ id: ensuredId, directApprove: true }).unwrap();
-    } catch (err: unknown) {
-      const failure = err as { status?: number; data?: { code?: string; detail?: string } };
-      if (failure.status !== 409 && failure.data?.code !== 'FARMER_ALREADY_APPROVED') {
-        setStatusBanner({ tone: 'danger', text: failure.data?.detail ?? 'Submission failed.' });
-        return;
-      }
-    }
+        // Step 2: submit and approve the baseline survey first. If this fails the farmer
+        // record is untouched and remains a Draft.
+        try {
+          await submitBaselineSurvey({ surveyId: ensuredSurveyId, approveImmediately: true }).unwrap();
+        } catch (err: unknown) {
+          const failure = err as { status?: number; data?: { code?: string; errorCode?: string } };
+          const code = failure.data?.errorCode ?? failure.data?.code;
+          // Already approved (a previous attempt succeeded before its response was lost).
+          if (code !== 'SURVEY_ALREADY_APPROVED') {
+            setStatusBanner({
+              tone: 'danger',
+              text: resolveErrorMessage(
+                err,
+                'The baseline survey could not be approved, so the farmer registration was not submitted. Retry to complete it.'
+              ),
+            });
+            return;
+          }
+        }
 
-    if (saved?.surveyId) {
-      try {
-        await submitBaselineSurvey({ surveyId: saved.surveyId, approveImmediately: true }).unwrap();
-      } catch (err: unknown) {
-        const detail = (err as { data?: { detail?: string } })?.data?.detail;
-        setStatusBanner({
-          tone: 'danger',
-          text: detail ?? 'Farmer was approved but the baseline survey could not be approved. Retry to lock it.',
-        });
-        return;
-      }
-    }
+        // Step 3: submit and approve the farmer. The survey is already approved at this
+        // point, so a failure here is recoverable: retrying resumes from this step.
+        try {
+          await submitFarmer({ id: ensuredFarmerId, directApprove: true }).unwrap();
+        } catch (err: unknown) {
+          const failure = err as { status?: number; data?: { code?: string } };
+          if (failure.status !== 409 && failure.data?.code !== 'FARMER_ALREADY_APPROVED') {
+            setStatusBanner({
+              tone: 'danger',
+              text: resolveErrorMessage(
+                err,
+                'The baseline survey is approved, but the farmer could not be approved. Retry to finish — nothing is duplicated.'
+              ),
+            });
+            return;
+          }
+        }
 
-    navigate(`/fpc/farmers/${ensuredId}/acknowledgement`, { replace: true });
+        navigate(`/fpc/farmers/${ensuredFarmerId}/acknowledgement`, { replace: true });
+      },
+      { message: 'Submitting farmer registration…' }
+    );
   }, [
+    withPageLoading,
     stepOneForm,
     surveyForm,
     isApproved,
@@ -528,6 +657,8 @@ export function useFarmerSubmission({
     setStatusBanner,
     navigateToError,
     goToStep,
+    isOnline,
+    resolvedBaselineSurveyId,
   ]);
 
   const handleSubmitOrAmend = useCallback(async () => {

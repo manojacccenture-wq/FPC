@@ -2,10 +2,7 @@ import { z } from 'zod';
 import { aadhaarSchema, phoneSchema, requiredString } from '../../../shared/validation/schemas';
 import { GENDER_VALUES, SOCIAL_CATEGORY_VALUES } from '../constants/farmerOptions';
 import { getStartOfToday, parseDateString } from '../../../shared/utils/date';
-import {
-  FARMER_CONSENT_REQUIRED_MESSAGE,
-  farmerBankAccountRowSchema,
-} from './farmerBankKyc.schema';
+import { farmerBankAccountRowSchema } from './farmerBankKyc.schema';
 
 const optionalChoice = (values: readonly string[], message: string) =>
   z
@@ -47,9 +44,11 @@ export type FarmerProfileFormValues = z.infer<ReturnType<typeof createFarmerProf
 
 /**
  * Step 1 as a single form: identity/contact, the person's bank accounts entered
- * as unsaved rows, and the farmer consent. Declared as an object factory so the
- * inferred type stays an object (no union with the refined step schema) and
- * `useFpcForm` keeps its `ZodType<T, T>` guarantee.
+ * as unsaved rows, and the farmer consent.
+ *
+ * `consentAccepted` lives in this form because it is the wizard's single source of
+ * truth for consent, but it is *not* validated here: consent is captured once, on
+ * the final Review & Submit screen (Step 3), so nobody is sent back to Step 1 or 2.
  */
 const farmerStepOneObjectSchema = (aadhaarRequired: boolean) =>
   createFarmerProfileSchema(aadhaarRequired).extend({
@@ -62,13 +61,3 @@ export type FarmerStepOneFormValues = z.infer<ReturnType<typeof farmerStepOneObj
 /** Form schema for Step 1 (validation of individual fields only). */
 export const createFarmerStepOneSchema = (aadhaarRequired: boolean) =>
   farmerStepOneObjectSchema(aadhaarRequired);
-
-/**
- * Step-exit / submission schema: adds the mandatory farmer consent on top of the
- * field rules, so drafts stay saveable while leaving the step still requires it.
- */
-export const createFarmerStepOneStepSchema = (aadhaarRequired: boolean) =>
-  farmerStepOneObjectSchema(aadhaarRequired).refine((values) => values.consentAccepted, {
-    path: ['consentAccepted'],
-    message: FARMER_CONSENT_REQUIRED_MESSAGE,
-  });

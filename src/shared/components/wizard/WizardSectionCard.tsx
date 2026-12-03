@@ -38,7 +38,7 @@ export const WizardSectionCard: React.FC<WizardSectionCardProps> = ({
   return (
     <section
       className={cn(
-        'rounded-2xl border border-neutral-200/80 bg-white p-6 sm:p-8 shadow-2xs space-y-6',
+        'rounded-sm border border-neutral-200/80 bg-white p-6 sm:p-8 shadow-2xs space-y-6',
         className
       )}
     >

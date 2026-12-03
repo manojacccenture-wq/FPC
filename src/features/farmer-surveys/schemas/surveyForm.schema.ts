@@ -223,14 +223,20 @@ export type SurveyAgroforestrySection = z.infer<typeof surveyAgroforestrySection
 export type SurveyDairySection = z.infer<typeof surveyDairySectionSchema>;
 
 /**
- * Strict rules applied only when the survey is submitted (draft saves stay unblocked).
+ * Strict survey-content rules applied when the survey information itself is validated
+ * (draft saves stay unblocked).
  *
  * The row-completeness checks exist because the API silently skips child rows whose
  * identity field is blank (`CropName`, `AnimalType`, `ActivityName`, `LicenseType`,
  * `EquipmentName`). Blocking submission here is what prevents a half-filled row from
  * being discarded without the user noticing.
+ *
+ * Consent is deliberately excluded: in farmer registration the farmer declaration is
+ * captured once, on the final Review & Submit screen, so Step 2 must be able to pass
+ * without it. `surveySubmitSchema` (below) still requires it for the standalone
+ * survey workflow.
  */
-export const surveySubmitSchema = surveyFormSchema.superRefine((values, ctx) => {
+export const surveyInfoSubmitSchema = surveyFormSchema.superRefine((values, ctx) => {
   if (!values.state.trim()) {
     ctx.addIssue({ code: 'custom', path: ['state'], message: 'State is required' });
   }
@@ -240,14 +246,6 @@ export const surveySubmitSchema = surveyFormSchema.superRefine((values, ctx) => 
   if (!values.village.trim()) {
     ctx.addIssue({ code: 'custom', path: ['village'], message: 'Village is required' });
   }
-  if (!values.consentAccepted) {
-    ctx.addIssue({
-      code: 'custom',
-      path: ['consentAccepted'],
-      message: 'Farmer declaration and consent must be accepted before submission.',
-    });
-  }
-
   values.crops.forEach((row, index) => {
     if (!row.cropName.trim()) {
       ctx.addIssue({
@@ -297,4 +295,18 @@ export const surveySubmitSchema = surveyFormSchema.superRefine((values, ctx) => 
       });
     }
   });
+});
+
+/**
+ * Full survey submission rules: the survey content above plus the farmer declaration.
+ * Used by the standalone `/fpc/surveys` workspace, whose own sign-off requires it.
+ */
+export const surveySubmitSchema = surveyInfoSubmitSchema.superRefine((values, ctx) => {
+  if (!values.consentAccepted) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['consentAccepted'],
+      message: 'Farmer declaration and consent must be accepted before submission.',
+    });
+  }
 });

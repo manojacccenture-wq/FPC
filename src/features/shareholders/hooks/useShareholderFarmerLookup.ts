@@ -4,6 +4,7 @@ import { useLazyGetFarmersPagedQuery } from '../../farmers/api/farmersApi';
 import type { FarmerDto } from '../../../shared/api/endpoints/farmers.endpoints';
 import { useLazyGetPersonPrefillQuery, useLazyGetPersonBankAccountsQuery, type MemberBankAccountDto } from '../../identity/api/identityApi';
 import { formatDateToDMY } from '../../../shared/utils/date';
+import { resolveErrorMessage } from '../../../shared/forms/apiErrors';
 import type { ShareholderFormValues } from '../types/shareholderWizard.types';
 
 interface UseShareholderFarmerLookupProps {
@@ -114,11 +115,7 @@ export function useShareholderFarmerLookup({
         setToastMessage(successMsg);
         return true;
       } catch (err: unknown) {
-        const errorMsg =
-          err && typeof err === 'object' && 'data' in err && typeof (err as { data: { detail?: string } }).data?.detail === 'string'
-            ? (err as { data: { detail: string } }).data.detail
-            : `Failed to fetch farmer details for '${code}'.`;
-        setLookupError(errorMsg);
+        setLookupError(resolveErrorMessage(err, `Failed to fetch farmer details for '${code}'.`));
         return false;
       }
     },

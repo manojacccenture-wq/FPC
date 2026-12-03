@@ -40,7 +40,11 @@ export interface OfflineMutationRecord {
   fpcId: string;
   userId: string;
   clientMutationId: string; // Deterministic idempotency key
-  entityType: 'farmer' | 'voucher' | 'shareholder' | 'baseline';
+  /**
+   * The owning feature of the queued record. Each feature may only drain its own type:
+   * records are tenant-scoped but never interchangeable between endpoints.
+   */
+  entityType: 'onboarding' | 'farmer' | 'voucher' | 'shareholder' | 'baseline';
   entityId: string;
   operation: MutationOperation;
   baseSyncVersion: number;

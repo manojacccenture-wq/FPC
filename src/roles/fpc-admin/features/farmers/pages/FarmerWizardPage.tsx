@@ -1,6 +1,8 @@
-import React, { useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { useWatch } from 'react-hook-form';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Alert } from '../../../../../shared/components';
+import { GlobalLoadingOverlay } from '../../../../../shared/loading';
 import {
   AutoSaveStatusBadge,
   WizardStepper,
@@ -18,6 +20,12 @@ import {
   FARMER_TRACKED_STEP_COUNT,
 } from '../../../../../features/farmers/constants/farmerWizardSteps';
 import { useBaselineSurvey } from '../../../../../features/farmer-surveys/hooks/useSurveyDraftSaver';
+import {
+  DEFAULT_SURVEY_SECTION_ID,
+  SURVEY_SECTIONS,
+} from '../../../../../features/farmer-surveys/constants/surveySections';
+
+const SURVEY_SECTION_ORDER = SURVEY_SECTIONS.map((section) => section.id);
 import { useWizardNavigation } from '../../../../../shared/forms/wizard/useWizardNavigation';
 import { useWizardValidation } from '../../../../../shared/forms/wizard/useWizardValidation';
 import type { WizardValidationError } from '../../../../../shared/forms/wizard/types';
@@ -46,7 +54,7 @@ export const FarmerWizardPage: React.FC = () => {
   });
 
   if (isEditMode && isLoading) {
-    return <div className="p-8 text-center text-secondary">Loading farmer record...</div>;
+    return <GlobalLoadingOverlay isOpen message="Loading farmer record…" />;
   }
 
   return (
@@ -68,7 +76,7 @@ interface FarmerWizardFormProps {
 const STEP_TITLES: Record<number, { title: string; subtitle?: string }> = {
   1: {
     title: 'Profile & contact details',
-    subtitle: 'Primary identity, contact details, bank & KYC, and the farmer consent.',
+    subtitle: 'Primary identity, contact details and bank & KYC details.',
   },
   2: {
     title: 'Baseline survey',
@@ -76,7 +84,8 @@ const STEP_TITLES: Record<number, { title: string; subtitle?: string }> = {
   },
   3: {
     title: 'Review & submit',
-    subtitle: 'Check every section before submitting. Each section can be edited without losing any entered values.',
+    subtitle:
+      'Check every section, capture the farmer declaration, then submit. Each section can be edited without losing any entered values.',
   },
 };
 
@@ -103,6 +112,34 @@ const FarmerWizardForm: React.FC<FarmerWizardFormProps> = ({
 
   const isApproved = existingFarmer?.status === 'Approved';
 
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [activeSectionId, setActiveSectionId] = useState<string>(() => {
+    const param = searchParams.get('section');
+    return param && SURVEY_SECTION_ORDER.includes(param)
+      ? param
+      : DEFAULT_SURVEY_SECTION_ID;
+  });
+  const activeSectionIdRef = useRef(activeSectionId);
+
+  const handleSelectSection = useCallback(
+    (sectionId: string) => {
+      const validSectionId = SURVEY_SECTION_ORDER.includes(sectionId)
+        ? sectionId
+        : DEFAULT_SURVEY_SECTION_ID;
+      activeSectionIdRef.current = validSectionId;
+      setActiveSectionId(validSectionId);
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.set('section', validSectionId);
+          return next;
+        },
+        { replace: true }
+      );
+    },
+    [setSearchParams]
+  );
+
   // 1. Shared Wizard Navigation Hook
   const {
     currentStep,
@@ -113,6 +150,20 @@ const FarmerWizardForm: React.FC<FarmerWizardFormProps> = ({
     initialStep: 1,
     syncQueryParam: true,
     queryParamKey: 'step',
+    onStepChange: (_fromStep, toStep) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (toStep === 2) {
+            next.set('section', activeSectionIdRef.current);
+          } else {
+            next.delete('section');
+          }
+          return next;
+        },
+        { replace: true }
+      );
+    },
   });
 
   // 2. Shared Wizard Cross-Step Validation Hook
@@ -162,6 +213,7 @@ const FarmerWizardForm: React.FC<FarmerWizardFormProps> = ({
     draftSavedAt,
     setDraftSavedAt,
     saveOfflineDraft,
+    clearOfflineDraft,
   } = useFarmerDraftPersistence({
     isEditMode,
     activeFpcId: activeFpcId ?? null,
@@ -176,6 +228,7 @@ const FarmerWizardForm: React.FC<FarmerWizardFormProps> = ({
 
   // 7. Submission & Pipeline Orchestration Hook
   const {
+    handleSaveDraft,
     handleFooterSaveDraft,
     handleWizardNext,
     handleSubmitOrAmend,
@@ -204,23 +257,34 @@ const FarmerWizardForm: React.FC<FarmerWizardFormProps> = ({
     resolvedBaselineSurveyId,
     isOnline,
     saveOfflineDraft,
+    clearOfflineDraft,
     setDraftSaveState,
     setDraftSavedAt,
     setStatusBanner,
     goToStep,
     clearActiveTarget,
     navigateToError,
+    activeSectionId,
+    onSelectSection: handleSelectSection,
   });
 
-  // 8. Evaluated step status & readiness
+  // 8. Evaluated step status & readiness. Consent is watched so the stepper and the
+  // Review step's readiness react to the single declaration without an effect.
+  const consentAccepted = useWatch({ control: stepOneForm.control, name: 'consentAccepted' });
   const summary = useMemo(() => {
     const drafts = getDrafts();
-    return evaluateFarmerStepStatuses(drafts, {
+    const reactiveDrafts = {
+      ...drafts,
+      // The watched value is authoritative, so the summary updates the moment the
+      // declaration is ticked (getValues() alone would not re-render).
+      step1: drafts.step1 ? { ...drafts.step1, consentAccepted: Boolean(consentAccepted) } : drafts.step1,
+    };
+    return evaluateFarmerStepStatuses(reactiveDrafts, {
       personId,
       primaryBankAccountId,
       isApproved,
     });
-  }, [getDrafts, personId, primaryBankAccountId, isApproved]);
+  }, [getDrafts, personId, primaryBankAccountId, isApproved, consentAccepted]);
 
   // 9. Letterhead & document metadata for printing
   const letterhead = useFpcLetterhead();
@@ -253,6 +317,29 @@ const FarmerWizardForm: React.FC<FarmerWizardFormProps> = ({
     goToStep(targetStep);
   };
 
+  const handleWizardBack = useCallback(() => {
+    if (currentStep === 2) {
+      const currentIndex = SURVEY_SECTION_ORDER.indexOf(activeSectionId);
+      if (currentIndex > 0) {
+        handleSelectSection(SURVEY_SECTION_ORDER[currentIndex - 1]);
+        if (typeof window !== 'undefined') {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+        return;
+      }
+      goBack();
+      return;
+    }
+    if (currentStep === 3) {
+      const lastSectionId = SURVEY_SECTION_ORDER[SURVEY_SECTION_ORDER.length - 1];
+      activeSectionIdRef.current = lastSectionId;
+      setActiveSectionId(lastSectionId);
+      goBack();
+      return;
+    }
+    goBack();
+  }, [currentStep, activeSectionId, handleSelectSection, goBack]);
+
   const handleRevealAadhaar = async () => {
     const res = await revealAadhaar({
       id: farmerId ?? id!,
@@ -269,7 +356,7 @@ const FarmerWizardForm: React.FC<FarmerWizardFormProps> = ({
 
   return (
     <ValidationModeProvider>
-      <div className="section-flow space-y-6 text-left">
+      <div className="section-flow  text-left">
         {/* Navigation header card matching Image 1 */}
         <FarmerWizardHeader
           onBack={() => navigate('/fpc/farmers')}
@@ -317,11 +404,13 @@ const FarmerWizardForm: React.FC<FarmerWizardFormProps> = ({
           footerSlot={
             <FarmerWizardFooter
               currentStep={currentStep}
-              onBack={goBack}
+              onBack={handleWizardBack}
               onNext={() => void handleWizardNext(currentStep)}
               isNextLoading={isSaving || isSubmittingFinal}
               isApproved={isApproved}
               isBackDisabled={isSaving || isSubmittingFinal}
+              onSaveDraft={() => void handleSaveDraft()}
+              isSaveDraftLoading={isSaving}
             />
           }
         >
@@ -345,6 +434,8 @@ const FarmerWizardForm: React.FC<FarmerWizardFormProps> = ({
             primaryBankAccountId={primaryBankAccountId}
             onSelectBankAccount={setPrimaryBankAccountId}
             surveyForm={surveyForm}
+            activeSectionId={activeSectionId}
+            onSelectSection={handleSelectSection}
             onSubmitFinal={handleSubmitOrAmend}
             onPrintPreview={() => window.print()}
             isSubmittingFinal={isSubmittingFinal}

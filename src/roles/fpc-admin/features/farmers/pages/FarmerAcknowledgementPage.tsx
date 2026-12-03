@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, LayoutDashboard, Printer } from 'lucide-react';
 import { Alert, Badge, Button } from '../../../../../shared/components';
+import { GlobalLoadingOverlay } from '../../../../../shared/loading';
 import { useGetFarmerDetailByIdQuery } from '../../../../../features/farmers/api/farmersApi';
 import { FarmerAcknowledgmentSheet } from '../../../../../features/farmers/components/FarmerAcknowledgmentSheet';
 import { FarmerRegistrationDocument } from '../../../../../features/farmers/components/print/FarmerRegistrationDocument';
@@ -15,6 +16,7 @@ import {
 } from '../../../../../features/farmer-surveys/services/surveyFormMapper';
 import { useGetPersonBankAccountsQuery } from '../../../../../features/identity/api/identityApi';
 import { useFpcLetterhead } from '../../../../../features/fpc/hooks/useFpcLetterhead';
+import { useFarmerPhoto } from '../../../../../features/farmers/hooks/useFarmerPhoto';
 import { useAppSelector } from '../../../../../app/store/hooks';
 
 /**
@@ -35,6 +37,8 @@ export const FarmerAcknowledgementPage: React.FC = () => {
   const { data: survey } = useGetSurveyByIdQuery(surveyId, { skip: !surveyId });
   const personId = farmer?.personId ?? '';
   const { data: bankAccounts = [] } = useGetPersonBankAccountsQuery(personId, { skip: !personId });
+  // Persisted portrait: the reprint always shows what the server stored.
+  const { photoUrl } = useFarmerPhoto(id);
 
   const documentModel = useMemo(() => {
     // Persisted survey when available; otherwise the farmer record seeds a blank
@@ -59,6 +63,7 @@ export const FarmerAcknowledgementPage: React.FC = () => {
 
     return buildFarmerRegistrationDocument({
       letterhead,
+      photoUrl,
       identity: {
         memberCode: farmer?.memberCode,
         serialNo: farmer?.serialNo,
@@ -91,10 +96,10 @@ export const FarmerAcknowledgementPage: React.FC = () => {
       primaryBankAccountId: farmer?.primaryBankAccountId,
       staffName: currentUser?.fullName ?? null,
     });
-  }, [letterhead, farmer, survey, bankAccounts, currentUser?.fullName]);
+  }, [letterhead, photoUrl, farmer, survey, bankAccounts, currentUser?.fullName]);
 
   if (isLoading) {
-    return <div className="p-8 text-center text-secondary">Loading submission acknowledgement...</div>;
+    return <GlobalLoadingOverlay isOpen message="Loading submission acknowledgement…" />;
   }
 
   if (isError || !farmer) {

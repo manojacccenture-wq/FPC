@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Save, AlertCircle, CheckCircle2, X } from 'lucide-react';
 import {
@@ -11,6 +11,8 @@ import {
   WizardStepFooter,
 } from '../../../../../shared/components/wizard';
 import { useAppSelector } from '../../../../../app/store/hooks';
+import { GlobalLoadingOverlay, usePageLoading } from '../../../../../shared/loading';
+import { resolveErrorMessage } from '../../../../../shared/forms/apiErrors';
 import { useGetFpcSharePolicyQuery } from '../../../../../features/fpc/api/fpcApi';
 import {
   useGetShareholderByIdQuery,
@@ -43,12 +45,7 @@ export const ShareholderWizardPage: React.FC = () => {
   });
 
   if (isEditMode && isLoading) {
-    return (
-      <div className="p-12 text-center text-secondary">
-        <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-600 mb-3" />
-        <p>Loading shareholder record...</p>
-      </div>
-    );
+    return <GlobalLoadingOverlay isOpen message="Loading shareholder record…" />;
   }
 
   return (
@@ -85,6 +82,7 @@ const ShareholderWizardForm: React.FC<ShareholderWizardFormProps> = ({
   existing,
 }) => {
   const navigate = useNavigate();
+  const { withPageLoading } = usePageLoading();
   const { activeRole } = useAppSelector((state) => state.auth);
   const isTsfAdmin = activeRole === 'TsfAdmin';
   const isLockedApproved = existing?.status === 'Approved' && existing.isActive;
@@ -96,6 +94,7 @@ const ShareholderWizardForm: React.FC<ShareholderWizardFormProps> = ({
   const [existingAccounts, setExistingAccounts] = useState<PersonBankAccountOption[]>([]);
   const [showCashModal, setShowCashModal] = useState(false);
   const [banner, setBanner] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
+  const submitGuardRef = useRef(false);
 
   // Wizard navigation
   const {
@@ -170,24 +169,24 @@ const ShareholderWizardForm: React.FC<ShareholderWizardFormProps> = ({
     };
 
     try {
-      if (shareholderId) {
-        const res = await updateDraft({ id: shareholderId, body: payload }).unwrap();
-        setShareholderId(res.id);
-        return res.id;
-      } else {
-        const res = await createDraft(payload).unwrap();
-        setShareholderId(res.id);
-        return res.id;
-      }
+      return await withPageLoading(
+        async () => {
+          if (shareholderId) {
+            const res = await updateDraft({ id: shareholderId, body: payload }).unwrap();
+            setShareholderId(res.id);
+            return res.id;
+          }
+          const res = await createDraft(payload).unwrap();
+          setShareholderId(res.id);
+          return res.id;
+        },
+        { message: 'Saving shareholder draft…' }
+      );
     } catch (err: unknown) {
-      const msg =
-        err && typeof err === 'object' && 'data' in err && typeof (err as { data: { detail?: string } }).data?.detail === 'string'
-          ? (err as { data: { detail: string } }).data.detail
-          : 'Failed to save shareholder draft.';
-      setBanner({ tone: 'danger', text: msg });
+      setBanner({ tone: 'danger', text: resolveErrorMessage(err, 'Failed to save shareholder draft.') });
       return null;
     }
-  }, [getValues, shareholderId, updateDraft, createDraft]);
+  }, [getValues, shareholderId, updateDraft, createDraft, withPageLoading]);
 
   const handleManualSaveDraft = async () => {
     setBanner(null);
@@ -220,58 +219,71 @@ const ShareholderWizardForm: React.FC<ShareholderWizardFormProps> = ({
       return;
     }
 
-    // For UPI mode: Save draft first then submit
-    const currentId = await saveDraftToBackend();
-    if (!currentId) return;
-
+    if (submitGuardRef.current) return;
+    submitGuardRef.current = true;
     try {
-      await submitShareholder({
-        id: currentId,
-        sharesCount: values.sharesCount,
-        paymentMode: 'UPI',
-        upiTransactionRef: values.upiTransactionRef?.trim() || null,
-        verifyPaymentConfirmed: false,
-        cashPhysicalReceiptConfirmed: false,
-      }).unwrap();
+      await withPageLoading(
+        async () => {
+          // For UPI mode: Save draft first then submit
+          const currentId = await saveDraftToBackend();
+          if (!currentId) return;
 
-      navigate('/fpc/shareholders', {
-        state: { message: 'Shareholder submitted successfully.' },
-      });
-    } catch (err: unknown) {
-      const msg =
-        err && typeof err === 'object' && 'data' in err && typeof (err as { data: { detail?: string } }).data?.detail === 'string'
-          ? (err as { data: { detail: string } }).data.detail
-          : 'Submission failed.';
-      setBanner({ tone: 'danger', text: msg });
+          try {
+            await submitShareholder({
+              id: currentId,
+              sharesCount: values.sharesCount,
+              paymentMode: 'UPI',
+              upiTransactionRef: values.upiTransactionRef?.trim() || null,
+              verifyPaymentConfirmed: false,
+              cashPhysicalReceiptConfirmed: false,
+            }).unwrap();
+
+            navigate(`/fpc/shareholders/${currentId}/receipt`, { replace: true });
+          } catch (err: unknown) {
+            setBanner({ tone: 'danger', text: resolveErrorMessage(err, 'Submission failed.') });
+          }
+        },
+        { message: 'Submitting shareholder registration…' }
+      );
+    } finally {
+      submitGuardRef.current = false;
     }
   };
 
   const handleConfirmCashSubmit = async (remarks?: string) => {
+    if (submitGuardRef.current) return;
+    submitGuardRef.current = true;
     const values = getValues();
-    const currentId = await saveDraftToBackend();
-    if (!currentId) return;
-
     try {
-      await submitShareholder({
-        id: currentId,
-        sharesCount: values.sharesCount,
-        paymentMode: 'CASH',
-        verifyPaymentConfirmed: false,
-        cashPhysicalReceiptConfirmed: true,
-        verificationRemarks: remarks || 'Physical cash receipt confirmed by FPC Administrator during submission.',
-      }).unwrap();
+      await withPageLoading(
+        async () => {
+          const currentId = await saveDraftToBackend();
+          if (!currentId) return;
 
-      setShowCashModal(false);
-      navigate('/fpc/shareholders', {
-        state: { message: 'Shareholder registration and cash receipt verified successfully.' },
-      });
-    } catch (err: unknown) {
-      const msg =
-        err && typeof err === 'object' && 'data' in err && typeof (err as { data: { detail?: string } }).data?.detail === 'string'
-          ? (err as { data: { detail: string } }).data.detail
-          : 'Failed to verify cash payment and submit.';
-      setBanner({ tone: 'danger', text: msg });
-      setShowCashModal(false);
+          try {
+            await submitShareholder({
+              id: currentId,
+              sharesCount: values.sharesCount,
+              paymentMode: 'CASH',
+              verifyPaymentConfirmed: false,
+              cashPhysicalReceiptConfirmed: true,
+              verificationRemarks: remarks || 'Physical cash receipt confirmed by FPC Administrator during submission.',
+            }).unwrap();
+
+            setShowCashModal(false);
+            navigate(`/fpc/shareholders/${currentId}/receipt`, { replace: true });
+          } catch (err: unknown) {
+            setBanner({
+              tone: 'danger',
+              text: resolveErrorMessage(err, 'Failed to verify cash payment and submit.'),
+            });
+            setShowCashModal(false);
+          }
+        },
+        { message: 'Submitting shareholder registration…' }
+      );
+    } finally {
+      submitGuardRef.current = false;
     }
   };
 

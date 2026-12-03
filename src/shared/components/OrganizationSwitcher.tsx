@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { resolveErrorMessage } from '../forms/apiErrors';
 import {
   Building2,
   Shield,
@@ -129,8 +130,7 @@ export const OrganizationSwitcher: React.FC<OrganizationSwitcherProps> = ({
       setIsOpen(false);
       setSearchQuery('');
     } catch (err: unknown) {
-      const apiErr = err as { data?: { detail?: string } };
-      notify(apiErr?.data?.detail || 'Failed to switch workspace.', 'danger');
+      notify(resolveErrorMessage(err, 'Failed to switch workspace.'), 'danger');
     }
   };
 

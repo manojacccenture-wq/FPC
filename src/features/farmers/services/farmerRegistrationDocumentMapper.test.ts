@@ -207,4 +207,17 @@ describe('farmerRegistrationDocumentMapper', () => {
 
     expect(build({ identity: { consentAccepted: false } }).consentStatus).toBe('Not accepted');
   });
+
+  it('carries the optional farmer photograph and defaults it to none', () => {
+    const withPhoto = buildFarmerRegistrationDocument({
+      letterhead,
+      photoUrl: 'blob:farmer-photo-1',
+      identity: baseIdentity,
+      survey: baseSurvey(),
+    });
+    expect(withPhoto.photoUrl).toBe('blob:farmer-photo-1');
+
+    // No photograph is a valid state: the document keeps its placeholder.
+    expect(build().photoUrl).toBeNull();
+  });
 });

@@ -12,6 +12,8 @@ import {
   Alert,
 } from '../../../../../shared/components';
 import { usePaginationState } from '../../../../../shared/hooks/usePaginationState';
+import { GlobalLoadingOverlay, usePageLoading } from '../../../../../shared/loading';
+import { resolveErrorMessage } from '../../../../../shared/forms/apiErrors';
 import {
   useGetFarmersPagedQuery,
   useDeleteApprovedFarmerMutation,
@@ -21,6 +23,7 @@ import type { FarmerDto } from '../../../../../shared/api/endpoints/farmers.endp
 
 export const FarmersPage: React.FC = () => {
   const navigate = useNavigate();
+  const { withPageLoading } = usePageLoading();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [villageFilter, setVillageFilter] = useState('');
@@ -45,12 +48,17 @@ export const FarmersPage: React.FC = () => {
     if (!optionATarget || !reason) return;
     setActionError(null);
     try {
-      const totalCountBeforeRemoval = pagedFarmers?.totalCount ?? 0;
-      await deleteApprovedFarmer({ id: optionATarget.id, reason }).unwrap();
-      restorePageAfterRemoval(1, totalCountBeforeRemoval);
-      setOptionATarget(null);
+      await withPageLoading(
+        async () => {
+          const totalCountBeforeRemoval = pagedFarmers?.totalCount ?? 0;
+          await deleteApprovedFarmer({ id: optionATarget.id, reason }).unwrap();
+          restorePageAfterRemoval(1, totalCountBeforeRemoval);
+          setOptionATarget(null);
+        },
+        { message: 'Removing approved farmer…' }
+      );
     } catch (err: unknown) {
-      setActionError((err as { data?: { detail?: string } })?.data?.detail ?? 'Unable to soft-delete farmer.');
+      setActionError(resolveErrorMessage(err, 'Unable to soft-delete farmer.'));
     }
   };
 
@@ -58,17 +66,23 @@ export const FarmersPage: React.FC = () => {
     if (!optionBTarget) return;
     setActionError(null);
     try {
-      const totalCountBeforeRemoval = pagedFarmers?.totalCount ?? 0;
-      await deleteDraftFarmer(optionBTarget.id).unwrap();
-      restorePageAfterRemoval(1, totalCountBeforeRemoval);
-      setOptionBTarget(null);
+      await withPageLoading(
+        async () => {
+          const totalCountBeforeRemoval = pagedFarmers?.totalCount ?? 0;
+          await deleteDraftFarmer(optionBTarget.id).unwrap();
+          restorePageAfterRemoval(1, totalCountBeforeRemoval);
+          setOptionBTarget(null);
+        },
+        { message: 'Deleting draft farmer…' }
+      );
     } catch (err: unknown) {
-      setActionError((err as { data?: { detail?: string } })?.data?.detail ?? 'Unable to delete draft farmer.');
+      setActionError(resolveErrorMessage(err, 'Unable to delete draft farmer.'));
     }
   };
 
   return (
     <div className="section-flow text-left space-y-6">
+      <GlobalLoadingOverlay isOpen={isLoading} message="Loading farmers…" />
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <div className="page-eyebrow mb-1">MEMBER REGISTRY</div>

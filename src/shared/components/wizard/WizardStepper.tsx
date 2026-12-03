@@ -57,7 +57,7 @@ export const WizardStepper: React.FC<WizardStepperProps> = ({
   return (
     <div
       className={cn(
-        'w-full bg-white rounded-2xl border border-neutral-200/80 p-5 shadow-2xs',
+        'w-full bg-white rounded-sm border border-neutral-200/80 p-5 shadow-2xs',
         className
       )}
     >

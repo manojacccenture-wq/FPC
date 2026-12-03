@@ -48,6 +48,8 @@ export interface FarmerDocumentAccountInput {
 
 export interface BuildFarmerRegistrationDocumentInput {
   letterhead: FarmerDocumentLetterhead;
+  /** Optional portrait object URL (already fetched as a Blob by the caller). */
+  photoUrl?: string | null;
   identity: FarmerDocumentIdentityInput;
   survey: SurveyFormValues;
   accounts?: FarmerDocumentAccountInput[];
@@ -432,6 +434,7 @@ const buildSections = (
 
 export const buildFarmerRegistrationDocument = ({
   letterhead,
+  photoUrl,
   identity,
   survey,
   accounts = [],
@@ -446,6 +449,7 @@ export const buildFarmerRegistrationDocument = ({
 
   return {
     letterhead,
+    photoUrl: photoUrl ?? null,
     titleLines: TITLE_LINES,
     instructionLines: INSTRUCTION_LINES,
     sections: buildSections(identity, survey, accounts, primaryBankAccountId),

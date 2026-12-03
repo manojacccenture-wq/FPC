@@ -2,8 +2,8 @@ import { z } from 'zod';
 import { memberBankAccountFormSchema } from './farmer.schema';
 
 /**
- * Exact consent wording required for the Bank & KYC step. It is mandatory both
- * before leaving the step and before the final submission.
+ * Exact consent wording shown on the final Review & Submit screen. Consent is
+ * captured once, there, and is mandatory before the registration is submitted.
  */
 export const FARMER_CONSENT_LABEL =
   'I confirm the farmer reviewed this information and consented to its use by the cooperative.';
@@ -31,29 +31,6 @@ export const farmerBankAccountRowSchema = z.object({
 });
 
 export type FarmerBankAccountRowValues = z.infer<typeof farmerBankAccountRowSchema>;
-
-/**
- * Bank fields carried by the Profile & Contact step. The step's form schema is
- * composed in `farmerProfile.schema.ts` (`createFarmerStepOneSchema`) together
- * with the identity fields and the consent, so there is a single form state.
- */
-export interface FarmerBankKycFormValues {
-  accounts: FarmerBankAccountRowValues[];
-  consentAccepted: boolean;
-}
-
-export const farmerBankKycFormSchema = z.object({
-  accounts: z.array(farmerBankAccountRowSchema),
-  consentAccepted: z.boolean(),
-});
-
-export const farmerBankKycStepSchema = farmerBankKycFormSchema.refine(
-  (values) => values.consentAccepted,
-  {
-    path: ['consentAccepted'],
-    message: FARMER_CONSENT_REQUIRED_MESSAGE,
-  }
-);
 
 /** Banks accept Current accounts for FPC farmer payouts; the step always sends this. */
 export const FARMER_BANK_ACCOUNT_TYPE = 'Current';

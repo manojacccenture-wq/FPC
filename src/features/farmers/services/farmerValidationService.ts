@@ -1,6 +1,7 @@
-import { createFarmerStepOneStepSchema } from '../schemas/farmerProfile.schema';
+import { createFarmerStepOneSchema } from '../schemas/farmerProfile.schema';
+import { FARMER_CONSENT_REQUIRED_MESSAGE } from '../schemas/farmerBankKyc.schema';
 import {
-  surveySubmitSchema,
+  surveyInfoSubmitSchema,
   type SurveyFormValues,
 } from '../../farmer-surveys/schemas/surveyForm.schema';
 import { createEmptySurveyFormValues } from '../../farmer-surveys/services/surveyFormMapper';
@@ -30,8 +31,10 @@ const STEP1_SELECTOR_MAP: Record<string, string> = {
   fatherOrSpouseName: '#farmer-father-spouse',
   occupation: '#farmer-occupation',
   accounts: '#farmer-bank-accounts',
-  consentAccepted: '#farmer-consent',
 };
+
+/** The farmer declaration lives only on the final Review & Submit screen. */
+export const FARMER_CONSENT_SELECTOR = '#farmer-consent';
 
 const EMPTY_STEP_ONE = {
   fullName: '',
@@ -60,7 +63,7 @@ export function validateFarmerStep(
         ...EMPTY_STEP_ONE,
         ...drafts.step1,
       };
-      const schema = createFarmerStepOneStepSchema(!context?.personId);
+      const schema = createFarmerStepOneSchema(!context?.personId);
       const parsed = schema.safeParse(step1);
       if (!parsed.success) {
         for (const issue of parsed.error.issues) {
@@ -109,7 +112,8 @@ export function validateFarmerStep(
           ...((rawStep2 as Partial<SurveyFormValues>).dairy ?? {}),
         },
       };
-      const parsed = surveySubmitSchema.safeParse(step2);
+      // Survey information only: the farmer declaration is validated on Step 3.
+      const parsed = surveyInfoSubmitSchema.safeParse(step2);
       if (!parsed.success) {
         for (const issue of parsed.error.issues) {
           const field = issue.path.join('.');
@@ -127,10 +131,20 @@ export function validateFarmerStep(
       break;
     }
 
-    case 3:
-      // Review & Submit: when amending an approved farmer, the amendment reason is
-      // validated directly at submission. There is nothing else to validate here.
+    case 3: {
+      // Review & Submit owns the single farmer declaration. When amending an approved
+      // farmer the amendment reason is validated at submission instead.
+      if (!context?.isApproved && !drafts.step1?.consentAccepted) {
+        errors.push({
+          step: 3,
+          stepTitle,
+          field: 'consentAccepted',
+          selector: FARMER_CONSENT_SELECTOR,
+          message: FARMER_CONSENT_REQUIRED_MESSAGE,
+        });
+      }
       break;
+    }
 
     default:
       break;
@@ -144,7 +158,7 @@ export function validateCompleteFarmerRegistration(
   context?: FarmerValidationContext
 ): WizardValidationError[] {
   const allErrors: WizardValidationError[] = [];
-  for (let step = 1; step <= 2; step += 1) {
+  for (let step = 1; step <= 3; step += 1) {
     allErrors.push(...validateFarmerStep(step, drafts, context));
   }
   return allErrors;
@@ -169,7 +183,12 @@ export function evaluateFarmerStepStatuses(
     if (isValid) completedCount += 1;
   }
 
-  stepStatuses[3] = completedCount === trackedSteps ? 'completed' : 'incomplete';
+  // Review & Submit is complete once steps 1–2 pass and the farmer declaration is accepted.
+  const reviewErrors = validateFarmerStep(3, drafts, context);
+  errorsByStep[3] = reviewErrors;
+  allErrors.push(...reviewErrors);
+  stepStatuses[3] =
+    completedCount === trackedSteps && reviewErrors.length === 0 ? 'completed' : 'incomplete';
   const readinessPercent = Math.round((completedCount / trackedSteps) * 100);
 
   return {

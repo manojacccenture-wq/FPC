@@ -70,32 +70,19 @@ export async function loadSafeOfflineFormDraft(
   }
 }
 
-export async function queueSafeOfflineMutation(params: {
-  fpcId: string;
-  userId: string;
-  entityType: 'farmer' | 'shareholder' | 'baseline';
-  entityId: string;
-  operation: 'INSERT' | 'UPDATE' | 'DELETE';
-  payload: Record<string, unknown>;
-}): Promise<void> {
+/**
+ * Removes a locally stored form draft. Called only after the server has confirmed
+ * persistence of both the farmer and the baseline survey drafts.
+ */
+export async function clearSafeOfflineFormDraft(
+  fpcId: string,
+  userId: string,
+  formKey: string
+): Promise<void> {
   try {
     await offlineDb.initialize();
-    const sanitized = stripPiiForOfflineStorage(params.payload);
-    const id = `${params.entityType}:${params.entityId}:${Date.now()}`;
-    await offlineDb.mutationsQueue.put({
-      id,
-      fpcId: params.fpcId,
-      userId: params.userId,
-      clientMutationId: id,
-      entityType: params.entityType,
-      entityId: params.entityId,
-      operation: params.operation,
-      baseSyncVersion: 1,
-      payloadJson: JSON.stringify(sanitized),
-      createdAtUtc: new Date().toISOString(),
-      retryCount: 0,
-    });
+    await offlineDb.formDrafts.delete(`${fpcId}:${userId}:${formKey}`);
   } catch {
-    // Non-blocking fallback in headless/test browsers
+    // Non-blocking fallback when IndexedDB is restricted in tests/private browsing
   }
 }

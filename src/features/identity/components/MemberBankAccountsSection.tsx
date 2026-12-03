@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Landmark, Plus, CheckCircle2, Trash2 } from 'lucide-react';
 import { Button, Card, Input, Select, Badge, Alert, ConfirmationModal } from '../../../shared/components';
 import { RevealablePiiField } from '../../../shared/components/security';
+import { resolveErrorMessage } from '../../../shared/forms/apiErrors';
 import { useLazyLookupIfscQuery } from '../../onboarding/api/ifscApi';
 import {
   useGetPersonBankAccountsQuery,
@@ -115,8 +116,7 @@ export const MemberBankAccountsSection: React.FC<MemberBankAccountsSectionProps>
       setBranchName('');
       setShowAddForm(false);
     } catch (err: unknown) {
-      const detail = (err as { data?: { detail?: string } })?.data?.detail;
-      setFormError(detail ?? 'Unable to add bank account.');
+      setFormError(resolveErrorMessage(err, 'Unable to add bank account.'));
     }
   };
 

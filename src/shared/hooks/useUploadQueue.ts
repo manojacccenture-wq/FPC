@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
+import { resolveErrorMessage } from '../forms/apiErrors';
 
 export type UploadItemStatus = 'waiting' | 'uploading' | 'uploaded' | 'failed';
 
@@ -43,13 +44,8 @@ export function createUploadItemId(scope: string, file: File): string {
 }
 
 export function resolveUploadErrorMessage(error: unknown): string {
-  const data = (error as { data?: { detail?: string; message?: string; title?: string } } | null)?.data;
-  return (
-    data?.detail ||
-    data?.message ||
-    data?.title ||
-    (error instanceof Error ? error.message : undefined) ||
-    (typeof error === 'string' ? error : undefined) ||
+  return resolveErrorMessage(
+    error,
     'The upload could not be completed. Check your connection and retry.'
   );
 }

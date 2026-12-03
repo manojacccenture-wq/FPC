@@ -30,6 +30,8 @@ export interface FarmerRegistrationFormProps {
   onSelectBankAccount: (bankAccountId: string | null) => void;
   // Step 2 props
   surveyForm: UseFormReturn<SurveyFormValues>;
+  activeSectionId?: string;
+  onSelectSection?: (sectionId: string) => void;
   // Step 3 props
   onSubmitFinal: () => void;
   onPrintPreview: () => void;
@@ -66,6 +68,8 @@ export const FarmerRegistrationForm: FC<FarmerRegistrationFormProps> = ({
   primaryBankAccountId,
   onSelectBankAccount,
   surveyForm,
+  activeSectionId,
+  onSelectSection,
   onSubmitFinal,
   onPrintPreview,
   isSubmittingFinal,
@@ -80,6 +84,14 @@ export const FarmerRegistrationForm: FC<FarmerRegistrationFormProps> = ({
   onSectionFocusHandled,
 }) => {
   const stepOneValues = stepOneForm.getValues();
+  // Raised by the submission attempt (or by any explicit consent check), never pre-emptively.
+  const consentError = stepOneForm.formState.errors.consentAccepted?.message;
+
+  // The Review screen is the only place consent can be given or withdrawn.
+  const handleConsentChange = (accepted: boolean) => {
+    stepOneForm.setValue('consentAccepted', accepted, { shouldDirty: true, shouldValidate: false });
+    if (accepted) stepOneForm.clearErrors('consentAccepted');
+  };
 
   switch (currentStep) {
     case 1:
@@ -114,6 +126,8 @@ export const FarmerRegistrationForm: FC<FarmerRegistrationFormProps> = ({
         <FarmerBaselineStepForm
           form={surveyForm}
           readOnly={isApproved}
+          activeSectionId={activeSectionId}
+          onSelectSection={onSelectSection}
           stepErrors={errorsByStep?.[2]}
           validationTarget={validationTarget}
         />
@@ -141,10 +155,14 @@ export const FarmerRegistrationForm: FC<FarmerRegistrationFormProps> = ({
             pinCode: surveyForm.getValues('pinCode'),
           }}
           survey={surveyForm.getValues()}
+          farmerId={farmerId ?? null}
           personId={personId ?? null}
           primaryBankAccountId={primaryBankAccountId}
           pendingAccounts={stepOneValues.accounts ?? []}
           consentAccepted={stepOneValues.consentAccepted ?? false}
+          onConsentChange={handleConsentChange}
+          consentError={consentError}
+          consentReadOnly={isApproved}
           onEditStep={onStepChange}
           onPrint={onPrintPreview}
           onSubmit={onSubmitFinal}

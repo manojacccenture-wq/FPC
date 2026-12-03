@@ -166,14 +166,20 @@ export function mapFpcToRegistrationDrafts(
       parsedJsonb?.step2?.fertilizerLicense ||
       localDrafts?.step2?.fertilizerLicense ||
       '',
-    additionalLicenses:
+    additionalLicenses: (
       (parsedJsonb?.step2?.additionalLicenses && parsedJsonb.step2.additionalLicenses.length > 0
         ? parsedJsonb.step2.additionalLicenses
         : undefined) ||
       (localDrafts?.step2?.additionalLicenses && localDrafts.step2.additionalLicenses.length > 0
         ? localDrafts.step2.additionalLicenses
         : undefined) ||
-      [],
+      []
+    ).map((lic, idx) => ({
+      id: lic?.id || `license-${idx + 1}`,
+      licenseType: lic?.licenseType || '',
+      licenseNumber: lic?.licenseNumber || '',
+      issuingAuthority: lic?.issuingAuthority || '',
+    })),
   };
 
   // 4. Map Step 3: Financial Information

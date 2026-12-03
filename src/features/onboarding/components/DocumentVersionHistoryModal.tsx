@@ -17,6 +17,7 @@ import { Button } from '../../../shared/components/Button';
 import { Badge } from '../../../shared/components/Badge';
 import { DatePicker } from '../../../shared/components/DatePicker';
 import { useAppSelector } from '../../../app/store/hooks';
+import { resolveErrorMessage } from '../../../shared/forms/apiErrors';
 import {
   useGetFpcDocumentHistoryQuery,
   useLazyGetFpcDocumentContentQuery,
@@ -251,10 +252,9 @@ export const DocumentVersionHistoryModal: React.FC<DocumentVersionHistoryModalPr
       }
     } catch (err: unknown) {
       console.error('Failed to soft delete version', err);
-      const msg =
-        (err as { data?: { message?: string } })?.data?.message ||
-        'Failed to delete document version. Ensure you have administrator permissions.';
-      setDeletionError(msg);
+      setDeletionError(
+        resolveErrorMessage(err, 'Failed to delete document version. Ensure you have administrator permissions.')
+      );
     }
   };
 
