@@ -136,6 +136,10 @@ export interface FpcAddressLocationFormData {
   streetAddress: string;
   state: string;
   district: string;
+  /** LGD master codes for the selected state, district and village. */
+  stateCode?: number | null;
+  districtCode?: number | null;
+  villageCode?: number | null;
   block: string;
   gramPanchayat: string;
   village: string;

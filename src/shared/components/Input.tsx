@@ -8,7 +8,8 @@ export type InputSize = 'sm' | 'md' | 'lg';
 export interface InputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'size'> {
   size?: InputSize;
   label?: string;
-  error?: string;
+  /** Error text, or a boolean when the caller only needs the invalid styling. */
+  error?: string | boolean;
   helperText?: React.ReactNode;
   guidance?: FieldGuidance;
   leadingIcon?: React.ReactNode;
@@ -68,6 +69,8 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(({
 
   const effectiveLeading = leadingIcon || leftIcon;
   const effectiveTrailing = trailingIcon || rightIcon;
+  // Mirrors Select: a boolean only marks the field invalid, a string renders the message.
+  const errorMessage = typeof error === 'string' ? error : undefined;
 
   const hasFieldWrapper = Boolean(label || error || helperText);
 
@@ -86,7 +89,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(({
         disabled={disabled}
         required={required}
         aria-invalid={!!error}
-        aria-describedby={error ? `${id}-error` : helperText ? `${id}-desc` : undefined}
+        aria-describedby={errorMessage ? `${id}-error` : helperText ? `${id}-desc` : undefined}
         className={cn(
           // Base input architecture
           "w-full rounded-control border bg-white text-primary font-normal placeholder:text-neutral-400 transition-colors",
@@ -121,7 +124,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(({
         id={id}
         label={label}
         required={required}
-        error={error}
+        error={errorMessage}
         helperText={helperText}
         guidance={guidance}
         className={containerClassName}

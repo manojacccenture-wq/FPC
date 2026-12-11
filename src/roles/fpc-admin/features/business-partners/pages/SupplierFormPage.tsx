@@ -55,16 +55,9 @@ const SupplierFormBody: React.FC<SupplierFormBodyProps> = ({
     [isEditMode, isLinking]
   );
 
-  const {
-    register,
-    control,
-    setValue,
-    getValues,
-    handleSubmit,
-    formState: { errors },
-  } = useFpcForm({
-    schema,
-    defaultValues: {
+  // The schema is conditional (linking an existing partner omits partner fields),
+  // so the defaults are declared separately instead of being checked against the union.
+  const defaultValues = {
       businessName: existing?.partner.businessName ?? '',
       gstin: existing?.partner.gstin ?? '',
       pan: existing?.partner.pan ?? '',
@@ -87,7 +80,18 @@ const SupplierFormBody: React.FC<SupplierFormBodyProps> = ({
       bankName: '',
       branchName: '',
       accountType: 'Current',
-    },
+  };
+
+  const {
+    register,
+    control,
+    setValue,
+    getValues,
+    handleSubmit,
+    formState: { errors },
+  } = useFpcForm({
+    schema,
+    defaultValues,
   });
 
   const [createSupplier, { isLoading: isCreating }] = useCreateSupplierMutation();

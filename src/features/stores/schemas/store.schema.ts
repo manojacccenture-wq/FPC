@@ -6,8 +6,8 @@ export const storeFormSchema = z
     storeCode: z.string().trim().max(32).optional().or(z.literal('')),
     storeType: z.enum(['Retail', 'Warehouse', 'CollectionCentre']),
     addressLine: z.string().trim().min(3, 'Store address is required').max(300),
-    stateCode: z.coerce.number().int().positive('State is required'),
-    districtCode: z.coerce.number().int().positive('District is required'),
+    stateCode: z.number().int().positive('State is required'),
+    districtCode: z.number().int().positive('District is required'),
     state: z.string().trim().optional(),
     district: z.string().trim().optional(),
     pinCode: z.string().trim().regex(/^\d{6}$/, 'PIN code must be a valid 6-digit number'),
@@ -19,7 +19,7 @@ export const storeFormSchema = z
     email: z.string().trim().email('Enter a valid email address').max(150),
     openingDate: z.string().min(1, 'Opening date is required'),
     capacityValue: z
-      .union([z.coerce.number().nonnegative('Capacity cannot be negative'), z.literal('')])
+      .union([z.number().nonnegative('Capacity cannot be negative'), z.literal('')])
       .optional(),
     capacityUnit: z.string().trim().max(32).optional().or(z.literal('')),
     premisesOption: z.string().trim().max(100).optional().or(z.literal('')),

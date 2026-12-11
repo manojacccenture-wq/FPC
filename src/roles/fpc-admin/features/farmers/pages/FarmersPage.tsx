@@ -77,7 +77,7 @@ export const FarmersPage: React.FC = () => {
       </div>
 
       {actionError && (
-        <Alert tone="danger" variant="soft" size="sm" onDismiss={() => setActionError(null)}>
+        <Alert tone="danger" variant="soft" size="sm" onClose={() => setActionError(null)}>
           {actionError}
         </Alert>
       )}

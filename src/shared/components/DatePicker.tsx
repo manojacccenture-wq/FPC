@@ -20,7 +20,8 @@ export interface DatePickerProps
   extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'size'> {
   size?: DatePickerSize;
   label?: string;
-  error?: string;
+  /** Error text, or a boolean when the caller only needs the invalid styling. */
+  error?: string | boolean;
   helperText?: string;
   guidance?: FieldGuidance;
   onDateChange?: (date: Date | null, dateString?: string) => void;
@@ -123,6 +124,8 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(({
 }, ref) => {
   const generatedId = useId();
   const id = explicitId || generatedId;
+  // Mirrors Select: a boolean only marks the field invalid, a string renders the message.
+  const errorMessage = typeof error === 'string' ? error : undefined;
   const currentSize = sizeClasses[size];
 
   // Resolve controlled vs uncontrolled value
@@ -494,7 +497,7 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(({
           aria-invalid={!!error}
           aria-haspopup="dialog"
           aria-expanded={isOpen}
-          aria-describedby={error ? `${id}-error` : helperText ? `${id}-desc` : undefined}
+          aria-describedby={errorMessage ? `${id}-error` : helperText ? `${id}-desc` : undefined}
           onChange={(e) => {
             handleInputChange(e);
             onChange?.(e);
@@ -677,7 +680,7 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(({
         id={id}
         label={label}
         required={required}
-        error={error}
+        error={errorMessage}
         helperText={helperText}
         guidance={guidance}
         className={containerClassName}

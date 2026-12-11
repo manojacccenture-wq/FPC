@@ -61,9 +61,9 @@ export const ShareholdersPage: React.FC = () => {
     setVerifyTarget,
     setOptionATarget,
     setOptionBTarget,
-    handleConfirmVerify,
-    handleConfirmOptionA,
-    handleConfirmOptionB,
+    handleConfirmVerifyPayment,
+    handleConfirmDeleteApproved,
+    handleConfirmDeleteDraft,
   } = useShareholderActions({
     isTsfAdmin,
     totalCount: pagedShareholders?.totalCount ?? 0,
@@ -126,7 +126,7 @@ export const ShareholdersPage: React.FC = () => {
       </div>
 
       {banner && (
-        <Alert tone={banner.tone} variant="soft" size="sm" onDismiss={() => setBanner(null)}>
+        <Alert tone={banner.tone} variant="soft" size="sm" onClose={() => setBanner(null)}>
           {banner.text}
         </Alert>
       )}
@@ -176,11 +176,11 @@ export const ShareholdersPage: React.FC = () => {
         isDeletingA={isDeletingA}
         isDeletingB={isDeletingB}
         onCloseVerify={() => setVerifyTarget(null)}
-        onConfirmVerify={handleConfirmVerify}
+        onConfirmVerify={handleConfirmVerifyPayment}
         onCloseOptionA={() => setOptionATarget(null)}
-        onConfirmOptionA={handleConfirmOptionA}
+        onConfirmOptionA={handleConfirmDeleteApproved}
         onCloseOptionB={() => setOptionBTarget(null)}
-        onConfirmOptionB={handleConfirmOptionB}
+        onConfirmOptionB={handleConfirmDeleteDraft}
       />
 
       <ShareholderPolicyModal

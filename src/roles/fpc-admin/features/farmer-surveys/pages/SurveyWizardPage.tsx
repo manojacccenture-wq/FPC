@@ -93,7 +93,7 @@ const SurveyWizardForm: React.FC<SurveyWizardFormProps> = ({ surveyId, survey, s
     resetOptions: { keepDirtyValues: true },
   });
 
-  const { control, getValues, setError, formState: { errors } } = form;
+  const { control, getValues, setValue, setError, formState: { errors } } = form;
 
   const persist = async (): Promise<boolean> => {
     setBanner(null);

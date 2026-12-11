@@ -84,10 +84,10 @@ export const SurveysPage: React.FC = () => {
     openCreateModal,
     closeCreateModal,
     handleSelectFarmer,
-    handleKindChange,
-    handleYearChange,
+    setNewKind,
+    setNewYear,
     handleSelectSourceSurvey,
-    handlePrefillFromSourceChange,
+    setPrefillFromSource,
     handleCreateDraft,
   } = useCreateSurveyModal({
     initialFarmerId,
@@ -144,7 +144,7 @@ export const SurveysPage: React.FC = () => {
       </div>
 
       {bannerError && (
-        <Alert tone="danger" variant="soft" size="sm" onDismiss={() => setBannerError(null)}>
+        <Alert tone="danger" variant="soft" size="sm" onClose={() => setBannerError(null)}>
           {bannerError}
         </Alert>
       )}
@@ -204,10 +204,10 @@ export const SurveysPage: React.FC = () => {
         isCreating={isCreating}
         onClose={closeCreateModal}
         onSelectFarmer={handleSelectFarmer}
-        onKindChange={handleKindChange}
-        onYearChange={handleYearChange}
+        onKindChange={setNewKind}
+        onYearChange={setNewYear}
         onSelectSourceSurvey={handleSelectSourceSurvey}
-        onPrefillFromSourceChange={handlePrefillFromSourceChange}
+        onPrefillFromSourceChange={setPrefillFromSource}
         onCreate={handleCreateDraft}
       />
 

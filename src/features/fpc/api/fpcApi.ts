@@ -118,6 +118,10 @@ export interface FpcDetailsDto {
   registrationDate?: string | null;
   state: string;
   district: string;
+  /** LGD master codes returned by the API alongside the display names. */
+  stateCode?: number | null;
+  districtCode?: number | null;
+  villageCode?: number | null;
   pincode?: string | null;
   addressLine1?: string | null;
   addressLine2?: string | null;

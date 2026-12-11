@@ -64,20 +64,6 @@ export interface FpcAddressLocationFormProps {
   validationTarget?: ValidationTarget | null;
 }
 
-const STATE_OPTIONS = [
-  { value: 'Odisha', label: 'Odisha' },
-  { value: 'Jharkhand', label: 'Jharkhand' },
-  { value: 'West Bengal', label: 'West Bengal' },
-  { value: 'Bihar', label: 'Bihar' },
-];
-
-const DISTRICT_OPTIONS = [
-  { value: 'Jajpur', label: 'Jajpur' },
-  { value: 'Keonjhar', label: 'Keonjhar' },
-  { value: 'West Singhbhum', label: 'West Singhbhum' },
-  { value: 'Seraikela-Kharsawan', label: 'Seraikela-Kharsawan' },
-];
-
 const BLOCK_OPTIONS = [
   { value: 'Jajpur Sadar', label: 'Jajpur Sadar' },
   { value: 'Danagadi', label: 'Danagadi' },
@@ -92,13 +78,6 @@ const GRAM_PANCHAYAT_OPTIONS = [
   { value: 'Brahmanajhar', label: 'Brahmanajhar' },
   { value: 'Chorda', label: 'Chorda' },
   { value: 'Jakhapura', label: 'Jakhapura' },
-];
-
-const VILLAGE_OPTIONS = [
-  { value: 'Kalinganagar', label: 'Kalinganagar' },
-  { value: 'Gobardhanpur', label: 'Gobardhanpur' },
-  { value: 'Duburi', label: 'Duburi' },
-  { value: 'Salijanga', label: 'Salijanga' },
 ];
 
 const GEOCODE_FAILURE_MESSAGE =

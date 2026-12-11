@@ -137,7 +137,7 @@ export const ShareholderCertificateDocument: FC<ShareholderCertificateDocumentPr
   const horizUrl = `url("data:image/svg+xml,${HORIZONTAL_MOTIF_SVG}")`;
   const vertUrl = `url("data:image/svg+xml,${VERTICAL_MOTIF_SVG}")`;
 
-  const issueDate = extractIssueDateParts(certificate.issuedAtUtc);
+  const issueDate = extractIssueDateParts(certificate.issuedDateUtc);
   const faceValueNumeric = Number(certificate.faceValuePerShare ?? 0).toFixed(2);
   const faceValueHindi = formatFaceValueInHindiWords(Number(certificate.faceValuePerShare ?? 0));
   const memberCountText = String(certificate.memberCount || 1).padStart(2, '0');

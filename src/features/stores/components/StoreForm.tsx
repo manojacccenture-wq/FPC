@@ -250,7 +250,11 @@ export const StoreForm: React.FC<StoreFormProps> = ({
           <FormField label="Store Capacity" error={errors.capacityValue?.message}>
             <div className="grid grid-cols-[1fr_130px] gap-2">
               <Input
-                {...register('capacityValue')}
+                {...register('capacityValue', {
+                  // The input yields a string; convert at the field boundary so the schema stays numeric.
+                  setValueAs: (value: unknown) =>
+                    value === '' || value === null || value === undefined ? '' : Number(value),
+                })}
                 type="number"
                 min={0}
                 step="0.01"

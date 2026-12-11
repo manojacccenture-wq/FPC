@@ -5,7 +5,8 @@ import type { FieldGuidance } from '../types/fieldGuidance.types';
 
 export interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
   label?: string;
-  error?: string;
+  /** Error text, or a boolean when the caller only needs the invalid styling. */
+  error?: string | boolean;
   helperText?: string;
   guidance?: FieldGuidance;
   containerClassName?: string;
@@ -31,6 +32,8 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(({
 }, ref) => {
   const generatedId = useId();
   const id = explicitId || generatedId;
+  // Mirrors Select: a boolean only marks the field invalid, a string renders the message.
+  const errorMessage = typeof error === 'string' ? error : undefined;
 
   const currentLength = typeof value === 'string' ? value.length : typeof defaultValue === 'string' ? defaultValue.length : 0;
 
@@ -46,7 +49,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(({
         value={value}
         defaultValue={defaultValue}
         aria-invalid={!!error}
-        aria-describedby={error ? `${id}-error` : helperText ? `${id}-desc` : undefined}
+        aria-describedby={errorMessage ? `${id}-error` : helperText ? `${id}-desc` : undefined}
         className={cn(
           // Base textarea styling
           "w-full rounded-control border bg-white text-primary text-sm p-3 font-normal placeholder:text-neutral-400 transition-colors resize-y min-h-[96px]",
@@ -77,7 +80,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(({
         id={id}
         label={label}
         required={required}
-        error={error}
+        error={errorMessage}
         helperText={helperText}
         guidance={guidance}
         className={containerClassName}

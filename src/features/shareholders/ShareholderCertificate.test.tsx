@@ -17,7 +17,7 @@ const SAMPLE_CERT: ShareholderCertificateDto = {
   totalShares: 100,
   totalShareCapital: 1000,
   faceValuePerShare: 10,
-  issuedAtUtc: '2025-03-21T06:00:00Z',
+  issuedDateUtc: '2025-03-21T06:00:00Z',
   fpcName: 'Ual Baha Farmer Producer Company Limited',
   fpcCin: 'U46209JH2024PTC022984',
   fpcPan: 'AADCU6240L',

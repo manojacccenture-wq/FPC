@@ -541,6 +541,24 @@ export const addressLocationGuidance: Record<
     expectedFormat: 'Select the district; options depend on the state chosen above.',
     example: 'Sundargarh',
   },
+  stateCode: {
+    description: 'The LGD master code of the selected state.',
+    purpose: 'Stores the authoritative state reference used for reporting and district lookups.',
+    expectedFormat: 'Populated automatically when a state is selected from the LGD master list.',
+    example: '21',
+  },
+  districtCode: {
+    description: 'The LGD master code of the selected district.',
+    purpose: 'Stores the authoritative district reference used for block and village lookups.',
+    expectedFormat: 'Populated automatically when a district is selected from the LGD master list.',
+    example: '384',
+  },
+  villageCode: {
+    description: 'The LGD master code of the selected village.',
+    purpose: 'Stores the authoritative village reference used for field coordination and reporting.',
+    expectedFormat: 'Populated automatically when a village is selected from the LGD master list.',
+    example: '384001',
+  },
   block: {
     description: 'The administrative block of the registered office.',
     purpose: 'Narrows the location for field-level coordination.',
