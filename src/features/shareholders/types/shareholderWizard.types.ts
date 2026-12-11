@@ -33,6 +33,8 @@ export interface ShareholderFormValues {
   // Step 2: Address & Geography
   state: string;
   district: string;
+  stateCode?: number | null;
+  districtCode?: number | null;
   blockName?: string;
   gramPanchayat?: string;
   village: string;
@@ -82,8 +84,10 @@ export const DEFAULT_SHAREHOLDER_FORM_VALUES: ShareholderFormValues = {
     },
   ],
 
-  state: 'Odisha',
+  state: '',
   district: '',
+  stateCode: null,
+  districtCode: null,
   blockName: '',
   gramPanchayat: '',
   village: '',

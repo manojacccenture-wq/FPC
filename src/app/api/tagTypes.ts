@@ -18,6 +18,10 @@ export const TAG_TYPES = {
   FpcInvitation: 'FpcInvitation',
   Fpc: 'Fpc',
   Catalog: 'Catalog',
+  Store: 'Store',
+  BusinessPartner: 'BusinessPartner',
+  Buyer: 'Buyer',
+  Supplier: 'Supplier',
 } as const;
 
 export type TagType = (typeof TAG_TYPES)[keyof typeof TAG_TYPES];

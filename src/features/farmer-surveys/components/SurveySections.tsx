@@ -1,6 +1,7 @@
 import React from 'react';
-import { useFieldArray, useWatch, type Control } from 'react-hook-form';
+import { useFieldArray, useWatch, type Control, type FieldErrors, type UseFormSetValue } from 'react-hook-form';
 import { RepeatableRecordList, WizardSectionCard } from '../../../shared/components/wizard';
+import { LgdStateDistrictFields } from '../../locations/components/LgdStateDistrictFields';
 import { SEASON_OPTIONS, SURVEY_SECTION_IDS } from '../constants/surveySections';
 import { surveyFieldGuidance } from '../constants/surveyFieldGuidance';
 import type { SurveyFormValues } from '../schemas/surveyForm.schema';
@@ -8,6 +9,7 @@ import {
   createEmptyAlliedRow,
   createEmptyCropRow,
   createEmptyLivestockRow,
+  createEmptyProduceRow,
 } from '../services/surveyFormMapper';
 import {
   SurveyCheckboxField,
@@ -18,21 +20,47 @@ import {
 
 export interface SurveySectionBodyProps {
   control: Control<SurveyFormValues>;
+  setValue?: UseFormSetValue<SurveyFormValues>;
+  errors?: FieldErrors<SurveyFormValues>;
   readOnly?: boolean;
   /** Host-provided sign-off area (documents, consent) rendered inside section 09. */
   sectionNineSlot?: React.ReactNode;
 }
 
 /** Section 01 — exactly the nine profile/geography fields the register captures. */
-const ProfileSection: React.FC<SurveySectionBodyProps> = ({ control, readOnly = false }) => (
+const ProfileSection: React.FC<SurveySectionBodyProps> = ({
+  control,
+  setValue,
+  errors,
+  readOnly = false,
+}) => (
   <WizardSectionCard
     title="01 · Profile & Geography"
     subtitle="Register serial, operational unit and location details for this survey version."
   >
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
       <SurveyTextField control={control} readOnly={readOnly} name="serialNo" label="Serial Number (Manual)" placeholder="Optional register serial #" guidance={surveyFieldGuidance.serialNo} />
-      <SurveyTextField control={control} readOnly={readOnly} name="state" label="State" guidance={surveyFieldGuidance.state} />
-      <SurveyTextField control={control} readOnly={readOnly} name="district" label="District" guidance={surveyFieldGuidance.district} />
+      {setValue ? (
+        <LgdStateDistrictFields
+          control={control}
+          setValue={setValue}
+          stateId="survey-state"
+          districtId="survey-district"
+          stateCodeName="stateCode"
+          stateNameField="state"
+          districtCodeName="districtCode"
+          districtNameField="district"
+          required={false}
+          disabled={readOnly}
+          stateError={errors?.state?.message || errors?.stateCode?.message}
+          districtError={errors?.district?.message || errors?.districtCode?.message}
+        />
+      ) : (
+        <>
+          <SurveyTextField control={control} readOnly={readOnly} name="state" label="State" guidance={surveyFieldGuidance.state} />
+          <SurveyTextField control={control} readOnly={readOnly} name="district" label="District" guidance={surveyFieldGuidance.district} />
+        </>
+      )}
       <SurveyTextField control={control} readOnly={readOnly} name="unitName" label="Operational Unit (Manual)" placeholder="e.g. Unit 1, Block East" guidance={surveyFieldGuidance.unitName} />
       <SurveyTextField control={control} readOnly={readOnly} name="blockName" label="Block / Taluk" guidance={surveyFieldGuidance.blockName} />
       <SurveyTextField control={control} readOnly={readOnly} name="gramPanchayat" label="Gram Panchayat" guidance={surveyFieldGuidance.gramPanchayat} />
@@ -224,33 +252,111 @@ const AlliedSection: React.FC<SurveySectionBodyProps> = ({ control, readOnly = f
 };
 
 /** Section 08 — Agroforestry & Forest Produce NTFP */
-const AgroforestrySection: React.FC<SurveySectionBodyProps> = ({ control, readOnly = false }) => (
-  <WizardSectionCard
-    title="08 · Agroforestry & Forest Produce NTFP"
-    subtitle="Tree species and forest produce collection details"
-  >
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-      <SurveyTextField
-        control={control}
+const AgroforestrySection: React.FC<SurveySectionBodyProps> = ({ control, readOnly = false }) => {
+  const produceDetails = useFieldArray({ control, name: 'produceDetails' });
+
+  return (
+    <WizardSectionCard
+      title="08 · Agroforestry & Forest Produce NTFP"
+      subtitle="Tree species and forest produce collection details"
+    >
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+        <SurveyTextField
+          control={control}
+          readOnly={readOnly}
+          name="agroforestry.treeSpecies"
+          label="Agroforestry Tree Species"
+          placeholder="e.g. Teak, Bamboo, Neem, Subabul, Eucalyptus"
+          helperText="Tree species planted or cultivated on farm boundaries or agroforestry plots"
+          guidance={surveyFieldGuidance.treeSpecies}
+        />
+        <SurveyTextField
+          control={control}
+          readOnly={readOnly}
+          name="agroforestry.ntfpActivities"
+          label="NTFP Collection Activities"
+          placeholder="e.g. Mahua flower, Sal seeds, Tendupatta, Lac, Wild honey"
+          helperText="Non-Timber Forest Products collected, processed or traded"
+          guidance={surveyFieldGuidance.ntfpActivities}
+        />
+      </div>
+
+      <RepeatableRecordList
+        items={produceDetails.fields}
+        getKey={(item) => item.id}
         readOnly={readOnly}
-        name="agroforestry.treeSpecies"
-        label="Agroforestry Tree Species"
-        placeholder="e.g. Teak, Bamboo, Neem, Subabul, Eucalyptus"
-        helperText="Tree species planted or cultivated on farm boundaries or agroforestry plots"
-        guidance={surveyFieldGuidance.treeSpecies}
+        itemLabel="Produce Record"
+        addLabel="Add Produce Record"
+        emptyTitle="No produce records added yet"
+        emptyDescription="Add one row per forest produce or agroforestry product."
+        onAdd={() => produceDetails.append(createEmptyProduceRow())}
+        onRemove={(index) => produceDetails.remove(index)}
+        renderItem={(_item, index) => (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <SurveyTextField
+              control={control}
+              readOnly={readOnly}
+              name={`produceDetails.${index}.produceCriteria`}
+              label="Produce Criteria"
+              placeholder="e.g. NTFP, Timber, Fruit"
+            />
+            <SurveyTextField
+              control={control}
+              readOnly={readOnly}
+              name={`produceDetails.${index}.produceName`}
+              label="Product / Produce Name"
+              placeholder="e.g. Sal seeds, Honey, Tamarind"
+            />
+            <SurveyTextField
+              control={control}
+              readOnly={readOnly}
+              name={`produceDetails.${index}.estimatedQuantity`}
+              label="Estimated Quantity"
+              type="number"
+              step="0.01"
+              min="0"
+            />
+            <SurveySelectField
+              control={control}
+              readOnly={readOnly}
+              name={`produceDetails.${index}.quantityUnit`}
+              label="Quantity Unit"
+              options={[
+                { value: 'Kg', label: 'Kg' },
+                { value: 'No.', label: 'No.' },
+                { value: 'Bundle', label: 'Bundle' },
+              ]}
+            />
+            <SurveyTextField
+              control={control}
+              readOnly={readOnly}
+              name={`produceDetails.${index}.saleRate`}
+              label="Sale Rate (INR)"
+              type="number"
+              step="0.01"
+              min="0"
+            />
+            <SurveyTextField
+              control={control}
+              readOnly={readOnly}
+              name={`produceDetails.${index}.marketBuyerName`}
+              label="Market / Buyer Name"
+              placeholder="Optional buyer or mandi"
+            />
+            <SurveyTextField
+              control={control}
+              readOnly={readOnly}
+              name={`produceDetails.${index}.treesPlantsCount`}
+              label="Trees / Plants Count"
+              type="number"
+              min="0"
+            />
+          </div>
+        )}
       />
-      <SurveyTextField
-        control={control}
-        readOnly={readOnly}
-        name="agroforestry.ntfpActivities"
-        label="NTFP Collection Activities"
-        placeholder="e.g. Mahua flower, Sal seeds, Tendupatta, Lac, Wild honey"
-        helperText="Non-Timber Forest Products collected, processed or traded"
-        guidance={surveyFieldGuidance.ntfpActivities}
-      />
-    </div>
-  </WizardSectionCard>
-);
+    </WizardSectionCard>
+  );
+};
 
 /** Section 09 — Dairy & Milk Production plus host's document/consent sign-off */
 const DairySection: React.FC<SurveySectionBodyProps> = ({ control, readOnly = false, sectionNineSlot }) => (

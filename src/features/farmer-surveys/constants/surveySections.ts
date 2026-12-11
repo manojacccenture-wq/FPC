@@ -129,3 +129,21 @@ export const DEFAULT_SURVEY_EXTENSIONS = [
     notes: 'Deferred Subsection 09',
   },
 ] as const;
+
+export const SURVEY_KIND_FILTER_OPTIONS = [
+  { value: 'All', label: 'All Survey Kinds' },
+  { value: 'INITIAL_BASELINE', label: 'Initial Baseline' },
+  { value: 'ANNUAL_SURVEY', label: 'Annual Survey' },
+];
+
+export const SURVEY_STATUS_FILTER_OPTIONS = [
+  { value: 'All', label: 'All Statuses' },
+  { value: 'Draft', label: 'Draft' },
+  { value: 'Submitted', label: 'Submitted' },
+  { value: 'Approved', label: 'Approved' },
+];
+
+export const CREATE_SURVEY_KIND_OPTIONS = [
+  { value: 'ANNUAL_SURVEY', label: 'Annual Survey' },
+  { value: 'INITIAL_BASELINE', label: 'Initial Baseline' },
+];

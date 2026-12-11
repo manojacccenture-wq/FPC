@@ -1,5 +1,5 @@
 import React from 'react';
-import type { Control } from 'react-hook-form';
+import type { Control, FieldErrors, UseFormSetValue } from 'react-hook-form';
 import { WizardSubSectionRail } from '../../../shared/components/wizard';
 import { SURVEY_SECTIONS } from '../constants/surveySections';
 import type { SurveyFormValues } from '../schemas/surveyForm.schema';
@@ -7,6 +7,8 @@ import { SurveySectionBodySwitch } from './SurveySections';
 
 export interface SurveySectionWorkspaceProps {
   control: Control<SurveyFormValues>;
+  setValue: UseFormSetValue<SurveyFormValues>;
+  errors?: FieldErrors<SurveyFormValues>;
   activeSectionId: string;
   onSelectSection: (sectionId: string) => void;
   readOnly?: boolean;
@@ -23,6 +25,8 @@ export interface SurveySectionWorkspaceProps {
  */
 export const SurveySectionWorkspace: React.FC<SurveySectionWorkspaceProps> = ({
   control,
+  setValue,
+  errors,
   activeSectionId,
   onSelectSection,
   readOnly = false,
@@ -40,6 +44,8 @@ export const SurveySectionWorkspace: React.FC<SurveySectionWorkspaceProps> = ({
       <SurveySectionBodySwitch
         sectionId={activeSectionId}
         control={control}
+        setValue={setValue}
+        errors={errors}
         readOnly={readOnly}
         sectionNineSlot={sectionNineSlot}
       />

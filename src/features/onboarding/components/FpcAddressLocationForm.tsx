@@ -4,6 +4,8 @@ import { Camera, ChevronRight, Eye, X } from 'lucide-react';
 import { Card } from '../../../shared/components/Card';
 import { Input } from '../../../shared/components/Input';
 import { Select } from '../../../shared/components/Select';
+import { LgdStateDistrictFields } from '../../locations/components/LgdStateDistrictFields';
+import { VillageInfiniteSelect } from '../../locations/components/VillageInfiniteSelect';
 import { Button } from '../../../shared/components/Button';
 import { FileUpload } from '../../../shared/components/FileUpload';
 import { ImagePreview } from '../../../shared/components/ImagePreview';
@@ -120,9 +122,12 @@ export const FpcAddressLocationForm = forwardRef<
 }, ref) => {
   const formValues: AddressLocationFormValues = {
     streetAddress: initialData?.streetAddress || '',
-    state: initialData?.state || 'Odisha',
-    district: initialData?.district || 'Jajpur',
-    block: initialData?.block || 'Jajpur Sadar',
+    state: initialData?.state || '',
+    district: initialData?.district || '',
+    stateCode: initialData?.stateCode ?? null,
+    districtCode: initialData?.districtCode ?? null,
+    villageCode: initialData?.villageCode ?? null,
+    block: initialData?.block || '',
     gramPanchayat: initialData?.gramPanchayat || '',
     village: initialData?.village || '',
     pinCode: initialData?.pinCode || '',
@@ -418,51 +423,28 @@ export const FpcAddressLocationForm = forwardRef<
               handleAddressBlur();
             }}
           />
-          <Controller
+          <LgdStateDistrictFields
             control={control}
-            name="state"
-            render={({ field }) => (
-              <Select
-                id="fpc-state"
-                guidance={addressLocationGuidance.state}
-                label="State *"
-                required
-                disabled={isReadOnly}
-                options={STATE_OPTIONS}
-                trailingIcon={<ChevronRight className="w-4 h-4 text-neutral-400 stroke-[2]" />}
-                error={errors.state?.message}
-                value={field.value}
-                onChange={(e) => field.onChange(e.target.value)}
-                onBlur={() => {
-                  field.onBlur();
-                  handleAddressBlur();
-                }}
-              />
-            )}
-          />
-
-          {/* Row 2: District & Block */}
-          <Controller
-            control={control}
-            name="district"
-            render={({ field }) => (
-              <Select
-                id="fpc-district"
-                guidance={addressLocationGuidance.district}
-                label="District *"
-                required
-                disabled={isReadOnly}
-                options={DISTRICT_OPTIONS}
-                trailingIcon={<ChevronRight className="w-4 h-4 text-neutral-400 stroke-[2]" />}
-                error={errors.district?.message}
-                value={field.value}
-                onChange={(e) => field.onChange(e.target.value)}
-                onBlur={() => {
-                  field.onBlur();
-                  handleAddressBlur();
-                }}
-              />
-            )}
+            setValue={setValue}
+            stateId="fpc-state"
+            districtId="fpc-district"
+            stateCodeName="stateCode"
+            stateNameField="state"
+            districtCodeName="districtCode"
+            districtNameField="district"
+            disabled={isReadOnly}
+            stateError={errors.state?.message || errors.stateCode?.message}
+            districtError={errors.district?.message || errors.districtCode?.message}
+            onStateChanged={() => {
+              setValue('villageCode', null, { shouldDirty: true });
+              setValue('village', '', { shouldDirty: true });
+              handleAddressBlur();
+            }}
+            onDistrictChanged={() => {
+              setValue('villageCode', null, { shouldDirty: true });
+              setValue('village', '', { shouldDirty: true });
+              handleAddressBlur();
+            }}
           />
           <Controller
             control={control}
@@ -513,26 +495,46 @@ export const FpcAddressLocationForm = forwardRef<
           />
           <Controller
             control={control}
-            name="village"
-            render={({ field }) => (
-              <Select
-                id="fpc-village"
-                guidance={addressLocationGuidance.village}
-                label="Village *"
-                required
-                disabled={isReadOnly}
-                options={VILLAGE_OPTIONS}
-                placeholder="Select village"
-                trailingIcon={<ChevronRight className="w-4 h-4 text-neutral-400 stroke-[2]" />}
-                error={errors.village?.message}
-                value={field.value}
-                onChange={(e) => field.onChange(e.target.value)}
-                onBlur={() => {
-                  field.onBlur();
-                  handleAddressBlur();
-                }}
-              />
-            )}
+            name="villageCode"
+            render={({ field }) => {
+              const currentDistrictCode = watch('districtCode');
+              const currentVillageName = watch('village');
+              const fallbackOpt =
+                field.value && currentVillageName
+                  ? { value: field.value, label: currentVillageName }
+                  : null;
+              return (
+                <VillageInfiniteSelect
+                  id="fpc-village"
+                  guidance={addressLocationGuidance.village}
+                  label="Village *"
+                  required
+                  disabled={isReadOnly}
+                  districtCode={currentDistrictCode}
+                  selectedOptionFallback={fallbackOpt}
+                  trailingIcon={<ChevronRight className="w-4 h-4 text-neutral-400 stroke-[2]" />}
+                  error={errors.village?.message || errors.villageCode?.message}
+                  value={field.value ?? ''}
+                  onChange={(e) => {
+                    const nextCode = e.target.value ? Number(e.target.value) : null;
+                    const selectedLabel =
+                      e.target.selectedOptions?.[0]?.text ??
+                      e.target.options?.[e.target.selectedIndex]?.text ??
+                      '';
+                    field.onChange(nextCode);
+                    setValue('village', nextCode ? selectedLabel : '', {
+                      shouldDirty: true,
+                      shouldValidate: true,
+                    });
+                    handleAddressBlur();
+                  }}
+                  onBlur={() => {
+                    field.onBlur();
+                    handleAddressBlur();
+                  }}
+                />
+              );
+            }}
           />
 
           {/* Row 4: PIN code & Office mobile number */}

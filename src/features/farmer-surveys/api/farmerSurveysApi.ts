@@ -107,6 +107,16 @@ export interface SurveyExtensionSectionDto {
   notes?: string | null;
 }
 
+export interface ProduceDetailDto {
+  produceCriteria: string;
+  produceName: string;
+  estimatedQuantity: number;
+  quantityUnit: string;
+  saleRate: number;
+  marketBuyerName?: string | null;
+  treesPlantsCount?: number | null;
+}
+
 export interface FarmerSurveyDetailDto {
   id: string;
   fpcId: string;
@@ -122,6 +132,8 @@ export interface FarmerSurveyDetailDto {
   serialNo?: string | null;
   state: string;
   district: string;
+  stateCode?: number | null;
+  districtCode?: number | null;
   unitName?: string | null;
   blockName?: string | null;
   gramPanchayat?: string | null;
@@ -148,6 +160,7 @@ export interface FarmerSurveyDetailDto {
   alliedActivities: AlliedActivityEntryDto[];
   licenses: LicenseEntryDto[];
   farmEquipments: FarmEquipmentEntryDto[];
+  produceDetails?: ProduceDetailDto[];
   extensions: SurveyExtensionSectionDto[];
 }
 
@@ -166,6 +179,8 @@ export interface UpdateFarmerSurveyDraftRequest {
   serialNo?: string | null;
   state?: string | null;
   district?: string | null;
+  stateCode?: number | null;
+  districtCode?: number | null;
   unitName?: string | null;
   blockName?: string | null;
   gramPanchayat?: string | null;
@@ -185,6 +200,7 @@ export interface UpdateFarmerSurveyDraftRequest {
   alliedActivities?: AlliedActivityEntryDto[];
   licenses?: LicenseEntryDto[];
   farmEquipments?: FarmEquipmentEntryDto[];
+  produceDetails?: ProduceDetailDto[];
   extensions?: SurveyExtensionSectionDto[];
 }
 

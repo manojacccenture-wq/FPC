@@ -8,4 +8,7 @@ export * from './farmerSurveys.endpoints';
 export * from './shareholders.endpoints';
 export * from './emailVerification.endpoints';
 export * from './catalog.endpoints';
+export * from './locations.endpoints';
+export * from './stores.endpoints';
+export * from './businessPartners.endpoints';
 

@@ -16,14 +16,28 @@ export interface SelectOption {
 export interface SelectProps extends Omit<React.SelectHTMLAttributes<HTMLSelectElement>, 'size'> {
   size?: SelectSize;
   label?: string;
-  error?: string;
+  error?: string | boolean;
   helperText?: string;
   guidance?: FieldGuidance;
   options?: SelectOption[];
   placeholder?: string;
   containerClassName?: string;
   trailingIcon?: React.ReactNode;
+  searchable?: boolean;
+  searchValue?: string;
+  onSearchChange?: (value: string) => void;
+  searchPlaceholder?: string;
+  onLoadMore?: () => void;
+  hasMore?: boolean;
+  isLoading?: boolean;
+  isLoadingMore?: boolean;
+  loadError?: string | null;
+  onRetry?: () => void;
+  emptyMessage?: string;
 }
+
+const normalizeSelectError = (error: string | boolean | undefined): string | undefined =>
+  typeof error === 'string' ? error : undefined;
 
 const sizeClasses: Record<SelectSize, {
   select: string;
@@ -63,6 +77,17 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(({
   disabled,
   children,
   trailingIcon,
+  searchable = false,
+  searchValue,
+  onSearchChange,
+  searchPlaceholder = 'Search...',
+  onLoadMore,
+  hasMore = false,
+  isLoading = false,
+  isLoadingMore = false,
+  loadError = null,
+  onRetry,
+  emptyMessage = 'No options available',
   value,
   defaultValue,
   onChange,
@@ -417,7 +442,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(({
         aria-expanded={isOpen}
         aria-controls={isOpen ? `${id}-listbox` : undefined}
         aria-invalid={!!error}
-        aria-describedby={error ? `${id}-error` : helperText ? `${id}-desc` : undefined}
+        aria-describedby={normalizeSelectError(error) ? `${id}-error` : helperText ? `${id}-desc` : undefined}
         onClick={toggleDropdown}
         onKeyDown={handleKeyDown}
         className={cn(
@@ -430,7 +455,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(({
           "focus:ring-2 focus:ring-brand focus:ring-offset-2 focus:border-transparent",
           isOpen && "border-brand ring-2 ring-brand ring-offset-2",
           // Error tokens
-          error && "border-danger focus:ring-danger text-danger",
+          normalizeSelectError(error) && "border-danger focus:ring-danger text-danger",
           // Disabled tokens
           disabled && "bg-neutral-50 text-neutral-400 border-default cursor-not-allowed",
           className
@@ -463,6 +488,13 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(({
           id={`${id}-listbox`}
           role="listbox"
           aria-labelledby={label ? `${id}-label` : id}
+          onScroll={(e) => {
+            if (!onLoadMore || !hasMore || isLoading || isLoadingMore || loadError) return;
+            const el = e.currentTarget;
+            if (el.scrollTop + el.clientHeight >= el.scrollHeight - 48) {
+              onLoadMore();
+            }
+          }}
           style={{
             position: 'fixed',
             top: dropdownCoords.top,
@@ -476,9 +508,35 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(({
             "[&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-neutral-200 [&::-webkit-scrollbar-thumb]:rounded-full"
           )}
         >
-          {effectiveOptions.length === 0 ? (
+          {searchable && (
+            <div className="sticky top-0 z-10 bg-white pb-1.5 pt-0.5">
+              <input
+                type="text"
+                value={searchValue ?? ''}
+                onChange={(e) => onSearchChange?.(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.stopPropagation();
+                    setIsOpen(false);
+                    triggerRef.current?.focus();
+                  } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                    e.stopPropagation();
+                  }
+                }}
+                placeholder={searchPlaceholder}
+                aria-label={searchPlaceholder}
+                className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs text-primary placeholder:text-neutral-400 focus:border-brand focus:bg-white focus:outline-none"
+              />
+            </div>
+          )}
+
+          {isLoading && effectiveOptions.length === 0 ? (
+            <div className="px-4 py-3 text-xs text-neutral-500 text-center font-medium">
+              Loading options...
+            </div>
+          ) : effectiveOptions.length === 0 && !loadError ? (
             <div className="px-4 py-3 text-xs text-neutral-400 text-center font-medium">
-              No options available
+              {emptyMessage}
             </div>
           ) : (
             effectiveOptions.map((opt, index) => {
@@ -512,6 +570,27 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(({
               );
             })
           )}
+
+          {isLoadingMore && (
+            <div className="px-4 py-2 text-xs text-neutral-500 text-center font-medium">
+              Loading more...
+            </div>
+          )}
+
+          {loadError && (
+            <div className="px-3 py-2 text-xs text-red-600 text-center space-y-1.5">
+              <p>{loadError}</p>
+              {onRetry && (
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  className="text-xs font-semibold text-brand underline hover:no-underline"
+                >
+                  Retry
+                </button>
+              )}
+            </div>
+          )}
         </div>,
         document.body
       )}
@@ -524,7 +603,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(({
         id={id}
         label={label}
         required={required}
-        error={error}
+        error={normalizeSelectError(error)}
         helperText={helperText}
         guidance={guidance}
         className={containerClassName}

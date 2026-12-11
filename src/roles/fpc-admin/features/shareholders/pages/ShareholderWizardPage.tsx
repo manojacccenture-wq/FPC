@@ -144,6 +144,8 @@ const ShareholderWizardForm: React.FC<ShareholderWizardFormProps> = ({
       occupation: values.occupation?.trim() || null,
       state: values.state?.trim() || null,
       district: values.district?.trim() || null,
+      stateCode: values.stateCode ?? null,
+      districtCode: values.districtCode ?? null,
       blockName: values.blockName?.trim() || null,
       gramPanchayat: values.gramPanchayat?.trim() || null,
       village: values.village?.trim() || null,

@@ -1,0 +1,30 @@
+import { encodeSegment } from '../utils/urlBuilder';
+
+export const BUSINESS_PARTNER_ENDPOINTS = {
+  LOOKUP: '/business-partners/lookup',
+  PARTNER_BY_ID: (id: string) => `/business-partners/${encodeSegment(id)}`,
+  BANK_ACCOUNTS: (partnerId: string) => `/business-partners/${encodeSegment(partnerId)}/bank-accounts`,
+  BANK_PRIMARY: (partnerId: string, bankId: string) =>
+    `/business-partners/${encodeSegment(partnerId)}/bank-accounts/${encodeSegment(bankId)}/primary`,
+  BANK_BY_ID: (partnerId: string, bankId: string) =>
+    `/business-partners/${encodeSegment(partnerId)}/bank-accounts/${encodeSegment(bankId)}`,
+  REVEAL_BANK: (partnerId: string, bankId: string) =>
+    `/business-partners/${encodeSegment(partnerId)}/bank-accounts/${encodeSegment(bankId)}/reveal`,
+  REVEAL_MOBILE: (partnerId: string) =>
+    `/business-partners/${encodeSegment(partnerId)}/reveal-mobile`,
+  DOCUMENTS: (partnerId: string) => `/business-partners/${encodeSegment(partnerId)}/documents`,
+  DOCUMENT_BY_ID: (partnerId: string, docId: string) =>
+    `/business-partners/${encodeSegment(partnerId)}/documents/${encodeSegment(docId)}`,
+} as const;
+
+export const BUYER_ENDPOINTS = {
+  LIST: '/buyers',
+  BY_ID: (id: string) => `/buyers/${encodeSegment(id)}`,
+  STATUS: (id: string) => `/buyers/${encodeSegment(id)}/status`,
+} as const;
+
+export const SUPPLIER_ENDPOINTS = {
+  LIST: '/suppliers',
+  BY_ID: (id: string) => `/suppliers/${encodeSegment(id)}`,
+  STATUS: (id: string) => `/suppliers/${encodeSegment(id)}/status`,
+} as const;

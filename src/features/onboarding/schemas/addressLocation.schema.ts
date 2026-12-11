@@ -16,6 +16,9 @@ export const addressLocationSchema = z
     streetAddress: requiredString('Registered office street address'),
     state: requiredString('State'),
     district: requiredString('District'),
+    stateCode: z.number().int().positive().nullable().optional(),
+    districtCode: z.number().int().positive().nullable().optional(),
+    villageCode: z.number().int().positive().nullable().optional(),
     block: requiredString('Block'),
     gramPanchayat: requiredString('Gram Panchayat'),
     village: requiredString('Village'),
@@ -30,6 +33,30 @@ export const addressLocationSchema = z
     premisesPhotoId: z.string().trim().optional(),
   })
   .superRefine((values, ctx) => {
+    if (!(values.stateCode && values.stateCode > 0)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['state'],
+        message: 'Please select a State from the LGD master list',
+      });
+    }
+
+    if (!(values.districtCode && values.districtCode > 0)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['district'],
+        message: 'Please select a District from the LGD master list',
+      });
+    }
+
+    if (!(values.villageCode && values.villageCode > 0)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['village'],
+        message: 'Please select a Village from the LGD master list',
+      });
+    }
+
     const latitude = (values.latitude ?? '').trim();
     const longitude = (values.longitude ?? '').trim();
 

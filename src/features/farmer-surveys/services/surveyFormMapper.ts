@@ -14,6 +14,7 @@ import type {
   SurveyLicenseRow,
   SurveyLivestockRow,
   SurveyPlantationSection,
+  SurveyProduceRow,
 } from '../schemas/surveyForm.schema';
 import { formatDateToDMY, formatDateToISO } from '../../../shared/utils/date';
 
@@ -63,6 +64,16 @@ export const createEmptyAlliedRow = (): SurveyAlliedRow => ({
   involvementLevel: '',
   annualIncomeInr: '',
   remarks: '',
+});
+
+export const createEmptyProduceRow = (): SurveyProduceRow => ({
+  produceCriteria: '',
+  produceName: '',
+  estimatedQuantity: '',
+  quantityUnit: 'Kg',
+  saleRate: '',
+  marketBuyerName: '',
+  treesPlantsCount: '',
 });
 
 export const createEmptyLicenseRow = (): SurveyLicenseRow => ({
@@ -154,6 +165,8 @@ export const createEmptySurveyFormValues = (
       | 'serialNo'
       | 'state'
       | 'district'
+      | 'stateCode'
+      | 'districtCode'
       | 'unitName'
       | 'blockName'
       | 'gramPanchayat'
@@ -167,6 +180,8 @@ export const createEmptySurveyFormValues = (
   serialNo: seed.serialNo ?? '',
   state: seed.state ?? '',
   district: seed.district ?? '',
+  stateCode: seed.stateCode ?? null,
+  districtCode: seed.districtCode ?? null,
   unitName: seed.unitName ?? '',
   blockName: seed.blockName ?? '',
   gramPanchayat: seed.gramPanchayat ?? '',
@@ -186,6 +201,7 @@ export const createEmptySurveyFormValues = (
   aquaculturePond: emptyAquacultureSection(),
   alliedActivities: [],
   agroforestry: { treeSpecies: '', ntfpActivities: '' },
+  produceDetails: [],
   dairy: { dairyDetails: '', estimatedDailyOutput: '' },
   licenses: [],
   farmEquipments: [],
@@ -205,6 +221,8 @@ export const toSurveyFormValues = (survey: FarmerSurveyDetailDto): SurveyFormVal
   serialNo: survey.serialNo ?? '',
   state: survey.state ?? '',
   district: survey.district ?? '',
+  stateCode: survey.stateCode ?? null,
+  districtCode: survey.districtCode ?? null,
   unitName: survey.unitName ?? '',
   blockName: survey.blockName ?? '',
   gramPanchayat: survey.gramPanchayat ?? '',
@@ -292,6 +310,16 @@ export const toSurveyFormValues = (survey: FarmerSurveyDetailDto): SurveyFormVal
     remarks: equipment.remarks ?? '',
   })),
   agroforestry: parseAgroforestryExtension(survey.extensions),
+  produceDetails: (survey.produceDetails ?? []).map((p) => ({
+    produceCriteria: p.produceCriteria ?? '',
+    produceName: p.produceName ?? '',
+    estimatedQuantity: String(p.estimatedQuantity ?? 0),
+    quantityUnit: (p.quantityUnit === 'No.' || p.quantityUnit === 'Bundle' ? p.quantityUnit : 'Kg') as 'Kg' | 'No.' | 'Bundle',
+    saleRate: String(p.saleRate ?? 0),
+    marketBuyerName: p.marketBuyerName ?? '',
+    treesPlantsCount:
+      p.treesPlantsCount !== null && p.treesPlantsCount !== undefined ? String(p.treesPlantsCount) : '',
+  })),
   dairy: parseDairyExtension(survey.extensions),
   extensions: ensureExtensionRows(survey),
   consentAccepted: Boolean(survey.consentAccepted),
@@ -333,6 +361,8 @@ export const toSurveyDraftPayload = (values: SurveyFormValues): UpdateFarmerSurv
   serialNo: toNullableText(values.serialNo),
   state: toNullableText(values.state),
   district: toNullableText(values.district),
+  stateCode: values.stateCode ?? null,
+  districtCode: values.districtCode ?? null,
   unitName: toNullableText(values.unitName),
   blockName: toNullableText(values.blockName),
   gramPanchayat: toNullableText(values.gramPanchayat),
@@ -412,6 +442,16 @@ export const toSurveyDraftPayload = (values: SurveyFormValues): UpdateFarmerSurv
     quantity: toInteger(equipment.quantity),
     purchaseYear: equipment.purchaseYear.trim() === '' ? null : Math.trunc(Number(equipment.purchaseYear)),
     remarks: toNullableText(equipment.remarks),
+  })),
+  produceDetails: (values.produceDetails ?? []).map((item) => ({
+    produceCriteria: item.produceCriteria.trim(),
+    produceName: item.produceName.trim(),
+    estimatedQuantity: toNumber(item.estimatedQuantity),
+    quantityUnit: item.quantityUnit || 'Kg',
+    saleRate: toNumber(item.saleRate),
+    marketBuyerName: toNullableText(item.marketBuyerName),
+    treesPlantsCount:
+      item.treesPlantsCount.trim() === '' ? null : toInteger(item.treesPlantsCount),
   })),
   // Step 8 & Step 9 serialized to extensions; any other extension rows preserved verbatim.
   extensions: [

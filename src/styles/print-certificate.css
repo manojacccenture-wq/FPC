@@ -1,0 +1,363 @@
+/**
+ * A4 Landscape Share Certificate print & preview stylesheet.
+ *
+ * Uses physical units (mm / pt) so screen preview and browser Print / Save-as-PDF
+ * maintain exact reference proportions. A named @page rule keeps portrait A4
+ * receipts and farmer registration documents untouched.
+ */
+
+@page certificate-landscape {
+  size: A4 landscape;
+  margin: 8mm;
+}
+
+.share-cert-print-host {
+  page: certificate-landscape;
+}
+
+.share-cert-preview-frame {
+  width: 100%;
+  overflow-x: auto;
+  display: flex;
+  justify-content: center;
+  padding: 4px 0;
+}
+
+.share-cert-sheet {
+  position: relative;
+  width: 281mm;
+  height: 194mm;
+  box-sizing: border-box;
+  background-color: #b82925;
+  padding: 6.8mm;
+  font-family: 'Noto Sans Devanagari', 'DM Sans', 'Segoe UI', Arial, sans-serif;
+  color: #1e1e1e;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+  box-shadow: 0 8px 28px rgba(15, 23, 42, 0.14);
+  flex-shrink: 0;
+}
+
+/* Repeating crimson & cream agricultural border tiles */
+.share-cert-border-strip {
+  position: absolute;
+  pointer-events: none;
+  background-repeat: repeat;
+}
+
+.share-cert-border-top,
+.share-cert-border-bottom {
+  left: 6.8mm;
+  right: 6.8mm;
+  height: 6.8mm;
+  background-size: 22mm 6.8mm;
+}
+
+.share-cert-border-top {
+  top: 0;
+}
+
+.share-cert-border-bottom {
+  bottom: 0;
+}
+
+.share-cert-border-left,
+.share-cert-border-right {
+  top: 6.8mm;
+  bottom: 6.8mm;
+  width: 6.8mm;
+  background-size: 6.8mm 22mm;
+}
+
+.share-cert-border-left {
+  left: 0;
+}
+
+.share-cert-border-right {
+  right: 0;
+}
+
+.share-cert-corner {
+  position: absolute;
+  width: 6.8mm;
+  height: 6.8mm;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.share-cert-corner-tl { top: 0; left: 0; }
+.share-cert-corner-tr { top: 0; right: 0; }
+.share-cert-corner-bl { bottom: 0; left: 0; }
+.share-cert-corner-br { bottom: 0; right: 0; }
+
+.share-cert-inner {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  background-color: #f5efe6;
+  border: 1.1pt solid #9c2420;
+  padding: 4.5mm 9mm 4.5mm;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+/* Top meta + centered logo */
+.share-cert-top-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: start;
+  gap: 4mm;
+}
+
+.share-cert-meta-left,
+.share-cert-meta-right {
+  font-family: 'DM Sans', 'Segoe UI', Arial, sans-serif;
+  font-size: 8.6pt;
+  line-height: 1.38;
+  font-weight: 500;
+  color: #242424;
+}
+
+.share-cert-meta-left {
+  text-align: left;
+}
+
+.share-cert-meta-right {
+  text-align: right;
+}
+
+.share-cert-logo-wrap {
+  width: 21mm;
+  height: 21mm;
+  border-radius: 50%;
+  border: 0.8pt solid #2f4b2f;
+  background-color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  margin-top: -1mm;
+}
+
+.share-cert-logo-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.share-cert-logo-initials {
+  font-family: 'DM Sans', 'Segoe UI', Arial, sans-serif;
+  font-size: 10pt;
+  font-weight: 700;
+  color: #8e2420;
+  letter-spacing: 0.4pt;
+}
+
+/* Company name banner */
+.share-cert-company-name {
+  margin: 1mm 0 1.8mm;
+  text-align: center;
+  font-family: 'DM Sans', 'Noto Sans Devanagari', 'Segoe UI', Arial, sans-serif;
+  font-size: 20pt;
+  font-weight: 700;
+  line-height: 1.18;
+  color: #8e2420;
+  letter-spacing: 0.2pt;
+  word-break: break-word;
+}
+
+/* Bracketed certificate title box */
+.share-cert-title-row {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 2.5mm;
+}
+
+.share-cert-title-box {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 1.6mm 9mm;
+  border-top: 1.2pt solid #8e2420;
+  border-bottom: 1.2pt solid #8e2420;
+  border-left: 3.5pt solid #8e2420;
+  border-right: 3.5pt solid #8e2420;
+  border-radius: 5mm;
+  background-color: #f8f3eb;
+}
+
+.share-cert-title-hi {
+  font-size: 14.5pt;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #202020;
+}
+
+.share-cert-title-en {
+  font-family: 'DM Sans', 'Segoe UI', Arial, sans-serif;
+  font-size: 12pt;
+  font-weight: 700;
+  line-height: 1.18;
+  letter-spacing: 0.6pt;
+  color: #202020;
+  text-transform: uppercase;
+}
+
+/* Folio & certificate number row (intentionally blank values for physical entry) */
+.share-cert-number-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8mm;
+  font-size: 10.5pt;
+  margin-bottom: 2.5mm;
+}
+
+.share-cert-number-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 1.5mm;
+}
+
+.share-cert-dotted-blank {
+  display: inline-block;
+  border-bottom: 1pt dotted #262626;
+  min-width: 34mm;
+  height: 4mm;
+}
+
+/* Introductory declaration */
+.share-cert-intro {
+  margin: 0 auto 2.5mm;
+  text-align: center;
+  font-size: 10.2pt;
+  line-height: 1.52;
+  color: #1e1e1e;
+}
+
+/* Face value pill */
+.share-cert-pill-row {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 3mm;
+}
+
+.share-cert-pill {
+  display: inline-block;
+  border: 1pt solid #383838;
+  border-radius: 999px;
+  padding: 1.2mm 8mm;
+  background-color: #f7f1e8;
+  font-size: 11.5pt;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #1b1b1b;
+}
+
+/* Dynamic shareholder details block */
+.share-cert-details {
+  display: flex;
+  flex-direction: column;
+  gap: 2.6mm;
+  font-size: 10.5pt;
+  line-height: 1.45;
+  color: #1e1e1e;
+}
+
+.share-cert-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: nowrap;
+  gap: 2mm;
+  width: 100%;
+}
+
+.share-cert-label {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.share-cert-fill {
+  flex: 1 1 0;
+  min-width: 18mm;
+  border-bottom: 1pt dotted #262626;
+  text-align: center;
+  font-family: 'DM Sans', 'Noto Sans Devanagari', 'Segoe UI', Arial, sans-serif;
+  font-size: 10.5pt;
+  font-weight: 600;
+  color: #141414;
+  padding: 0 2mm 0.4mm;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.share-cert-fill-sm {
+  flex: 0 0 18mm;
+  min-width: 18mm;
+}
+
+.share-cert-fill-md {
+  flex: 0 1 38mm;
+  min-width: 24mm;
+}
+
+/* Issuance date & closing line */
+.share-cert-issuance {
+  margin-top: 3mm;
+  font-size: 10.3pt;
+  line-height: 1.5;
+  color: #1e1e1e;
+}
+
+.share-cert-issuance-line {
+  display: flex;
+  align-items: baseline;
+  gap: 2mm;
+  width: 100%;
+}
+
+.share-cert-issuance-closing {
+  text-align: center;
+  margin-top: 0.8mm;
+}
+
+/* Signatures footer (intentionally blank for wet signatures & physical stamp) */
+.share-cert-signatures {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  align-items: end;
+  padding-top: 10mm;
+  font-family: 'DM Sans', 'Segoe UI', Arial, sans-serif;
+  font-size: 9.5pt;
+  font-weight: 700;
+  letter-spacing: 0.5pt;
+  color: #1e1e1e;
+}
+
+.share-cert-sig-left {
+  text-align: left;
+  padding-left: 8mm;
+}
+
+.share-cert-sig-center {
+  text-align: center;
+}
+
+.share-cert-sig-right {
+  text-align: right;
+  padding-right: 10mm;
+}
+
+@media print {
+  .share-cert-sheet {
+    box-shadow: none;
+    margin: 0;
+  }
+}

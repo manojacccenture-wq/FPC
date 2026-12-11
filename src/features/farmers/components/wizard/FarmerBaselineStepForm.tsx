@@ -59,6 +59,8 @@ export const FarmerBaselineStepForm = forwardRef<
       <div id="survey-workspace" className="space-y-4">
         <SurveySectionWorkspace
           control={form.control}
+          setValue={form.setValue}
+          errors={form.formState.errors}
           activeSectionId={activeSectionId}
           onSelectSection={handleSelectSection}
           readOnly={readOnly}

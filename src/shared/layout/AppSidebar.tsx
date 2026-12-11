@@ -56,6 +56,9 @@ const LogoAvatar: React.FC<LogoAvatarProps> = ({ url, alt }) => {
   );
 };
 
+const isSubRouteActive = (pathname: string, subPath: string): boolean =>
+  pathname === subPath || pathname.startsWith(`${subPath}/`);
+
 export const AppSidebar: React.FC<AppSidebarProps> = ({
   isMobileOpen = false,
   isCollapsed = false,
@@ -65,13 +68,53 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   const location = useLocation();
   const dispatch = useAppDispatch();
   const [searchQuery, setSearchQuery] = useState('');
-  const [openAccordions, setOpenAccordions] = useState<Record<string, boolean>>({
-    'fpc-management': true,
-  });
 
   const currentUser = useAppSelector((state) => state.auth.currentUser);
   const activeFpcId = useAppSelector((state) => state.auth.activeFpcId);
   const activeRole = useAppSelector((state) => state.auth.activeRole);
+
+  // Server-authoritative role configuration - NEVER defaults blindly to TsfAdmin
+  const roleConfig = useMemo(() => {
+    if (activeRole === 'TsfAdmin') return NAVIGATION_CONFIG.TsfAdmin;
+    if (activeRole === 'FpcAdmin') return NAVIGATION_CONFIG.FpcAdmin;
+    return null;
+  }, [activeRole]);
+
+  const [openAccordions, setOpenAccordions] = useState<Record<string, boolean>>(() => {
+    const initial: Record<string, boolean> = {};
+    for (const role of Object.values(NAVIGATION_CONFIG)) {
+      for (const group of role.groups) {
+        for (const item of group.items) {
+          if (item.subItems?.length) {
+            const hasActiveSub = item.subItems.some((sub) =>
+              isSubRouteActive(location.pathname, sub.path)
+            );
+            if (item.defaultOpen || hasActiveSub) {
+              initial[item.id] = true;
+            }
+          }
+        }
+      }
+    }
+    return initial;
+  });
+
+  const [lastPathname, setLastPathname] = useState(location.pathname);
+  if (location.pathname !== lastPathname) {
+    setLastPathname(location.pathname);
+    if (roleConfig?.groups) {
+      for (const group of roleConfig.groups) {
+        for (const item of group.items) {
+          if (
+            item.subItems?.some((sub) => isSubRouteActive(location.pathname, sub.path)) &&
+            !openAccordions[item.id]
+          ) {
+            setOpenAccordions((prev) => ({ ...prev, [item.id]: true }));
+          }
+        }
+      }
+    }
+  }
 
   // Dynamic backend pending verification query for TSF Admin approvals badge
   const { data: fpcs = [] } = useGetFpcsQuery(undefined, {
@@ -81,13 +124,6 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
     if (activeRole !== 'TsfAdmin' || !fpcs) return 0;
     return fpcs.filter((f) => f.statusLabel === 'Pending Review').length;
   }, [activeRole, fpcs]);
-
-  // Server-authoritative role configuration - NEVER defaults blindly to TsfAdmin
-  const roleConfig = useMemo(() => {
-    if (activeRole === 'TsfAdmin') return NAVIGATION_CONFIG.TsfAdmin;
-    if (activeRole === 'FpcAdmin') return NAVIGATION_CONFIG.FpcAdmin;
-    return null;
-  }, [activeRole]);
 
   // Dynamically resolve active FPC context and active membership from authenticated profile
   const currentActiveFpcId = activeFpcId || currentUser?.activeFpcId;
@@ -325,7 +361,9 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
 
                     // Accordion item with sub-items
                     const isAccordionOpen = Boolean(openAccordions[item.id] || query);
-                    const activeSubItem = item.subItems?.find((sub) => location.pathname === sub.path);
+                    const activeSubItem = item.subItems?.find((sub) =>
+                      isSubRouteActive(location.pathname, sub.path)
+                    );
                     const isAccordionActive = Boolean(activeSubItem);
 
                     return (

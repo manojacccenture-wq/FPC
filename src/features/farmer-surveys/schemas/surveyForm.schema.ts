@@ -100,6 +100,16 @@ export const surveyEquipmentRowSchema = z.object({
   remarks: z.string(),
 });
 
+export const surveyProduceRowSchema = z.object({
+  produceCriteria: z.string(),
+  produceName: z.string(),
+  estimatedQuantity: decimalString('Estimated quantity'),
+  quantityUnit: z.enum(['Kg', 'No.', 'Bundle']),
+  saleRate: decimalString('Sale rate'),
+  marketBuyerName: z.string(),
+  treesPlantsCount: wholeNumberString('Trees / plants count'),
+});
+
 export const surveyExtensionRowSchema = z.object({
   extensionType: z.string(),
   payloadJson: z.string().refine(
@@ -161,6 +171,8 @@ export const surveyFormSchema = z.object({
   serialNo: z.string(),
   state: z.string(),
   district: z.string(),
+  stateCode: z.number().int().nullable(),
+  districtCode: z.number().int().nullable(),
   unitName: z.string(),
   blockName: z.string(),
   gramPanchayat: z.string(),
@@ -196,6 +208,7 @@ export const surveyFormSchema = z.object({
 
   // Section 08 — Agroforestry & Forest Produce NTFP
   agroforestry: surveyAgroforestrySectionSchema,
+  produceDetails: z.array(surveyProduceRowSchema),
 
   // Section 09 — Dairy & Milk Production
   dairy: surveyDairySectionSchema,
@@ -215,6 +228,7 @@ export type SurveyLivestockRow = z.infer<typeof surveyLivestockRowSchema>;
 export type SurveyAlliedRow = z.infer<typeof surveyAlliedRowSchema>;
 export type SurveyLicenseRow = z.infer<typeof surveyLicenseRowSchema>;
 export type SurveyEquipmentRow = z.infer<typeof surveyEquipmentRowSchema>;
+export type SurveyProduceRow = z.infer<typeof surveyProduceRowSchema>;
 export type SurveyExtensionRow = z.infer<typeof surveyExtensionRowSchema>;
 export type SurveyLandSection = z.infer<typeof surveyLandSectionSchema>;
 export type SurveyPlantationSection = z.infer<typeof surveyPlantationSectionSchema>;

@@ -1,6 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { Provider } from 'react-redux';
+import { store } from '../../../app/store';
 import { OnboardingStepper } from './OnboardingStepper';
 import { FpcFinalReviewForm } from './FpcFinalReviewForm';
 import { ValidationErrorSummary } from './ValidationErrorSummary';
@@ -68,24 +70,26 @@ describe('Onboarding wizard navigation & validation UX', () => {
 
   it('renders live readiness counts and section completion badges on Step 8 Final Review', () => {
     render(
-      <FpcFinalReviewForm
-        stepStatuses={{
-          1: 'completed',
-          2: 'completed',
-          3: 'incomplete',
-          4: 'incomplete',
-          5: 'incomplete',
-          6: 'incomplete',
-          7: 'incomplete',
-          8: 'incomplete',
-        }}
-        errorsByStep={{
-          3: [{ step: 3, stepTitle: 'Financial Information', field: 'authorizedCapital', selector: '#fpc-auth-capital', message: 'Required' }],
-        }}
-        onEditStep={vi.fn()}
-        onPreviousStep={vi.fn()}
-        onSubmit={vi.fn()}
-      />
+      <Provider store={store}>
+        <FpcFinalReviewForm
+          stepStatuses={{
+            1: 'completed',
+            2: 'completed',
+            3: 'incomplete',
+            4: 'incomplete',
+            5: 'incomplete',
+            6: 'incomplete',
+            7: 'incomplete',
+            8: 'incomplete',
+          }}
+          errorsByStep={{
+            3: [{ step: 3, stepTitle: 'Financial Information', field: 'authorizedCapital', selector: '#fpc-auth-capital', message: 'Required' }],
+          }}
+          onEditStep={vi.fn()}
+          onPreviousStep={vi.fn()}
+          onSubmit={vi.fn()}
+        />
+      </Provider>
     );
 
     expect(screen.getByText(/Onboarding Readiness • 29%/i)).toBeInTheDocument();

@@ -465,17 +465,32 @@ export function mapFpcToRegistrationDrafts(
       parsedJsonb?.step6?.state ||
       localDrafts?.step6?.state ||
       fpcDetails?.state ||
-      'Odisha',
+      '',
     district:
       parsedJsonb?.step6?.district ||
       localDrafts?.step6?.district ||
       fpcDetails?.district ||
-      'Jajpur',
+      '',
+    stateCode:
+      parsedJsonb?.step6?.stateCode ??
+      localDrafts?.step6?.stateCode ??
+      fpcDetails?.stateCode ??
+      null,
+    districtCode:
+      parsedJsonb?.step6?.districtCode ??
+      localDrafts?.step6?.districtCode ??
+      fpcDetails?.districtCode ??
+      null,
+    villageCode:
+      parsedJsonb?.step6?.villageCode ??
+      localDrafts?.step6?.villageCode ??
+      fpcDetails?.villageCode ??
+      null,
     block:
       parsedJsonb?.step6?.block ||
       localDrafts?.step6?.block ||
       fpcDetails?.addressLine2 ||
-      'Jajpur Sadar',
+      '',
     gramPanchayat:
       parsedJsonb?.step6?.gramPanchayat ||
       localDrafts?.step6?.gramPanchayat ||

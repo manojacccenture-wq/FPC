@@ -2,6 +2,7 @@ import React from 'react';
 import type { UseFormReturn } from 'react-hook-form';
 import { Input, Textarea } from '../../../../shared/components';
 import { WizardSectionCard } from '../../../../shared/components/wizard';
+import { LgdStateDistrictFields } from '../../../locations/components/LgdStateDistrictFields';
 import type { ShareholderFormValues } from '../../types/shareholderWizard.types';
 
 interface ShareholderAddressStepFormProps {
@@ -14,7 +15,9 @@ export const ShareholderAddressStepForm: React.FC<ShareholderAddressStepFormProp
   readOnly = false,
 }) => {
   const {
+    control,
     register,
+    setValue,
     formState: { errors },
   } = form;
 
@@ -25,20 +28,18 @@ export const ShareholderAddressStepForm: React.FC<ShareholderAddressStepFormProp
         subtitle="Operational village, panchayat, block, and district within the FPC's geographical jurisdiction."
       >
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          <Input
-            label="State *"
-            placeholder="e.g. Odisha"
+          <LgdStateDistrictFields
+            control={control}
+            setValue={setValue}
+            stateId="sh-state"
+            districtId="sh-district"
+            stateCodeName="stateCode"
+            stateNameField="state"
+            districtCodeName="districtCode"
+            districtNameField="district"
             disabled={readOnly}
-            error={errors.state?.message}
-            {...register('state')}
-          />
-
-          <Input
-            label="District *"
-            placeholder="e.g. Mayurbhanj"
-            disabled={readOnly}
-            error={errors.district?.message}
-            {...register('district')}
+            stateError={errors.state?.message || errors.stateCode?.message}
+            districtError={errors.district?.message || errors.districtCode?.message}
           />
 
           <Input

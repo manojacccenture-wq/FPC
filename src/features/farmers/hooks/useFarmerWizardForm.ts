@@ -73,6 +73,8 @@ export function useFarmerWizardForm({
       serialNo: existingFarmer?.serialNo ?? '',
       state: existingFarmer?.state ?? '',
       district: existingFarmer?.district ?? '',
+      stateCode: existingFarmer?.stateCode ?? null,
+      districtCode: existingFarmer?.districtCode ?? null,
       unitName: existingFarmer?.unitName ?? '',
       blockName: existingFarmer?.blockName ?? '',
       gramPanchayat: existingFarmer?.gramPanchayat ?? '',

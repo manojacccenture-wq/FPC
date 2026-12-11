@@ -95,6 +95,9 @@ export interface ShareholderDetailDto {
   occupation?: string | null;
   state?: string | null;
   district?: string | null;
+  stateCode?: number | null;
+  districtCode?: number | null;
+  villageCode?: number | null;
   blockName?: string | null;
   gramPanchayat?: string | null;
   village?: string | null;
@@ -148,6 +151,9 @@ export interface SaveShareholderDraftRequest {
   occupation?: string | null;
   state?: string | null;
   district?: string | null;
+  stateCode?: number | null;
+  districtCode?: number | null;
+  villageCode?: number | null;
   blockName?: string | null;
   gramPanchayat?: string | null;
   village?: string | null;
@@ -165,6 +171,29 @@ export interface SaveShareholderDraftRequest {
     decision: string;
     confirmationRemarks: string;
   } | null;
+}
+
+export interface ShareholderCertificateDto {
+  shareholderId: string;
+  fpcId: string;
+  shareholderCode?: string | null;
+  fullName: string;
+  memberCount: number;
+  village?: string | null;
+  gramPanchayat?: string | null;
+  blockName?: string | null;
+  district?: string | null;
+  state?: string | null;
+  totalShares: number;
+  totalShareCapital: number;
+  faceValuePerShare: number;
+  issuedDateUtc?: string | null;
+  fpcName: string;
+  fpcCin?: string | null;
+  fpcPan?: string | null;
+  fpcTan?: string | null;
+  fpcRegistrationDate?: string | null;
+  companyLogoDocumentId?: string | null;
 }
 
 export interface GetShareholdersPagedArgs extends Partial<PaginationParams> {
@@ -304,12 +333,19 @@ export const shareholdersApi = baseApi.injectEndpoints({
       transformResponse: (res: ApiResponse<MemberDocumentDto>) => res.data,
       invalidatesTags: (_res, _err, arg) => [{ type: TAG_TYPES.MemberDocument, id: `SHAREHOLDER:${arg.id}` }],
     }),
+
+    getShareholderCertificate: builder.query<ShareholderCertificateDto, string>({
+      query: (id) => SHAREHOLDER_ENDPOINTS.CERTIFICATE(id),
+      transformResponse: (res: ApiResponse<ShareholderCertificateDto>) => res.data,
+      providesTags: (_res, _err, id) => [{ type: TAG_TYPES.Shareholder, id: `CERT:${id}` }],
+    }),
   }),
 });
 
 export const {
   useGetShareholdersPagedQuery,
   useGetShareholderByIdQuery,
+  useGetShareholderCertificateQuery,
   useCreateShareholderDraftMutation,
   useUpdateShareholderDraftMutation,
   useSubmitShareholderMutation,

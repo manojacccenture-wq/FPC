@@ -58,8 +58,10 @@ export function useShareholderWizardForm({
       gender: existing.gender ?? '',
       nominees,
 
-      state: existing.state ?? 'Odisha',
+      state: existing.state ?? '',
       district: existing.district ?? '',
+      stateCode: existing.stateCode ?? null,
+      districtCode: existing.districtCode ?? null,
       blockName: existing.blockName ?? '',
       gramPanchayat: existing.gramPanchayat ?? '',
       village: existing.village ?? '',

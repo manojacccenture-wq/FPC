@@ -3,6 +3,7 @@ import { encodeSegment, buildUrl } from '../utils/urlBuilder';
 export const SHAREHOLDER_ENDPOINTS = {
   ROOT: '/shareholders',
   BY_ID: (id: string) => `/shareholders/${encodeSegment(id)}`,
+  CERTIFICATE: (id: string) => `/shareholders/${encodeSegment(id)}/certificate`,
   DRAFTS: '/shareholders/drafts',
   DRAFT_BY_ID: (id: string) => `/shareholders/${encodeSegment(id)}/draft`,
   SUBMIT: (id: string) => `/shareholders/${encodeSegment(id)}/submit`,

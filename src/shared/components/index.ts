@@ -14,6 +14,7 @@ export * from './Textarea';
 export * from './Modal';
 export * from './Card';
 export * from './Table';
+export * from './RowActionsMenu';
 export * from './LoginHeader';
 export * from './DatePicker';
 export * from './MultiSelect';

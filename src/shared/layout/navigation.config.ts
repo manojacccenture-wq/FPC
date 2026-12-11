@@ -1,10 +1,7 @@
 import {
   Users,
-  LayoutGrid,
-  FileText,
-  Sprout,
-  ClipboardCheck,
-  Coins,
+  Building2,
+  Briefcase,
 } from 'lucide-react';
 import type { RoleNavigationConfig } from './navigation.types';
 
@@ -55,6 +52,21 @@ export const NAVIGATION_CONFIG: Record<'TsfAdmin' | 'FpcAdmin', RoleNavigationCo
                 name: 'Master Catalog',
                 path: '/admin/catalog',
               },
+              {
+                id: 'tsf-stores',
+                name: 'Stores',
+                path: '/admin/stores',
+              },
+              {
+                id: 'tsf-buyers',
+                name: 'Buyers',
+                path: '/admin/buyers',
+              },
+              {
+                id: 'tsf-suppliers',
+                name: 'Suppliers',
+                path: '/admin/suppliers',
+              },
             ],
           },
         ],
@@ -86,34 +98,36 @@ export const NAVIGATION_CONFIG: Record<'TsfAdmin' | 'FpcAdmin', RoleNavigationCo
         label: 'Workspace',
         items: [
           {
-            id: 'fpc-dashboard',
-            name: 'Profile',
-            path: '/fpc/dashboard',
-            icon: LayoutGrid,
+            id: 'fpc-organization',
+            name: 'Organization',
+            icon: Building2,
+            defaultOpen: true,
+            subItems: [
+              { id: 'fpc-dashboard', name: 'Profile', path: '/fpc/dashboard' },
+              { id: 'fpc-register', name: 'Statutory Registration', path: '/fpc/register' },
+            ],
           },
           {
-            id: 'fpc-register',
-            name: 'Statutory Registration',
-            path: '/fpc/register',
-            icon: FileText,
+            id: 'fpc-members-community',
+            name: 'Members & Community',
+            icon: Users,
+            defaultOpen: true,
+            subItems: [
+              { id: 'fpc-farmers', name: 'Farmers', path: '/fpc/farmers' },
+              { id: 'fpc-shareholders', name: 'Shareholders', path: '/fpc/shareholders' },
+              { id: 'fpc-surveys', name: 'Baseline Surveys', path: '/fpc/surveys' },
+            ],
           },
           {
-            id: 'fpc-farmers',
-            name: 'Farmers',
-            path: '/fpc/farmers',
-            icon: Sprout,
-          },
-          {
-            id: 'fpc-surveys',
-            name: 'Baseline Surveys',
-            path: '/fpc/surveys',
-            icon: ClipboardCheck,
-          },
-          {
-            id: 'fpc-shareholders',
-            name: 'Shareholders',
-            path: '/fpc/shareholders',
-            icon: Coins,
+            id: 'fpc-business-operations',
+            name: 'Business Operations',
+            icon: Briefcase,
+            defaultOpen: true,
+            subItems: [
+              { id: 'fpc-stores', name: 'Store Management', path: '/fpc/stores' },
+              { id: 'fpc-buyers', name: 'Buyers', path: '/fpc/buyers' },
+              { id: 'fpc-suppliers', name: 'Suppliers', path: '/fpc/suppliers' },
+            ],
           },
         ],
       },

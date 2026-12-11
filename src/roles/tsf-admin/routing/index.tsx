@@ -48,6 +48,30 @@ const CatalogManagementPage = lazyWithRetry(
   () => import('../features/catalog/pages/CatalogManagementPage'),
   'CatalogManagementPage'
 );
+const StoreManagementPage = lazyWithRetry(
+  () => import('../../fpc-admin/features/stores/pages/StoreManagementPage'),
+  'TsfStoreManagementPage'
+);
+const StoreDetailsPage = lazyWithRetry(
+  () => import('../../fpc-admin/features/stores/pages/StoreDetailsPage'),
+  'TsfStoreDetailsPage'
+);
+const BuyersPage = lazyWithRetry(
+  () => import('../../fpc-admin/features/business-partners/pages/BuyersPage'),
+  'TsfBuyersPage'
+);
+const BuyerProfilePage = lazyWithRetry(
+  () => import('../../fpc-admin/features/business-partners/pages/BuyerProfilePage'),
+  'TsfBuyerProfilePage'
+);
+const SuppliersPage = lazyWithRetry(
+  () => import('../../fpc-admin/features/business-partners/pages/SuppliersPage'),
+  'TsfSuppliersPage'
+);
+const SupplierProfilePage = lazyWithRetry(
+  () => import('../../fpc-admin/features/business-partners/pages/SupplierProfilePage'),
+  'TsfSupplierProfilePage'
+);
 
 export const tsfAdminRoutes: RouteObject = {
   path: 'admin',
@@ -105,6 +129,30 @@ export const tsfAdminRoutes: RouteObject = {
     {
       path: 'catalog',
       element: <CatalogManagementPage />,
+    },
+    {
+      path: 'stores',
+      element: <StoreManagementPage readOnly basePath="/admin/stores" />,
+    },
+    {
+      path: 'stores/:storeId',
+      element: <StoreDetailsPage readOnly basePath="/admin/stores" />,
+    },
+    {
+      path: 'buyers',
+      element: <BuyersPage readOnly basePath="/admin/buyers" />,
+    },
+    {
+      path: 'buyers/:buyerId',
+      element: <BuyerProfilePage readOnly basePath="/admin/buyers" />,
+    },
+    {
+      path: 'suppliers',
+      element: <SuppliersPage readOnly basePath="/admin/suppliers" />,
+    },
+    {
+      path: 'suppliers/:supplierId',
+      element: <SupplierProfilePage readOnly basePath="/admin/suppliers" />,
     },
   ],
 };

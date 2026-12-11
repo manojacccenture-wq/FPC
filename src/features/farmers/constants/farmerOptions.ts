@@ -20,3 +20,10 @@ export const SOCIAL_CATEGORY_OPTIONS: SelectOption[] = [
   { value: '', label: 'Select category' },
   ...SOCIAL_CATEGORY_VALUES.map((value) => ({ value, label: value })),
 ];
+
+export const FARMER_STATUS_FILTER_OPTIONS: SelectOption[] = [
+  { value: 'All', label: 'All Statuses' },
+  { value: 'Draft', label: 'Draft' },
+  { value: 'Submitted', label: 'Submitted' },
+  { value: 'Approved', label: 'Approved' },
+];

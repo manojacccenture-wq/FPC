@@ -34,3 +34,17 @@ export const PAYMENT_MODE_OPTIONS: SelectOption[] = [
   { value: 'UPI', label: 'UPI / Digital Payment' },
   { value: 'CASH', label: 'Physical Cash' },
 ];
+
+export const SHAREHOLDER_ALLOTMENT_STATUS_OPTIONS: SelectOption[] = [
+  { value: 'All', label: 'All Allotment Statuses' },
+  { value: 'Draft', label: 'Draft' },
+  { value: 'Submitted', label: 'Submitted' },
+  { value: 'Approved', label: 'Approved' },
+];
+
+export const SHAREHOLDER_PAYMENT_STATUS_OPTIONS: SelectOption[] = [
+  { value: 'All', label: 'All Payment Statuses' },
+  { value: 'PendingVerification', label: 'Pending Verification' },
+  { value: 'Verified', label: 'Verified' },
+  { value: 'Rejected', label: 'Rejected' },
+];

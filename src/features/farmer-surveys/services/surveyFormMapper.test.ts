@@ -140,6 +140,8 @@ describe('survey form mapper — DTO round trip', () => {
       serialNo: 'SR-77',
       state: 'Odisha',
       district: 'Khordha',
+      stateCode: null,
+      districtCode: null,
       unitName: 'Unit 2',
       blockName: 'Block East',
       gramPanchayat: 'GP-One',
@@ -159,6 +161,7 @@ describe('survey form mapper — DTO round trip', () => {
       alliedActivities: fullSurveyDto.alliedActivities,
       licenses: fullSurveyDto.licenses,
       farmEquipments: fullSurveyDto.farmEquipments,
+      produceDetails: [],
       extensions: fullSurveyDto.extensions,
     });
   });

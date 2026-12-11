@@ -59,6 +59,8 @@ export interface FarmerDetailDto {
   occupation?: string | null;
   state?: string | null;
   district?: string | null;
+  stateCode?: number | null;
+  districtCode?: number | null;
   unitName?: string | null;
   blockName?: string | null;
   gramPanchayat?: string | null;
@@ -100,6 +102,8 @@ export interface SaveFarmerDraftRequestDto {
   occupation?: string | null;
   state?: string | null;
   district?: string | null;
+  stateCode?: number | null;
+  districtCode?: number | null;
   unitName?: string | null;
   blockName?: string | null;
   gramPanchayat?: string | null;
@@ -133,6 +137,8 @@ export interface AmendApprovedFarmerRequestDto {
   occupation?: string | null;
   state?: string | null;
   district?: string | null;
+  stateCode?: number | null;
+  districtCode?: number | null;
   unitName?: string | null;
   blockName?: string | null;
   gramPanchayat?: string | null;

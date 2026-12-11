@@ -300,6 +300,8 @@ const SurveyWizardForm: React.FC<SurveyWizardFormProps> = ({ surveyId, survey, s
 
       <SurveySectionWorkspace
         control={control}
+        setValue={setValue}
+        errors={errors}
         activeSectionId={activeSectionId}
         onSelectSection={setActiveSectionId}
         readOnly={readOnly}
