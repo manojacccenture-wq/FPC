@@ -30,6 +30,7 @@ export interface FarmersTableCardProps {
   onPageChange: (page: number) => void;
   onPageSizeChange: (size: number) => void;
   onEditOrView: (id: string) => void;
+  onRowClick?: (id: string) => void;
   onOpenSurveys: (farmerId: string) => void;
   onDeleteDraft: (farmer: FarmerDto) => void;
   onDeleteApproved: (farmer: FarmerDto) => void;
@@ -50,6 +51,7 @@ export const FarmersTableCard: React.FC<FarmersTableCardProps> = ({
   onPageChange,
   onPageSizeChange,
   onEditOrView,
+  onRowClick,
   onOpenSurveys,
   onDeleteDraft,
   onDeleteApproved,
@@ -193,6 +195,7 @@ export const FarmersTableCard: React.FC<FarmersTableCardProps> = ({
         columns={columns}
         getRowKey={(farmer) => farmer.id}
         isLoading={isLoading}
+        onRowClick={onRowClick ? (farmer) => onRowClick(farmer.id) : undefined}
         loadingState="Loading farmers..."
         emptyState="No farmer records found for this FPC yet."
         footer={

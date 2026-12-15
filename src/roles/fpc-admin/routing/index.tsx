@@ -84,6 +84,30 @@ const SupplierProfilePage = lazyWithRetry(
   () => import('../features/business-partners/pages/SupplierProfilePage'),
   'SupplierProfilePage'
 );
+const ProducePurchasePage = lazyWithRetry(
+  () => import('../../../features/procurement/pages/ProducePurchasePage'),
+  'ProducePurchasePage'
+);
+const ProcurementApprovalsPage = lazyWithRetry(
+  () => import('../../../features/procurement/pages/ProcurementApprovalsPage'),
+  'ProcurementApprovalsPage'
+);
+const FarmerFinancePage = lazyWithRetry(
+  () => import('../../../features/procurement/pages/FarmerFinancePage'),
+  'FarmerFinancePage'
+);
+const EnterProduceSalePage = lazyWithRetry(
+  () => import('../../../features/sales/pages/EnterProduceSalePage'),
+  'EnterProduceSalePage'
+);
+const ReviewBuyerOrderPage = lazyWithRetry(
+  () => import('../../../features/sales/pages/ReviewBuyerOrderPage'),
+  'ReviewBuyerOrderPage'
+);
+const SalesOrderDocumentPage = lazyWithRetry(
+  () => import('../../../features/sales/pages/SalesOrderDocumentPage'),
+  'SalesOrderDocumentPage'
+);
 
 export const fpcAdminRoutes: RouteObject = {
   path: 'fpc',
@@ -255,6 +279,54 @@ export const fpcAdminRoutes: RouteObject = {
       element: (
         <RoleGuard allowedRoles={['FpcAdmin']} fallbackUrl="/fpc/dashboard">
           <SupplierFormPage />
+        </RoleGuard>
+      ),
+    },
+    {
+      path: 'procurement',
+      element: (
+        <RoleGuard allowedRoles={['FpcAdmin']} fallbackUrl="/fpc/dashboard">
+          <ProcurementApprovalsPage />
+        </RoleGuard>
+      ),
+    },
+    {
+      path: 'procurement/new',
+      element: (
+        <RoleGuard allowedRoles={['FpcAdmin']} fallbackUrl="/fpc/dashboard">
+          <ProducePurchasePage />
+        </RoleGuard>
+      ),
+    },
+    {
+      path: 'farmers/:farmerId/finance',
+      element: (
+        <RoleGuard allowedRoles={['FpcAdmin']} fallbackUrl="/fpc/dashboard">
+          <FarmerFinancePage />
+        </RoleGuard>
+      ),
+    },
+    {
+      path: 'sales/orders/new',
+      element: (
+        <RoleGuard allowedRoles={['FpcAdmin']} fallbackUrl="/fpc/dashboard">
+          <EnterProduceSalePage />
+        </RoleGuard>
+      ),
+    },
+    {
+      path: 'sales/orders/:orderId/review',
+      element: (
+        <RoleGuard allowedRoles={['FpcAdmin']} fallbackUrl="/fpc/dashboard">
+          <ReviewBuyerOrderPage />
+        </RoleGuard>
+      ),
+    },
+    {
+      path: 'sales/orders/:orderId/document',
+      element: (
+        <RoleGuard allowedRoles={['FpcAdmin']} fallbackUrl="/fpc/dashboard">
+          <SalesOrderDocumentPage />
         </RoleGuard>
       ),
     },

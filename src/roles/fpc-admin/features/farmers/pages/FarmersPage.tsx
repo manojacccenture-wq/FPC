@@ -106,6 +106,7 @@ export const FarmersPage: React.FC = () => {
         onPageChange={setPage}
         onPageSizeChange={changePageSize}
         onEditOrView={(id) => navigate(`/fpc/farmers/${id}`)}
+        onRowClick={(id) => navigate(`/fpc/farmers/${id}/finance`)}
         onOpenSurveys={(farmerId) => navigate(`/fpc/surveys?farmerId=${farmerId}`)}
         onDeleteDraft={setOptionBTarget}
         onDeleteApproved={setOptionATarget}

@@ -29,5 +29,12 @@ export * from './ConfirmationModal';
 export * from './wizard';
 export * from './identity';
 export * from './security';
+export * from './MoneyValue';
+export * from './StatusBadge';
+export * from './PageHeader';
+export * from './TabNav';
+export * from './StatCard';
+export * from './SegmentedChoice';
+export * from './AmountInWords';
 
 

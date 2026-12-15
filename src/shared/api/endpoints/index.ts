@@ -11,4 +11,5 @@ export * from './catalog.endpoints';
 export * from './locations.endpoints';
 export * from './stores.endpoints';
 export * from './businessPartners.endpoints';
+export * from './sales.endpoints';
 

@@ -5,6 +5,8 @@ export const TAG_TYPES = {
   Auth: 'Auth',
   Tenant: 'Tenant',
   Farmer: 'Farmer',
+  FarmerLedger: 'FarmerLedger',
+  Withdrawal: 'Withdrawal',
   FarmerSurvey: 'FarmerSurvey',
   Shareholder: 'Shareholder',
   PersonIdentity: 'PersonIdentity',
@@ -22,6 +24,8 @@ export const TAG_TYPES = {
   BusinessPartner: 'BusinessPartner',
   Buyer: 'Buyer',
   Supplier: 'Supplier',
+  SalesOrder: 'SalesOrder',
+  SalesProductSku: 'SalesProductSku',
 } as const;
 
 export type TagType = (typeof TAG_TYPES)[keyof typeof TAG_TYPES];

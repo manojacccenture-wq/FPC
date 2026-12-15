@@ -127,6 +127,8 @@ export const NAVIGATION_CONFIG: Record<'TsfAdmin' | 'FpcAdmin', RoleNavigationCo
               { id: 'fpc-stores', name: 'Store Management', path: '/fpc/stores' },
               { id: 'fpc-buyers', name: 'Buyers', path: '/fpc/buyers' },
               { id: 'fpc-suppliers', name: 'Suppliers', path: '/fpc/suppliers' },
+              { id: 'fpc-procurement', name: 'Produce Purchases', path: '/fpc/procurement' },
+              { id: 'fpc-buyer-sales', name: 'Buyer Buy Commodity', path: '/fpc/sales/orders/new' },
             ],
           },
         ],
