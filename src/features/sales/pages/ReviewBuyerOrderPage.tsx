@@ -33,11 +33,11 @@ export function ReviewBuyerOrderPage() {
   const handleSubmit = async () => {
     setSubmitError(null);
     try {
-      await submitOrder({
+      const response = await submitOrder({
         id: order.id,
         body: { idempotencyKey: idempotencyKeyRef.current },
       }).unwrap();
-      navigate(`/fpc/sales/orders/${order.id}/document`);
+      navigate(`/fpc/sales/orders/${response.orderId}/document`);
     } catch (err: unknown) {
       setSubmitError(
         (err as { data?: { message?: string } })?.data?.message ??

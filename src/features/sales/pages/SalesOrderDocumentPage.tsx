@@ -1,5 +1,5 @@
 import { useNavigate, useParams } from 'react-router-dom';
-import { Alert, Button, Modal, PageLoadingFallback } from '../../../shared/components';
+import { Alert, Button, PageHeader, PageLoadingFallback } from '../../../shared/components';
 import { useGetSalesOrderDocumentQuery } from '../api/salesApi';
 import { SalesOrderDocument } from '../components/document/SalesOrderDocument';
 
@@ -11,7 +11,7 @@ export function SalesOrderDocumentPage() {
     skip: !orderId,
   });
 
-  const handleClose = () => {
+  const handleBack = () => {
     navigate('/fpc/sales/orders/new');
   };
 
@@ -20,7 +20,7 @@ export function SalesOrderDocumentPage() {
     return (
       <div className="space-y-4">
         <Alert tone="danger">Purchase Order document could not be loaded.</Alert>
-        <Button variant="secondary" onClick={handleClose}>
+        <Button variant="secondary" onClick={handleBack}>
           Back to Enter produce sale
         </Button>
       </div>
@@ -28,14 +28,18 @@ export function SalesOrderDocumentPage() {
   }
 
   return (
-    <Modal
-      isOpen
-      onClose={handleClose}
-      title="Purchase Order Created Successfully"
-      size="xl"
-    >
-      <SalesOrderDocument document={doc} onClose={handleClose} />
-    </Modal>
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Agri Business"
+        title="Purchase Order"
+        description={`Purchase Order ${doc.order.orderNumber} for ${doc.order.buyerNameSnapshot}.`}
+      />
+      <SalesOrderDocument
+        document={doc}
+        onClose={handleBack}
+        closeLabel="Back to Enter produce sale"
+      />
+    </div>
   );
 }
 

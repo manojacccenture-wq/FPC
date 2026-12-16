@@ -40,13 +40,14 @@ export function EnterProduceSalePage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const editOrderId = searchParams.get('orderId');
+  const preselectedBuyerId = searchParams.get('buyerId') ?? '';
 
   const { data: existingDraft } = useGetSalesOrderByIdQuery(editOrderId ?? '', {
     skip: !editOrderId,
   });
 
   const [header, setHeader] = useState<SalesOrderHeaderState>(() => ({
-    buyerId: existingDraft?.buyerId ?? '',
+    buyerId: existingDraft?.buyerId ?? preselectedBuyerId,
     dispatchStoreId: existingDraft?.dispatchStoreId ?? '',
     orderDate: existingDraft?.orderDate ?? getTodayIso(),
     remarks: existingDraft?.remarks ?? '',

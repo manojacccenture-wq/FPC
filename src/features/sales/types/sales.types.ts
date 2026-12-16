@@ -123,10 +123,29 @@ export interface SalesDocumentFpcDto {
   phone: string;
 }
 
+export interface SalesStockReservationLineDto {
+  lineId: string;
+  commodityId: string;
+  productName: string;
+  sku: string;
+  gradeLabel: string;
+  reservedQuantityKg: number;
+  status: string;
+}
+
+export interface SalesOrderStockReservationSummaryDto {
+  storeId: string;
+  storeName: string;
+  activeReservationCount: number;
+  activeReservedQuantityKg: number;
+  lines: SalesStockReservationLineDto[];
+}
+
 export interface SalesDocumentDto {
   documentTitle: string;
   order: SalesOrderDetailDto;
   seller: SalesDocumentFpcDto;
+  stockReservations?: SalesOrderStockReservationSummaryDto | null;
 }
 
 export interface SubmitSalesOrderResponse {

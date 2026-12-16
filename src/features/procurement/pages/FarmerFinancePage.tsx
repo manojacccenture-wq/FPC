@@ -7,9 +7,10 @@ import {
   Card,
   MoneyValue,
   PageHeader,
+  ProfilePageLayout,
+  ProfileTabs,
   StatCard,
   StatCardGrid,
-  TabNav,
 } from '../../../shared/components';
 import { useGetFarmerDetailByIdQuery } from '../../farmers/api/farmersApi';
 import {
@@ -193,59 +194,62 @@ export function FarmerFinancePage() {
   };
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        eyebrow="Individual Record"
-        title="Farmer individual overview"
-        description={`${balance?.farmerFullName ?? farmerDetail?.fullName ?? 'Farmer Account'} · ${balance?.farmerMemberCode ?? farmerDetail?.memberCode ?? farmerId}`}
-        actions={
-          <>
-            <Link to={`/fpc/farmers/${farmerId}/acknowledgement`}>
-              <Button variant="secondary">View registration A4</Button>
-            </Link>
-            <Link to={`/fpc/procurement/new?farmerId=${encodeURIComponent(farmerId)}`}>
-              <Button variant="primary" leftIcon={<Plus className="h-4 w-4" />}>
-                New Purchase
+    <ProfilePageLayout
+      header={
+        <PageHeader
+          eyebrow="Individual Record"
+          title="Farmer individual overview"
+          description={`${balance?.farmerFullName ?? farmerDetail?.fullName ?? 'Farmer Account'} · ${balance?.farmerMemberCode ?? farmerDetail?.memberCode ?? farmerId}`}
+          actions={
+            <>
+              <Link to={`/fpc/farmers/${farmerId}/acknowledgement`}>
+                <Button variant="secondary">View registration A4</Button>
+              </Link>
+              <Link to={`/fpc/procurement/new?farmerId=${encodeURIComponent(farmerId)}`}>
+                <Button variant="primary" leftIcon={<Plus className="h-4 w-4" />}>
+                  New Purchase
+                </Button>
+              </Link>
+              <Button variant="outline" onClick={() => setCreateOpen(true)}>
+                New withdrawal request
               </Button>
-            </Link>
-            <Button variant="outline" onClick={() => setCreateOpen(true)}>
-              New withdrawal request
-            </Button>
-          </>
-        }
-      />
-
-      {feedback && <Alert tone={feedback.tone}>{feedback.message}</Alert>}
-
-      <StatCardGrid columns={5}>
-        <StatCard label="Posted balance" value={<MoneyValue amount={balance?.postedBalance ?? 0} />} />
-        <StatCard
-          label="Active holds"
-          value={<MoneyValue amount={balance?.activeHolds ?? 0} />}
-          valueClassName="text-amber-700"
+            </>
+          }
         />
-        <StatCard
-          label="Available balance"
-          value={<MoneyValue amount={balance?.availableBalance ?? 0} />}
-          valueClassName="text-brand"
+      }
+      notice={feedback && <Alert tone={feedback.tone}>{feedback.message}</Alert>}
+      metrics={
+        <StatCardGrid columns={5}>
+          <StatCard label="Posted balance" value={<MoneyValue amount={balance?.postedBalance ?? 0} />} />
+          <StatCard
+            label="Active holds"
+            value={<MoneyValue amount={balance?.activeHolds ?? 0} />}
+            valueClassName="text-amber-700"
+          />
+          <StatCard
+            label="Available balance"
+            value={<MoneyValue amount={balance?.availableBalance ?? 0} />}
+            valueClassName="text-brand"
+          />
+          <StatCard label="Approved purchases" value={balance?.approvedPurchasesCount ?? 0} />
+          <StatCard label="Pending settlements" value={balance?.pendingSettlementsCount ?? 0} />
+        </StatCardGrid>
+      }
+      tabs={
+        <ProfileTabs<FinanceTab>
+          ariaLabel="Farmer finance sections"
+          activeKey={tab}
+          onChange={setTab}
+          items={[
+            { key: 'overview', label: 'Profile' },
+            { key: 'transactions', label: 'Transactions' },
+            { key: 'ledger', label: 'Account ledger' },
+            { key: 'withdrawals', label: 'Withdrawals' },
+            { key: 'bankAccounts', label: 'Bank accounts' },
+          ]}
         />
-        <StatCard label="Approved purchases" value={balance?.approvedPurchasesCount ?? 0} />
-        <StatCard label="Pending settlements" value={balance?.pendingSettlementsCount ?? 0} />
-      </StatCardGrid>
-
-      <TabNav<FinanceTab>
-        ariaLabel="Farmer finance sections"
-        activeKey={tab}
-        onChange={setTab}
-        items={[
-          { key: 'overview', label: 'Profile' },
-          { key: 'transactions', label: 'Transactions' },
-          { key: 'ledger', label: 'Account ledger' },
-          { key: 'withdrawals', label: 'Withdrawals' },
-          { key: 'bankAccounts', label: 'Bank accounts' },
-        ]}
-      />
-
+      }
+    >
       {tab === 'overview' && (
         isFarmerLoading ? (
           <Card className="p-8 text-center text-sm text-secondary">
@@ -309,7 +313,7 @@ export function FarmerFinancePage() {
         onChangePaidUtr={(utr) => setPaidDialog((prev) => ({ ...prev, utr }))}
         onSubmitPaid={handleMarkPaid}
       />
-    </div>
+    </ProfilePageLayout>
   );
 }
 

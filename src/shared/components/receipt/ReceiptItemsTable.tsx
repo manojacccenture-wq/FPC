@@ -1,26 +1,12 @@
-import { Badge, MoneyValue, Table, type TableColumn } from '../../../../shared/components';
-import { formatIndianCurrency } from '../../../../shared/utils/money';
-import { formatQuantity, formatRateUnit } from '../../../../shared/utils/units';
-import type { PurchaseVoucherLineDto } from '../../types/procurement.types';
+import { Badge, MoneyValue, Table, type TableColumn } from '../index';
+import { formatIndianCurrency } from '../../utils/money';
+import type { ReceiptLineItemModel } from './receipt.types';
 
 interface ReceiptItemsTableProps {
-  lines: ReadonlyArray<PurchaseVoucherLineDto>;
+  lines: ReadonlyArray<ReceiptLineItemModel>;
 }
 
-const CATEGORY_LABELS: Record<string, string> = {
-  PRODUCE: 'Produce',
-  PROCESSED_PRODUCT: 'Processed',
-  LIVESTOCK_PRODUCT: 'Livestock',
-  INPUT_SUPPLY: 'Input Supply',
-  SERVICE_EQUIPMENT: 'Service',
-  Produce: 'Produce',
-  ProcessedProduct: 'Processed',
-  LivestockProduct: 'Livestock',
-  InputSupply: 'Input Supply',
-  ServiceEquipment: 'Service',
-};
-
-const receiptColumns: TableColumn<PurchaseVoucherLineDto>[] = [
+const receiptColumns: TableColumn<ReceiptLineItemModel>[] = [
   {
     id: 'sl',
     header: 'SL.',
@@ -33,8 +19,10 @@ const receiptColumns: TableColumn<PurchaseVoucherLineDto>[] = [
     header: 'PRODUCT DESCRIPTION',
     cell: (line) => (
       <div>
-        <p className="font-semibold text-primary">{line.commodityName}</p>
-        <p className="text-[11px] text-secondary">Per {formatRateUnit(line.enteredUnit)}</p>
+        <p className="font-semibold text-primary">{line.description}</p>
+        {line.descriptionMeta && (
+          <p className="text-[11px] text-secondary">{line.descriptionMeta}</p>
+        )}
       </div>
     ),
   },
@@ -42,9 +30,9 @@ const receiptColumns: TableColumn<PurchaseVoucherLineDto>[] = [
     id: 'category',
     header: 'CATEGORY',
     cell: (line) =>
-      line.commodityCategory ? (
+      line.categoryLabel ? (
         <Badge variant="brand" size="sm">
-          {CATEGORY_LABELS[line.commodityCategory] ?? line.commodityCategory}
+          {line.categoryLabel}
         </Badge>
       ) : (
         <span className="text-xs text-secondary">—</span>
@@ -55,7 +43,7 @@ const receiptColumns: TableColumn<PurchaseVoucherLineDto>[] = [
     header: 'QUANTITY',
     align: 'right',
     tone: 'strong',
-    cell: (line) => formatQuantity(line.enteredQuantity, line.enteredUnit),
+    cell: (line) => line.quantity,
   },
   {
     id: 'rate',
@@ -84,7 +72,7 @@ const receiptColumns: TableColumn<PurchaseVoucherLineDto>[] = [
     align: 'right',
     cell: (line) => (
       <MoneyValue
-        amount={line.lineTotalAmount}
+        amount={line.totalAmount}
         stripZeroDecimals
         className="font-bold text-brand"
       />
@@ -95,7 +83,7 @@ const receiptColumns: TableColumn<PurchaseVoucherLineDto>[] = [
 export function ReceiptItemsTable({ lines }: ReceiptItemsTableProps) {
   return (
     <Table
-      ariaLabel="Receipt commodity line items"
+      ariaLabel="Receipt line items"
       data={lines}
       columns={receiptColumns}
       getRowKey={(line) => line.id}

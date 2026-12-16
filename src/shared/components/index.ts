@@ -36,5 +36,7 @@ export * from './TabNav';
 export * from './StatCard';
 export * from './SegmentedChoice';
 export * from './AmountInWords';
+export * from './print/PrintPortal';
+export * from './profile';
 
 

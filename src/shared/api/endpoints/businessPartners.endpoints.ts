@@ -21,6 +21,10 @@ export const BUYER_ENDPOINTS = {
   LIST: '/buyers',
   BY_ID: (id: string) => `/buyers/${encodeSegment(id)}`,
   STATUS: (id: string) => `/buyers/${encodeSegment(id)}/status`,
+  OVERVIEW: (id: string) => `/buyers/${encodeSegment(id)}/overview`,
+  LEDGER: (id: string) => `/buyers/${encodeSegment(id)}/ledger`,
+  OUTSTANDING_DUES: (id: string) => `/buyers/${encodeSegment(id)}/outstanding-dues`,
+  PAYMENTS: (id: string) => `/buyers/${encodeSegment(id)}/payments`,
 } as const;
 
 export const SUPPLIER_ENDPOINTS = {

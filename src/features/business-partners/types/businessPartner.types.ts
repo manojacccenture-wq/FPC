@@ -217,3 +217,114 @@ export interface RevealMobileResponseDto {
   businessPartnerId: string;
   mobileNumber: string;
 }
+
+export type BuyerPaymentMethod = 'Cash' | 'Upi' | 'BankTransfer';
+
+export interface RecordBuyerPaymentRequest {
+  amount: number;
+  paymentDate?: string;
+  paymentMethod: BuyerPaymentMethod;
+  referenceNumber?: string | null;
+  notes?: string | null;
+  salesOrderId?: string | null;
+}
+
+export interface BuyerRecentSaleDto {
+  salesOrderId: string;
+  orderNumber: string;
+  orderDate: string;
+  dueDate: string;
+  status: string;
+  grandTotalAmount: number;
+  receivedAmount: number;
+  outstandingAmount: number;
+  isOverdue: boolean;
+}
+
+export interface BuyerLedgerEntryDto {
+  id: string;
+  entryDate: string;
+  entryType: 'Debit' | 'Credit';
+  referenceType: string;
+  referenceId: string;
+  referenceNumber: string;
+  description: string;
+  debitAmount: number;
+  creditAmount: number;
+  runningBalance: number;
+}
+
+export interface BuyerFinanceOverviewDto {
+  buyerId: string;
+  openBalance: number;
+  overdueAmount: number;
+  notYetDueAmount: number;
+  creditLimit: number;
+  creditUtilizationPercent: number;
+  paymentTermsDays: number;
+  totalInvoiced: number;
+  totalPaid: number;
+  openInvoicesCount: number;
+  overdueInvoicesCount: number;
+  lastPaymentDate?: string | null;
+  lastPaymentAmount?: number | null;
+  recentSale?: BuyerRecentSaleDto | null;
+  recentActivity: BuyerLedgerEntryDto[];
+}
+
+export interface BuyerLedgerDto {
+  buyerId: string;
+  fromDate?: string | null;
+  toDate?: string | null;
+  openingBalance: number;
+  closingBalance: number;
+  totalDebit: number;
+  totalCredit: number;
+  entries: BuyerLedgerEntryDto[];
+}
+
+export interface BuyerOutstandingInvoiceDto {
+  salesOrderId: string;
+  orderNumber: string;
+  orderDate: string;
+  dueDate: string;
+  status: string;
+  grandTotalAmount: number;
+  receivedAmount: number;
+  outstandingAmount: number;
+  daysOverdue: number;
+  duesStatus: string;
+}
+
+export interface BuyerOutstandingDuesDto {
+  buyerId: string;
+  asOfDate: string;
+  totalOutstanding: number;
+  totalOverdue: number;
+  totalNotYetDue: number;
+  openInvoicesCount: number;
+  overdueInvoicesCount: number;
+  items: BuyerOutstandingInvoiceDto[];
+}
+
+export interface BuyerPaymentAllocationDto {
+  salesOrderId: string;
+  orderNumber: string;
+  dueDate: string;
+  allocatedAmount: number;
+  outstandingAfter: number;
+}
+
+export interface BuyerPaymentReceiptDto {
+  paymentId: string;
+  buyerId: string;
+  paymentNumber: string;
+  paymentDate: string;
+  amount: number;
+  paymentMethod: BuyerPaymentMethod;
+  referenceNumber?: string | null;
+  notes?: string | null;
+  openBalanceAfter: number;
+  createdAtUtc: string;
+  allocations: BuyerPaymentAllocationDto[];
+}
