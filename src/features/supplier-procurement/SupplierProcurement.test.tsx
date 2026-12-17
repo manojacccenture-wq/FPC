@@ -1,0 +1,543 @@
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { configureStore } from '@reduxjs/toolkit';
+import {
+  ProductCard,
+  QuantityStepper,
+  ReceiveQuantityTable,
+} from '../../shared/components';
+import { PurchaseOrderTable } from './components/orders/PurchaseOrderTable';
+import cartReducer, {
+  addCartItem,
+  clearCart,
+  decrementCartItem,
+  incrementCartItem,
+  setCartItemQuantity,
+} from './store/cartSlice';
+import type {
+  CartItemState,
+  PurchaseOrderDocumentDto,
+  PurchaseOrderListItemDto,
+} from './types/supplierProcurement.types';
+import { computeLineTaxBreakdown } from '../../shared/utils/tax';
+import { taxConfigSchema } from '../../roles/tsf-admin/features/catalog/schemas/taxConfig.schema';
+import {
+  addBatchSchema,
+  inputProductSchema,
+  linkSupplierSchema,
+} from './schemas/inputCatalogue.schema';
+import {
+  computeCartTotals,
+  formatGstPercent,
+  formatUnitQuantity,
+  purchaseOrderStatusLabel,
+} from './utils/supplierProcurement.utils';
+import { mapPurchaseOrderDocumentToReceipt } from './utils/purchaseOrderReceiptModel';
+import { goodsReceiptSchema } from './schemas/goodsReceipt.schema';
+import { purchaseOrderCheckoutSchema } from './schemas/purchaseOrder.schema';
+import { amountToIndianWords } from './utils/numberToIndianWords';
+
+const makeItem = (overrides: Partial<CartItemState> = {}): CartItemState => ({
+  productId: 'p1',
+  name: 'Paddy seed MTU-1010',
+  category: 'Seeds',
+  packDescription: 'Per kg',
+  sku: 'SEED-MTU-1010',
+  unit: 'kg',
+  unitPrice: 52,
+  gstPercentage: 0,
+  gstConfigured: true,
+  availableQuantity: 10,
+  supplierId: 'sup-1',
+  supplierCode: 'SUP-001',
+  supplierName: 'Utkal Agro Inputs Pvt Ltd',
+  supplierSku: 'SEED-MTU-1010',
+  quantity: 3,
+  ...overrides,
+});
+
+const makeOrder = (overrides: Partial<PurchaseOrderListItemDto> = {}): PurchaseOrderListItemDto => ({
+  id: 'po-1',
+  poNumber: 'PO-2026-0005',
+  orderDate: '2026-12-11',
+  supplierCode: 'SUP-001',
+  supplierName: 'Utkal Agro Inputs Pvt Ltd',
+  storeCode: 'STR-01',
+  storeName: 'Main FPC Store & Agro Centre (Keonjhar)',
+  storeLocation: 'Keonjhar, Odisha',
+  grandTotalAmount: 156,
+  expectedDeliveryDate: '2026-12-18',
+  status: 'PendingDelivery',
+  hasOutstanding: true,
+  ...overrides,
+});
+
+describe('supplier procurement cart and calculations', () => {
+  it('adds items, clamps quantity to available stock, and clears cart', () => {
+    let state = cartReducer(undefined, { type: 'init' });
+    state = cartReducer(state, addCartItem(makeItem({ quantity: 1 })));
+    expect(state.items).toHaveLength(1);
+    expect(state.items[0].quantity).toBe(1);
+
+    state = cartReducer(state, addCartItem(makeItem({ quantity: 50 })));
+    expect(state.items[0].quantity).toBe(10);
+
+    state = cartReducer(state, incrementCartItem('p1'));
+    expect(state.items[0].quantity).toBe(10);
+
+    state = cartReducer(state, setCartItemQuantity({ productId: 'p1', quantity: 4 }));
+    expect(state.items[0].quantity).toBe(4);
+
+    state = cartReducer(state, decrementCartItem('p1'));
+    expect(state.items[0].quantity).toBe(3);
+
+    state = cartReducer(state, setCartItemQuantity({ productId: 'p1', quantity: 0 }));
+    expect(state.items).toEqual([]);
+
+    state = cartReducer(state, addCartItem(makeItem()));
+    state = cartReducer(state, clearCart());
+    expect(state.items).toEqual([]);
+  });
+
+  it('computes subtotal, GST, and grand total with financial rounding', () => {
+    const totals = computeCartTotals([
+      makeItem(),
+      makeItem({
+        productId: 'p2',
+        name: 'DAP fertiliser',
+        category: 'Fertiliser',
+        unit: 'bag',
+        unitPrice: 1350,
+        gstPercentage: 5,
+        quantity: 2,
+      }),
+    ]);
+
+    expect(totals.totalItems).toBe(2);
+    expect(totals.totalUnits).toBe(5);
+    expect(totals.subtotalAmount).toBe(2856);
+    expect(totals.totalGstAmount).toBe(135);
+    expect(totals.grandTotalAmount).toBe(2991);
+    expect(totals.lines[0].lineTotalAmount).toBe(156);
+  });
+
+  it('formats unit quantities, GST labels, and statuses', () => {
+    expect(formatUnitQuantity(3, 'kg')).toBe('3 kg');
+    expect(formatUnitQuantity(1.5, 'litre')).toBe('1.5 litre');
+    expect(formatGstPercent(5, true)).toBe('GST 5%');
+    expect(formatGstPercent(0, false)).toBe('GST not configured');
+    expect(purchaseOrderStatusLabel('PendingDelivery')).toBe('Pending Delivery');
+    expect(purchaseOrderStatusLabel('PartiallyReceived')).toBe('Partially Received');
+    expect(amountToIndianWords(156)).toBe('Rupees One Hundred Fifty Six Only');
+  });
+});
+
+describe('supplier procurement shared components', () => {
+  it('enforces quantity stepper boundaries', () => {
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <QuantityStepper value={0} min={0} max={3} onChange={onChange} ariaLabel="Quantity" />
+    );
+    expect(screen.getByLabelText('Decrease quantity')).toBeDisabled();
+    fireEvent.click(screen.getByLabelText('Increase quantity'));
+    expect(onChange).toHaveBeenCalledWith(1);
+
+    rerender(<QuantityStepper value={3} min={0} max={3} onChange={onChange} ariaLabel="Quantity" />);
+    expect(screen.getByLabelText('Increase quantity')).toBeDisabled();
+    fireEvent.click(screen.getByLabelText('Decrease quantity'));
+    expect(onChange).toHaveBeenCalledWith(2);
+  });
+
+  it('renders a product card with availability, price, GST and cart state', () => {
+    const onAdd = vi.fn();
+    render(
+      <ProductCard
+        product={{
+          productId: 'p1',
+          name: 'Paddy seed MTU-1010',
+          category: 'Seeds',
+          packDescription: 'Per kg',
+          unit: 'kg',
+          unitPrice: 52,
+          gstPercentage: 0,
+          gstConfigured: true,
+          availableQuantity: 776,
+          supplierName: 'Utkal Agro Inputs Pvt Ltd',
+          batchNumber: 'MTU-1010-2610',
+          expiryDate: '2027-06-30',
+        }}
+        categoryLabel="Seeds"
+        gstLabel="GST 0%"
+        quantityInCart={0}
+        onAdd={onAdd}
+        onIncrement={vi.fn()}
+        onDecrement={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('Paddy seed MTU-1010')).toBeInTheDocument();
+    expect(screen.getByText('776 kg available')).toBeInTheDocument();
+    expect(screen.getByText('GST 0%')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '+ Add' }));
+    expect(onAdd).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders list orders with Receive only when outstanding exists', () => {
+    const onReceive = vi.fn();
+    render(
+      <PurchaseOrderTable
+        orders={[
+          makeOrder(),
+          makeOrder({
+            id: 'po-2',
+            poNumber: 'PO-2026-0004',
+            status: 'Received',
+            hasOutstanding: false,
+          }),
+        ]}
+        isLoading={false}
+        onView={vi.fn()}
+        onReceive={onReceive}
+      />
+    );
+
+    expect(screen.getByText('PO-2026-0005')).toBeInTheDocument();
+    expect(screen.getByText('PO-2026-0004')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Receive' })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Receive' }));
+    expect(onReceive).toHaveBeenCalledWith(expect.objectContaining({ id: 'po-1' }));
+  });
+
+  it('renders receive quantity table and reports input changes', () => {
+    const onChange = vi.fn();
+    render(
+      <ReceiveQuantityTable
+        rows={[
+          {
+            lineId: 'l1',
+            productName: 'Paddy seed MTU-1010',
+            packDescription: 'Per kg',
+            ordered: 3,
+            unit: 'kg',
+            received: 0,
+            remaining: 3,
+            receivingNow: 0,
+          },
+        ]}
+        onChange={onChange}
+      />
+    );
+
+    expect(screen.getByText('Paddy seed MTU-1010')).toBeInTheDocument();
+    expect(screen.getByText('0 kg')).toBeInTheDocument();
+    const input = screen.getByLabelText('Receiving quantity for Paddy seed MTU-1010');
+    fireEvent.change(input, { target: { value: '2' } });
+    expect(onChange).toHaveBeenCalledWith('l1', 2);
+  });
+});
+
+describe('supplier procurement schemas and receipt model', () => {
+  it('validates checkout date ordering', () => {
+    const invalid = purchaseOrderCheckoutSchema.safeParse({
+      supplierId: 'sup-1',
+      storeId: 'store-1',
+      orderDate: '18-12-2026',
+      expectedDeliveryDate: '11-12-2026',
+      remarks: '',
+    });
+    expect(invalid.success).toBe(false);
+
+    const valid = purchaseOrderCheckoutSchema.safeParse({
+      supplierId: 'sup-1',
+      storeId: 'store-1',
+      orderDate: '11-12-2026',
+      expectedDeliveryDate: '18-12-2026',
+      remarks: 'Deliver at warehouse dock.',
+    });
+    expect(valid.success).toBe(true);
+  });
+
+  it('validates goods receipt challan and positive quantity', () => {
+    expect(
+      goodsReceiptSchema.safeParse({
+        deliveryChallanNumber: 'DC-53767',
+        receivingOfficer: 'Bijay Kumar Mohanty',
+        inspectionNotes: '',
+        lines: [{ purchaseOrderLineId: 'l1', receivingNow: 3 }],
+      }).success
+    ).toBe(true);
+
+    expect(
+      goodsReceiptSchema.safeParse({
+        deliveryChallanNumber: '',
+        receivingOfficer: '',
+        inspectionNotes: '',
+        lines: [{ purchaseOrderLineId: 'l1', receivingNow: 0 }],
+      }).success
+    ).toBe(false);
+  });
+
+  it('maps PO document DTO to the shared receipt model', () => {
+    const doc: PurchaseOrderDocumentDto = {
+      documentTitle: 'PURCHASE ORDER',
+      seller: {
+        fpcName: 'Green Valley Farmer Producer Company Ltd.',
+        registeredOffice: 'Plot No. 12, Keonjhar, Odisha',
+        cin: 'U01100OD2021PTC036512',
+        gstin: '21AAACG1234F1Z5',
+        pan: 'AAACG1234F',
+        email: 'office@greenvalleyfpc.in',
+        phone: '+919437004412',
+      },
+      order: {
+        id: 'po-1',
+        poNumber: 'PO-2026-0005',
+        financialYear: '2026',
+        status: 'PendingDelivery',
+        orderDate: '2026-12-11',
+        expectedDeliveryDate: '2026-12-18',
+        subtotalAmount: 156,
+        gstAmount: 0,
+        grandTotalAmount: 156,
+        grandTotalInWords: 'Rupees One Hundred Fifty Six Only',
+        remarks: 'Delivery at specified warehouse unloading dock.',
+        hasUnconfiguredTaxWarning: false,
+        supplier: {
+          id: 'sup-1',
+          code: 'SUP-001',
+          name: 'Utkal Agro Inputs Pvt Ltd',
+          gstin: '21AABCU1234A1Z5',
+          contactPerson: 'Anil Mishra',
+          phone: '06742550001',
+          address: 'Plot 44, Rasulgarh, Bhubaneswar, Odisha',
+          paymentTermsDays: 30,
+        },
+        store: {
+          id: 'store-1',
+          code: 'STR-01',
+          name: 'Main FPC Store & Agro Centre (Keonjhar)',
+          location: 'Keonjhar, Odisha',
+          address: 'Plot No. 12, Industrial Estate, Keonjhar, Odisha 758001',
+          managerName: 'Mamata Jena',
+          contactPhone: '+919437004412',
+        },
+        lines: [
+          {
+            id: 'line-1',
+            inputProductId: 'p1',
+            productName: 'Paddy seed MTU-1010',
+            category: 'Seeds',
+            packDescription: 'Per kg',
+            quantity: 3,
+            unit: 'kg',
+            unitPrice: 52,
+            gstPercentage: 0,
+            taxableAmount: 156,
+            gstAmount: 0,
+            lineTotalAmount: 156,
+            receivedQuantity: 0,
+            remainingQuantity: 3,
+            displayOrder: 1,
+          },
+        ],
+        receipts: [],
+        createdAtUtc: '2026-12-11T10:00:00Z',
+        createdByUserId: 'user-1',
+      },
+    };
+
+    const receipt = mapPurchaseOrderDocumentToReceipt(doc);
+    expect(receipt.header.documentTitle).toBe('PURCHASE ORDER');
+    expect(receipt.header.documentNumber).toBe('PO-2026-0005');
+    expect(receipt.header.statusLabel).toBe('Pending Delivery');
+    expect(receipt.parties[0].name).toBe('Utkal Agro Inputs Pvt Ltd');
+    expect(receipt.parties[1].footer).toContain('18-12-2026');
+    expect(receipt.lines[0].quantity).toBe('3 kg');
+    expect(receipt.lines[0].quantityMeta).toBe('Received: 0 kg');
+    expect(receipt.summary.amountInWords).toBe('Rupees One Hundred Fifty Six Only');
+    expect(receipt.summary.notes?.[0].title).toBe('Remarks / Instructions');
+    expect(receipt.footer.signatoryName).toBe('Green Valley Farmer Producer Company Ltd.');
+  });
+});
+
+describe('supplier procurement cart store', () => {
+  it('keeps cart items in a configured store', () => {
+    const store = configureStore({ reducer: { supplierProcurementCart: cartReducer } });
+    store.dispatch(addCartItem(makeItem()));
+    expect(store.getState().supplierProcurementCart.items).toHaveLength(1);
+  });
+});
+
+describe('input catalogue validation schemas', () => {
+  it('validates input product, supplier link, and batch forms', () => {
+    expect(
+      inputProductSchema.safeParse({
+        commodityId: '',
+        name: '',
+        category: 'Fertiliser',
+        unit: 'bag',
+        packDescription: '',
+        isActive: true,
+      }).success
+    ).toBe(false);
+
+    expect(
+      inputProductSchema.safeParse({
+        commodityId: 'c1',
+        name: 'Neem Coated Urea',
+        category: 'Fertiliser',
+        unit: 'bag',
+        packDescription: '45 kg Bag',
+        isActive: true,
+      }).success
+    ).toBe(true);
+
+    expect(
+      linkSupplierSchema.safeParse({
+        supplierId: 's1',
+        supplierSku: 'SUP-UREA',
+        unitPrice: 0,
+        isPreferred: true,
+      }).success
+    ).toBe(false);
+
+    expect(
+      linkSupplierSchema.safeParse({
+        supplierId: 's1',
+        supplierSku: 'SUP-UREA',
+        unitPrice: 266.5,
+        isPreferred: true,
+      }).success
+    ).toBe(true);
+
+    expect(
+      addBatchSchema.safeParse({
+        batchNumber: 'B-2026',
+        expiryDate: '',
+        availableQuantity: -1,
+      }).success
+    ).toBe(false);
+
+    expect(
+      addBatchSchema.safeParse({
+        batchNumber: 'B-2026',
+        expiryDate: '2027-06-30',
+        availableQuantity: 50,
+      }).success
+    ).toBe(true);
+  });
+});
+
+describe('centralized GST tax utilities and schema', () => {
+  it('computes intra-state CGST+SGST and inter-state IGST separately', () => {
+    const intra = computeLineTaxBreakdown({
+      quantity: 10,
+      unitPrice: 50,
+      cgstRatePercent: 2.5,
+      sgstRatePercent: 2.5,
+      igstRatePercent: 5,
+      supplyType: 'IntraState',
+      taxConfigured: true,
+    });
+    expect(intra.taxableAmount).toBe(500);
+    expect(intra.cgstAmount).toBe(12.5);
+    expect(intra.sgstAmount).toBe(12.5);
+    expect(intra.igstAmount).toBe(0);
+    expect(intra.totalGstAmount).toBe(25);
+    expect(intra.lineTotalAmount).toBe(525);
+
+    const inter = computeLineTaxBreakdown({
+      quantity: 10,
+      unitPrice: 50,
+      cgstRatePercent: 2.5,
+      sgstRatePercent: 2.5,
+      igstRatePercent: 5,
+      supplyType: 'InterState',
+      taxConfigured: true,
+    });
+    expect(inter.cgstAmount).toBe(0);
+    expect(inter.sgstAmount).toBe(0);
+    expect(inter.igstAmount).toBe(25);
+    expect(inter.lineTotalAmount).toBe(525);
+  });
+
+  it('validates GST config form ranges and effective dates', () => {
+    expect(
+      taxConfigSchema.safeParse({
+        commodityId: 'c1',
+        cgstRatePercent: 2.5,
+        sgstRatePercent: 2.5,
+        igstRatePercent: 5,
+        effectiveFromDate: '2026-12-01',
+        effectiveToDate: '2026-11-30',
+        isActive: true,
+      }).success
+    ).toBe(false);
+
+    expect(
+      taxConfigSchema.safeParse({
+        commodityId: 'c1',
+        cgstRatePercent: 2.5,
+        sgstRatePercent: 2.5,
+        igstRatePercent: 5,
+        effectiveFromDate: '2026-12-01',
+        effectiveToDate: '',
+        isActive: true,
+      }).success
+    ).toBe(true);
+  });
+
+  it('formats component GST badges and computes intra/inter-state cart totals cleanly', () => {
+    expect(
+      formatGstPercent(3, true, {
+        cgstRatePercent: 1,
+        sgstRatePercent: 2,
+        igstRatePercent: 3,
+        supplyType: 'IntraState',
+      })
+    ).toBe('CGST 1% + SGST 2%');
+
+    expect(
+      formatGstPercent(3, true, {
+        cgstRatePercent: 1,
+        sgstRatePercent: 2,
+        igstRatePercent: 3,
+        supplyType: 'InterState',
+      })
+    ).toBe('IGST 3%');
+
+    expect(
+      formatGstPercent(0, true, {
+        cgstRatePercent: 0,
+        sgstRatePercent: 0,
+        igstRatePercent: 0,
+        supplyType: 'IntraState',
+      })
+    ).toBe('GST 0% (Exempt)');
+
+    const cartTotals = computeCartTotals([
+      makeItem({
+        productId: 'p-intra',
+        unitPrice: 20,
+        quantity: 10,
+        gstConfigured: true,
+        gstPercentage: 3,
+        cgstRatePercent: 1,
+        sgstRatePercent: 2,
+        igstRatePercent: 3,
+        supplyType: 'IntraState',
+      }),
+      makeItem({
+        productId: 'p-unconfigured',
+        unitPrice: 50,
+        quantity: 2,
+        gstConfigured: false,
+        gstPercentage: 99,
+      }),
+    ]);
+
+    expect(cartTotals.subtotalAmount).toBe(300);
+    expect(cartTotals.totalGstAmount).toBe(6);
+    expect(cartTotals.grandTotalAmount).toBe(306);
+  });
+});

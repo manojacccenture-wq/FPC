@@ -5,6 +5,7 @@ import {
   CATALOG_ENDPOINTS,
   type GetActivitiesPagedArgs,
   type GetCommoditiesPagedArgs,
+  type GetTaxConfigsPagedArgs,
 } from '../../../shared/api/endpoints/catalog.endpoints';
 
 export type CommodityItemKind =
@@ -92,6 +93,33 @@ export interface UpsertBusinessActivityRequest {
   isActive?: boolean;
 }
 
+export interface CommodityTaxConfigDetailDto {
+  id: string;
+  commodityId: string;
+  commodityCode: string;
+  commodityName: string;
+  itemKind: string;
+  cgstRatePercent: number;
+  sgstRatePercent: number;
+  igstRatePercent: number;
+  combinedIntraRatePercent: number;
+  effectiveFromDate: string;
+  effectiveToDate?: string | null;
+  isActive: boolean;
+  createdAtUtc: string;
+  lastModifiedAtUtc?: string | null;
+}
+
+export interface UpsertCommodityTaxConfigRequest {
+  commodityId: string;
+  cgstRatePercent: number;
+  sgstRatePercent: number;
+  igstRatePercent: number;
+  effectiveFromDate: string;
+  effectiveToDate?: string | null;
+  isActive: boolean;
+}
+
 export const businessCatalogApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
     getBusinessCatalog: builder.query<FpcBusinessCatalogDto, void>({
@@ -161,6 +189,70 @@ export const businessCatalogApi = baseApi.injectEndpoints({
       transformResponse: (response: ApiResponse<CatalogBusinessActivityDto>) => response.data,
       invalidatesTags: ['Catalog'],
     }),
+
+    getCatalogTaxConfigsPaged: builder.query<
+      PagedResult<CommodityTaxConfigDetailDto>,
+      GetTaxConfigsPagedArgs | void
+    >({
+      query: (args) => ({
+        url: CATALOG_ENDPOINTS.TAX_CONFIGS_PAGED(args),
+        method: 'GET',
+      }),
+      transformResponse: (response: ApiResponse<PagedResult<CommodityTaxConfigDetailDto>>) =>
+        response.data,
+      providesTags: ['Catalog', { type: 'Catalog', id: 'TAX_CONFIGS' }],
+    }),
+
+    createCommodityTaxConfig: builder.mutation<
+      CommodityTaxConfigDetailDto,
+      UpsertCommodityTaxConfigRequest
+    >({
+      query: (body) => ({
+        url: CATALOG_ENDPOINTS.TAX_CONFIGS,
+        method: 'POST',
+        body,
+      }),
+      transformResponse: (response: ApiResponse<CommodityTaxConfigDetailDto>) => response.data,
+      invalidatesTags: [
+        'Catalog',
+        { type: 'Catalog', id: 'TAX_CONFIGS' },
+        { type: 'Catalog', id: 'INPUT_CATALOGUE' },
+      ],
+    }),
+
+    updateCommodityTaxConfig: builder.mutation<
+      CommodityTaxConfigDetailDto,
+      { id: string; body: UpsertCommodityTaxConfigRequest }
+    >({
+      query: ({ id, body }) => ({
+        url: CATALOG_ENDPOINTS.TAX_CONFIG_BY_ID(id),
+        method: 'PUT',
+        body,
+      }),
+      transformResponse: (response: ApiResponse<CommodityTaxConfigDetailDto>) => response.data,
+      invalidatesTags: [
+        'Catalog',
+        { type: 'Catalog', id: 'TAX_CONFIGS' },
+        { type: 'Catalog', id: 'INPUT_CATALOGUE' },
+      ],
+    }),
+
+    updateCommodityTaxConfigStatus: builder.mutation<
+      CommodityTaxConfigDetailDto,
+      { id: string; isActive: boolean }
+    >({
+      query: ({ id, isActive }) => ({
+        url: CATALOG_ENDPOINTS.TAX_CONFIG_STATUS(id),
+        method: 'PATCH',
+        body: { isActive },
+      }),
+      transformResponse: (response: ApiResponse<CommodityTaxConfigDetailDto>) => response.data,
+      invalidatesTags: [
+        'Catalog',
+        { type: 'Catalog', id: 'TAX_CONFIGS' },
+        { type: 'Catalog', id: 'INPUT_CATALOGUE' },
+      ],
+    }),
   }),
   overrideExisting: false,
 });
@@ -173,4 +265,8 @@ export const {
   useUpdateCommodityMutation,
   useCreateActivityMutation,
   useUpdateActivityMutation,
+  useGetCatalogTaxConfigsPagedQuery,
+  useCreateCommodityTaxConfigMutation,
+  useUpdateCommodityTaxConfigMutation,
+  useUpdateCommodityTaxConfigStatusMutation,
 } = businessCatalogApi;

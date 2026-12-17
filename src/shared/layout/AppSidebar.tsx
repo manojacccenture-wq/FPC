@@ -59,6 +59,25 @@ const LogoAvatar: React.FC<LogoAvatarProps> = ({ url, alt }) => {
 const isSubRouteActive = (pathname: string, subPath: string): boolean =>
   pathname === subPath || pathname.startsWith(`${subPath}/`);
 
+const findActiveSubItem = (
+  pathname: string,
+  subItems?: NavigationSubItem[]
+): NavigationSubItem | undefined => {
+  if (!subItems || subItems.length === 0) return undefined;
+  let bestMatch: NavigationSubItem | undefined;
+  let bestLength = -1;
+  for (const sub of subItems) {
+    const candidates = [sub.path, ...(sub.activePaths ?? [])];
+    for (const candidate of candidates) {
+      if (isSubRouteActive(pathname, candidate) && candidate.length > bestLength) {
+        bestMatch = sub;
+        bestLength = candidate.length;
+      }
+    }
+  }
+  return bestMatch;
+};
+
 export const AppSidebar: React.FC<AppSidebarProps> = ({
   isMobileOpen = false,
   isCollapsed = false,
@@ -86,9 +105,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       for (const group of role.groups) {
         for (const item of group.items) {
           if (item.subItems?.length) {
-            const hasActiveSub = item.subItems.some((sub) =>
-              isSubRouteActive(location.pathname, sub.path)
-            );
+            const hasActiveSub = Boolean(findActiveSubItem(location.pathname, item.subItems));
             if (item.defaultOpen || hasActiveSub) {
               initial[item.id] = true;
             }
@@ -106,7 +123,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       for (const group of roleConfig.groups) {
         for (const item of group.items) {
           if (
-            item.subItems?.some((sub) => isSubRouteActive(location.pathname, sub.path)) &&
+            Boolean(findActiveSubItem(location.pathname, item.subItems)) &&
             !openAccordions[item.id]
           ) {
             setOpenAccordions((prev) => ({ ...prev, [item.id]: true }));
@@ -361,9 +378,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
 
                     // Accordion item with sub-items
                     const isAccordionOpen = Boolean(openAccordions[item.id] || query);
-                    const activeSubItem = item.subItems?.find((sub) =>
-                      isSubRouteActive(location.pathname, sub.path)
-                    );
+                    const activeSubItem = findActiveSubItem(location.pathname, item.subItems);
                     const isAccordionActive = Boolean(activeSubItem);
 
                     return (
@@ -393,14 +408,16 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                           <div className="sidebar-submenu">
                             {item.subItems.map((sub) => {
                               const badgeValue = resolveSubItemBadge(sub);
+                              const isSubActive = activeSubItem?.id === sub.id;
                               return (
                                 <NavLink
                                   key={sub.id}
                                   to={sub.path}
+                                  end
                                   onClick={() => onCloseMobile && onCloseMobile()}
                                   title={isCollapsed ? sub.name : undefined}
-                                  className={({ isActive }) =>
-                                    `sidebar-sublink${isActive ? ' is-active' : ''}${
+                                  className={() =>
+                                    `sidebar-sublink${isSubActive ? ' is-active' : ''}${
                                       badgeValue ? ' has-badge' : ''
                                     }`
                                   }

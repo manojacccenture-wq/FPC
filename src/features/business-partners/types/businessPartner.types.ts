@@ -145,6 +145,36 @@ export interface SupplierProfileDto {
   lastModifiedAtUtc?: string | null;
 }
 
+export interface SupplierLatestPurchaseDto {
+  purchaseOrderId: string;
+  poNumber: string;
+  orderDate: string;
+  itemCount: number;
+  grandTotalAmount: number;
+  status: string;
+}
+
+export interface SupplierOverviewDto {
+  supplierId: string;
+  supplierCode: string;
+  supplierCategory: SupplierCategory;
+  paymentTermsDays: number;
+  status: BusinessPartnerStatus;
+  openPayable: number;
+  totalPurchases: number;
+  totalOrdersCount: number;
+  totalItemsReceived: number;
+  lastPurchaseDate?: string | null;
+  lastPurchaseItemCount: number;
+  latestPurchase?: SupplierLatestPurchaseDto | null;
+  connectedProducts: string[];
+  primaryBankAccountId?: string | null;
+  primaryBankAccountLastFour?: string | null;
+  primaryBankName?: string | null;
+  hasContactValidationWarning: boolean;
+  contactValidationWarningMessage?: string | null;
+}
+
 export interface CommonPartnerInput {
   businessName: string;
   gstin: string;

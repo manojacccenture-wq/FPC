@@ -39,8 +39,10 @@ export interface ReceiptLineItemModel {
   descriptionMeta?: string | null;
   categoryLabel?: string | null;
   quantity: string;
+  quantityMeta?: string | null;
   unitRate: number;
   gstRatePercent: number;
+  gstMeta?: string | null;
   gstAmount: number;
   totalAmount: number;
 }

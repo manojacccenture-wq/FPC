@@ -30,5 +30,6 @@ export const BUYER_ENDPOINTS = {
 export const SUPPLIER_ENDPOINTS = {
   LIST: '/suppliers',
   BY_ID: (id: string) => `/suppliers/${encodeSegment(id)}`,
+  OVERVIEW: (id: string) => `/suppliers/${encodeSegment(id)}/overview`,
   STATUS: (id: string) => `/suppliers/${encodeSegment(id)}/status`,
 } as const;

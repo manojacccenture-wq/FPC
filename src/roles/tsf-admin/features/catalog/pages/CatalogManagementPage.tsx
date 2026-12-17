@@ -1,5 +1,6 @@
 import React, { useMemo, useState, type FormEvent } from 'react';
-import { Plus, Search, Pencil, Layers, Package } from 'lucide-react';
+import { Plus, Search, Pencil, Layers, Package, Percent } from 'lucide-react';
+import { TaxConfigsTab } from '../components/TaxConfigsTab';
 import {
   Badge,
   Button,
@@ -25,7 +26,7 @@ import {
   type CommodityItemKind,
 } from '../../../../../features/onboarding/api/businessCatalogApi';
 
-type ActiveCatalogTab = 'commodities' | 'activities';
+type ActiveCatalogTab = 'commodities' | 'activities' | 'taxConfigs';
 
 const ITEM_KIND_OPTIONS: { value: CommodityItemKind; label: string }[] = [
   { value: 'PRODUCE', label: 'Raw / Crop Produce' },
@@ -101,6 +102,7 @@ const parseAliasList = (raw: string): string[] =>
 
 export const CatalogManagementPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<ActiveCatalogTab>('commodities');
+  const [taxCreateModalOpen, setTaxCreateModalOpen] = useState(false);
 
   // Commodity filters & pagination
   const [commoditySearch, setCommoditySearch] = useState('');
@@ -316,11 +318,19 @@ export const CatalogManagementPage: React.FC = () => {
           type="button"
           variant="primary"
           size="sm"
-          onClick={activeTab === 'commodities' ? openCreateCommodity : openCreateActivity}
+          onClick={() => {
+            if (activeTab === 'commodities') openCreateCommodity();
+            else if (activeTab === 'activities') openCreateActivity();
+            else setTaxCreateModalOpen(true);
+          }}
           className="rounded-full bg-[#0F4C36] hover:bg-[#0B3B2A] text-white px-5 h-9 text-xs font-semibold flex items-center gap-1.5"
         >
           <Plus className="w-4 h-4" />
-          {activeTab === 'commodities' ? 'Add Commodity' : 'Add Business Activity'}
+          {activeTab === 'commodities'
+            ? 'Add Commodity'
+            : activeTab === 'activities'
+              ? 'Add Business Activity'
+              : 'Add GST Rate'}
         </Button>
       </div>
 
@@ -346,9 +356,25 @@ export const CatalogManagementPage: React.FC = () => {
           <Layers className="w-3.5 h-3.5" />
           Business Activities ({pagedActivities?.totalCount ?? catalog?.activities.length ?? 0})
         </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant={activeTab === 'taxConfigs' ? 'primary' : 'outline'}
+          onClick={() => setActiveTab('taxConfigs')}
+          className="rounded-full text-xs h-8 px-4 flex items-center gap-1.5"
+        >
+          <Percent className="w-3.5 h-3.5" />
+          GST / Tax Rates
+        </Button>
       </div>
 
-      {activeTab === 'commodities' ? (
+      {activeTab === 'taxConfigs' ? (
+        <TaxConfigsTab
+          commodities={catalog?.commodities ?? []}
+          isCreateModalOpen={taxCreateModalOpen}
+          onCloseCreateModal={() => setTaxCreateModalOpen(false)}
+        />
+      ) : activeTab === 'commodities' ? (
         <Card className="card-padding space-y-4">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="w-full md:max-w-xs">

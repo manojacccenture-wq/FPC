@@ -16,6 +16,11 @@ export interface GetActivitiesPagedArgs extends PaginationParams {
   isActive?: boolean;
 }
 
+export interface GetTaxConfigsPagedArgs extends PaginationParams {
+  search?: string;
+  isActive?: boolean;
+}
+
 /**
  * Master Business Catalog API Endpoints.
  * Aligned with ASP.NET Core CatalogController (api/v1/catalog).
@@ -26,6 +31,11 @@ export const CATALOG_ENDPOINTS = {
     buildUrl('/catalog/commodities/paged', args as Record<string, unknown>),
   ACTIVITIES_PAGED: (args?: GetActivitiesPagedArgs | void) =>
     buildUrl('/catalog/activities/paged', args as Record<string, unknown>),
+  TAX_CONFIGS_PAGED: (args?: GetTaxConfigsPagedArgs | void) =>
+    buildUrl('/catalog/tax-configs/paged', args as Record<string, unknown>),
+  TAX_CONFIGS: '/catalog/tax-configs',
+  TAX_CONFIG_BY_ID: (id: string) => `/catalog/tax-configs/${encodeSegment(id)}`,
+  TAX_CONFIG_STATUS: (id: string) => `/catalog/tax-configs/${encodeSegment(id)}/status`,
   COMMODITIES: '/catalog/commodities',
   COMMODITY_BY_ID: (id: string) => `/catalog/commodities/${encodeSegment(id)}`,
   ACTIVITIES: '/catalog/activities',

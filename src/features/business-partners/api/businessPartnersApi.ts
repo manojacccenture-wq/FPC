@@ -22,6 +22,7 @@ import type {
   RevealMobileResponseDto,
   SupplierCategory,
   SupplierListItemDto,
+  SupplierOverviewDto,
   SupplierProfileDto,
   UpdateBuyerRequest,
   UpdateSupplierRequest,
@@ -257,6 +258,15 @@ export const businessPartnersApi = baseApi.injectEndpoints({
       providesTags: (_res, _err, id) => [{ type: TAG_TYPES.Supplier, id }],
     }),
 
+    getSupplierOverview: builder.query<SupplierOverviewDto, string>({
+      query: (id) => SUPPLIER_ENDPOINTS.OVERVIEW(id),
+      transformResponse: (res: ApiResponse<SupplierOverviewDto>) => res.data,
+      providesTags: (_res, _err, id) => [
+        { type: TAG_TYPES.Supplier, id },
+        { type: TAG_TYPES.PurchaseOrder, id: 'LIST' },
+      ],
+    }),
+
     createSupplier: builder.mutation<SupplierProfileDto, CreateSupplierRequest>({
       query: (body) => ({
         url: SUPPLIER_ENDPOINTS.LIST,
@@ -334,6 +344,7 @@ export const {
   useDeleteBuyerMutation,
   useGetSuppliersQuery,
   useGetSupplierByIdQuery,
+  useGetSupplierOverviewQuery,
   useCreateSupplierMutation,
   useUpdateSupplierMutation,
   useUpdateSupplierStatusMutation,

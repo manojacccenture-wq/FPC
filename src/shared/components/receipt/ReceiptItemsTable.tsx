@@ -43,7 +43,14 @@ const receiptColumns: TableColumn<ReceiptLineItemModel>[] = [
     header: 'QUANTITY',
     align: 'right',
     tone: 'strong',
-    cell: (line) => line.quantity,
+    cell: (line) => (
+      <div>
+        <span>{line.quantity}</span>
+        {line.quantityMeta && (
+          <p className="text-[11px] font-medium text-amber-700">{line.quantityMeta}</p>
+        )}
+      </div>
+    ),
   },
   {
     id: 'rate',
@@ -57,7 +64,14 @@ const receiptColumns: TableColumn<ReceiptLineItemModel>[] = [
     header: 'GST %',
     align: 'right',
     tone: 'secondary',
-    cell: (line) => `${line.gstRatePercent}%`,
+    cell: (line) => (
+      <div className="text-right">
+        <span>{line.gstRatePercent}%</span>
+        {line.gstMeta && (
+          <p className="text-[10px] text-secondary">{line.gstMeta}</p>
+        )}
+      </div>
+    ),
   },
   {
     id: 'gstAmount',

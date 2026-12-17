@@ -4,6 +4,7 @@ export interface NavigationSubItem {
   id: string;
   name: string;
   path: string;
+  activePaths?: string[];
   badge?: number | string;
   badgeTone?: 'default' | 'brand' | 'danger';
   dynamicBadgeKey?: 'pendingApprovals';
