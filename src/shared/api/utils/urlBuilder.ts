@@ -1,3 +1,35 @@
+import type { PaginationParams } from '../../types/pagination.types';
+
+/**
+ * Extracts standardized centralized sorting query parameters when sortBy is supplied.
+ * Omitting sortBy preserves each backend endpoint's configured default ordering (e.g. descending chronological or business order).
+ * When sortBy is supplied without an explicit direction, defaults to 'desc' unless sortDescending === false.
+ */
+export function toSortQueryParams(
+  params?: Partial<PaginationParams> | null
+): Record<string, unknown> {
+  if (!params?.sortBy) {
+    return {};
+  }
+
+  const resolvedDirection =
+    params.sortDirection ?? (params.sortDescending === false ? 'asc' : 'desc');
+
+  const query: Record<string, unknown> = {
+    sortBy: params.sortBy,
+    sortDirection: resolvedDirection,
+  };
+
+  if (params.thenBy) {
+    query.thenBy = params.thenBy;
+    if (params.thenDirection) {
+      query.thenDirection = params.thenDirection;
+    }
+  }
+
+  return query;
+}
+
 /**
  * Safe encoding for dynamic path segments (IDs, tokens, slugs).
  */

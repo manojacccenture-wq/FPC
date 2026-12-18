@@ -66,4 +66,26 @@ describe('usePaginationState', () => {
     act(() => result.current.restorePageAfterRemoval(Number.NaN, 21));
     expect(result.current.pageNumber).toBe(2);
   });
+
+  it('omits sort parameters when sortBy is unset so backend defaults apply, and defaults explicit sorts to descending', () => {
+    const { result } = setup(1, 10);
+
+    expect(result.current.sortBy).toBeUndefined();
+    expect(result.current.sortDescending).toBe(true);
+    expect(result.current.paginationParams).toEqual({ pageNumber: 1, pageSize: 10 });
+
+    act(() => result.current.toggleSort('updatedAt'));
+    expect(result.current.sortBy).toBe('updatedAt');
+    expect(result.current.sortDirection).toBe('desc');
+    expect(result.current.paginationParams).toMatchObject({
+      pageNumber: 1,
+      pageSize: 10,
+      sortBy: 'updatedAt',
+      sortDirection: 'desc',
+    });
+
+    act(() => result.current.toggleSort('updatedAt'));
+    expect(result.current.sortDirection).toBe('asc');
+    expect(result.current.paginationParams.sortDirection).toBe('asc');
+  });
 });

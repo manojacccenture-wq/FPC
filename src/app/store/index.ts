@@ -21,6 +21,20 @@ import {
   readScopedCart,
   writeScopedCart,
 } from '../../features/supplier-procurement/store/cartPersistence';
+import {
+  addFarmerCartItem,
+  clearFarmerCart,
+  decrementFarmerCartItem,
+  hydrateFarmerCart,
+  incrementFarmerCartItem,
+  removeFarmerCartItem,
+  setFarmerCartItemQuantity,
+} from '../../features/farmer-purchases/store/farmerPurchaseCartSlice';
+import {
+  clearFarmerScopedCart,
+  readFarmerScopedCart,
+  writeFarmerScopedCart,
+} from '../../features/farmer-purchases/store/farmerPurchaseCartPersistence';
 
 const cartPersistenceListener = createListenerMiddleware();
 
@@ -43,9 +57,27 @@ cartPersistenceListener.startListening({
 });
 
 cartPersistenceListener.startListening({
+  matcher: isAnyOf(
+    addFarmerCartItem,
+    setFarmerCartItemQuantity,
+    incrementFarmerCartItem,
+    decrementFarmerCartItem,
+    removeFarmerCartItem,
+    clearFarmerCart
+  ),
+  effect: (_action, api) => {
+    const state = api.getState() as RootState;
+    const fpcId = state.auth.activeFpcId;
+    const userId = state.auth.currentUser?.userId;
+    writeFarmerScopedCart(fpcId, userId, state.farmerPurchaseCart.items);
+  },
+});
+
+cartPersistenceListener.startListening({
   predicate: (action) => action.type === 'auth/loggedOut',
   effect: () => {
     clearScopedCart();
+    clearFarmerScopedCart();
   },
 });
 
@@ -58,6 +90,10 @@ cartPersistenceListener.startListening({
     const restored = readScopedCart(fpcId, userId);
     if (restored.length > 0) {
       api.dispatch(hydrateCart(restored));
+    }
+    const restoredFarmerCart = readFarmerScopedCart(fpcId, userId);
+    if (restoredFarmerCart.length > 0) {
+      api.dispatch(hydrateFarmerCart(restoredFarmerCart));
     }
   },
 });

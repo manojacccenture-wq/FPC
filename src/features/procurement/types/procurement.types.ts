@@ -35,7 +35,9 @@ export interface SettlePurchaseVoucherRequest {
   proofContentType?: string | null;
 }
 
-export interface PurchaseVoucherFilterParams {
+import type { PaginationParams } from '../../../shared/types/pagination.types';
+
+export interface PurchaseVoucherFilterParams extends Partial<PaginationParams> {
   status?: string;
   search?: string;
   farmerId?: string;

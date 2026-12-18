@@ -2,6 +2,7 @@ import { baseApi } from '../../../app/api/baseApi';
 import { TAG_TYPES } from '../../../app/api/tagTypes';
 import type { ApiResponse } from '../../fpc/api/fpcApi';
 import type { PagedResult } from '../../../shared/types/pagination.types';
+import { toSortQueryParams } from '../../../shared/api/utils/urlBuilder';
 import {
   FARMER_FINANCE_ENDPOINTS,
   PROCUREMENT_ENDPOINTS,
@@ -40,6 +41,7 @@ export const procurementApi = baseApi.injectEndpoints({
               settlementStatus: params.settlementStatus || undefined,
               pageNumber: params.pageNumber ?? 1,
               pageSize: params.pageSize ?? 20,
+              ...toSortQueryParams(params),
             }
           : undefined,
       }),

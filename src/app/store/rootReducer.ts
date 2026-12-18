@@ -4,6 +4,7 @@ import uiReducer from '../../shared/slices/uiSlice';
 import syncReducer from '../../shared/slices/syncSlice';
 import demoValidationReducer from '../../shared/slices/demoValidationSlice';
 import supplierProcurementCartReducer from '../../features/supplier-procurement/store/cartSlice';
+import farmerPurchaseCartReducer from '../../features/farmer-purchases/store/farmerPurchaseCartSlice';
 import { baseApi } from '../api/baseApi';
 import { geocodingApi } from '../../features/onboarding/api/geocodingApi';
 import { ifscApi } from '../../features/onboarding/api/ifscApi';
@@ -14,6 +15,7 @@ export const rootReducer = combineReducers({
   sync: syncReducer,
   demoValidation: demoValidationReducer,
   supplierProcurementCart: supplierProcurementCartReducer,
+  farmerPurchaseCart: farmerPurchaseCartReducer,
   [baseApi.reducerPath]: baseApi.reducer,
   [geocodingApi.reducerPath]: geocodingApi.reducer,
   [ifscApi.reducerPath]: ifscApi.reducer,

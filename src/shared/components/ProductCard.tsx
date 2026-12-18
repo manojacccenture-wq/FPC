@@ -14,7 +14,7 @@ export interface ProductCardProduct {
   gstPercentage: number;
   gstConfigured: boolean;
   availableQuantity: number;
-  supplierName: string;
+  supplierName?: string;
   batchNumber?: string | null;
   expiryDate?: string | null;
 }
@@ -29,6 +29,7 @@ export interface ProductCardProps {
   onIncrement: () => void;
   onDecrement: () => void;
   disabled?: boolean;
+  showSupplier?: boolean;
 }
 
 export function ProductCard({
@@ -41,6 +42,7 @@ export function ProductCard({
   onIncrement,
   onDecrement,
   disabled = false,
+  showSupplier = true,
 }: ProductCardProps) {
   const isOutOfStock = product.availableQuantity <= 0;
   const maxQuantity = Math.floor(product.availableQuantity);
@@ -68,7 +70,8 @@ export function ProductCard({
       <div className="sp-product-card__body">
         <h3 className="sp-product-card__name">{product.name}</h3>
         <p className="sp-product-card__meta">
-          {product.packDescription} · {product.supplierName}
+          {product.packDescription}
+          {showSupplier && product.supplierName ? ` · ${product.supplierName}` : ''}
         </p>
         <p className="sp-product-card__meta">
           {displayBatch} · {displayExpiry}

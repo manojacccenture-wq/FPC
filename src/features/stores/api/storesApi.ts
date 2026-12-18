@@ -2,6 +2,7 @@ import { baseApi } from '../../../app/api/baseApi';
 import { TAG_TYPES } from '../../../app/api/tagTypes';
 import type { ApiResponse } from '../../fpc/api/fpcApi';
 import type { PagedResult } from '../../../shared/types/pagination.types';
+import { toSortQueryParams } from '../../../shared/api/utils/urlBuilder';
 import { STORE_ENDPOINTS } from '../../../shared/api/endpoints/stores.endpoints';
 import type {
   CreateStoreRequest,
@@ -29,6 +30,7 @@ export const storesApi = baseApi.injectEndpoints({
               fpcId: params.fpcId || undefined,
               pageNumber: params.pageNumber ?? 1,
               pageSize: params.pageSize ?? 10,
+              ...toSortQueryParams(params),
             }
           : undefined,
       }),

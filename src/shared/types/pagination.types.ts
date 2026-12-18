@@ -1,8 +1,13 @@
+export type SortDirection = 'asc' | 'desc';
+
 export interface PaginationParams {
   pageNumber?: number;
   pageSize?: number;
   sortBy?: string;
+  sortDirection?: SortDirection;
   sortDescending?: boolean;
+  thenBy?: string;
+  thenDirection?: SortDirection;
 }
 
 export interface PagedResult<T> {
@@ -16,4 +21,3 @@ export interface PagedResult<T> {
   firstItemIndex?: number;
   lastItemIndex?: number;
 }
-

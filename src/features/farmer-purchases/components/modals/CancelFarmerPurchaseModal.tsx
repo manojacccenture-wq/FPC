@@ -1,0 +1,361 @@
+import { useState } from 'react';
+import {
+  Alert,
+  Button,
+  Input,
+  Modal,
+  SegmentedChoice,
+  Textarea,
+} from '../../../../shared/components';
+import { cancelFarmerPurchaseSchema } from '../../schemas/farmerPurchase.schema';
+import type {
+  CancelFarmerPurchaseLineRequest,
+  CancelFarmerPurchaseRequest,
+  FarmerPurchaseDetailDto,
+  FarmerReversalType,
+} from '../../types/farmerPurchase.types';
+import { formatUnitQuantity } from '../../utils/farmerPurchase.utils';
+
+interface LineInspectionState {
+  selected: boolean;
+  returnQty: string;
+  saleableQty: string;
+  damagedQty: string;
+  notes: string;
+}
+
+export interface CancelFarmerPurchaseModalProps {
+  isOpen: boolean;
+  purchase: FarmerPurchaseDetailDto;
+  isLoading?: boolean;
+  onClose: () => void;
+  onSubmit: (payload: CancelFarmerPurchaseRequest) => Promise<void> | void;
+}
+
+export function CancelFarmerPurchaseModal({
+  isOpen,
+  purchase,
+  isLoading = false,
+  onClose,
+  onSubmit,
+}: CancelFarmerPurchaseModalProps) {
+  const remainingLines = purchase.lines.filter((line) => line.quantity - line.returnedQuantity > 0);
+  const [form, setForm] = useState<{
+    reversalType: FarmerReversalType;
+    reason: string;
+    confirmImmediateRefund: boolean;
+    refundReference: string;
+    refundRemarks: string;
+    inspections: Record<string, LineInspectionState>;
+    submitError: string | null;
+  }>(() => ({
+    reversalType: 'Full',
+    reason: '',
+    confirmImmediateRefund: false,
+    refundReference: '',
+    refundRemarks: '',
+    inspections: Object.fromEntries(
+      remainingLines.map((line) => {
+        const remaining = line.quantity - line.returnedQuantity;
+        return [
+          line.id,
+          {
+            selected: true,
+            returnQty: String(remaining),
+            saleableQty: String(remaining),
+            damagedQty: '0',
+            notes: '',
+          },
+        ];
+      })
+    ),
+    submitError: null,
+  }));
+
+  const isCashOrUpi = purchase.paymentMethod === 'Cash' || purchase.paymentMethod === 'Upi';
+
+  const updateInspection = (lineId: string, patch: Partial<LineInspectionState>) =>
+    setForm((prev) => ({
+      ...prev,
+      inspections: {
+        ...prev.inspections,
+        [lineId]: { ...prev.inspections[lineId], ...patch },
+      },
+    }));
+
+  const handleModeChange = (next: FarmerReversalType) =>
+    setForm((prev) => {
+      const inspections = { ...prev.inspections };
+      remainingLines.forEach((line) => {
+        const remaining = line.quantity - line.returnedQuantity;
+        inspections[line.id] = {
+          ...inspections[line.id],
+          selected: next === 'Full' ? true : inspections[line.id]?.selected ?? false,
+          returnQty: String(remaining),
+        };
+      });
+      return { ...prev, reversalType: next, inspections, submitError: null };
+    });
+
+  const handleSubmit = async () => {
+    const linesToSubmit: CancelFarmerPurchaseLineRequest[] = [];
+    for (const line of remainingLines) {
+      const remaining = line.quantity - line.returnedQuantity;
+      const inspection = form.inspections[line.id];
+      if (!inspection) continue;
+      if (form.reversalType === 'Partial' && !inspection.selected) continue;
+      const returnQty = form.reversalType === 'Full' ? remaining : Number(inspection.returnQty);
+      const saleableQty = Number(inspection.saleableQty);
+      const damagedQty = Number(inspection.damagedQty);
+      if (!Number.isFinite(returnQty) || returnQty <= 0 || returnQty > remaining + 1e-9) {
+        setForm((prev) => ({
+          ...prev,
+          submitError: `Return quantity for ${line.productName} must be greater than zero and at most ${remaining}.`,
+        }));
+        return;
+      }
+      if (
+        !Number.isFinite(saleableQty) ||
+        !Number.isFinite(damagedQty) ||
+        saleableQty < 0 ||
+        damagedQty < 0 ||
+        Math.abs(saleableQty + damagedQty - returnQty) > 0.0001
+      ) {
+        setForm((prev) => ({
+          ...prev,
+          submitError: `Saleable and damaged quantity for ${line.productName} must add up to the return quantity.`,
+        }));
+        return;
+      }
+      linesToSubmit.push({
+        lineId: line.id,
+        returnQty,
+        saleableQty,
+        damagedQty,
+        condition: damagedQty > 0 ? 'DamagedOrUnsaleable' : 'Saleable',
+        notes: inspection.notes.trim() || null,
+      });
+    }
+
+    const payload: CancelFarmerPurchaseRequest = {
+      reversalType: form.reversalType,
+      reason: form.reason.trim(),
+      lines: linesToSubmit,
+      confirmImmediateRefund: isCashOrUpi ? form.confirmImmediateRefund : false,
+      refundReference: isCashOrUpi && form.confirmImmediateRefund ? form.refundReference.trim() : null,
+      refundRemarks: isCashOrUpi ? form.refundRemarks.trim() || null : null,
+    };
+
+    const parsed = cancelFarmerPurchaseSchema.safeParse(payload);
+    if (!parsed.success) {
+      setForm((prev) => ({
+        ...prev,
+        submitError: parsed.error.issues[0]?.message ?? 'Check the cancellation details.',
+      }));
+      return;
+    }
+    if (linesToSubmit.length === 0) {
+      setForm((prev) => ({ ...prev, submitError: 'Select at least one line to return.' }));
+      return;
+    }
+    if (isCashOrUpi && form.confirmImmediateRefund && !payload.refundReference) {
+      setForm((prev) => ({
+        ...prev,
+        submitError: 'Refund reference is required to confirm an immediate refund.',
+      }));
+      return;
+    }
+
+    setForm((prev) => ({ ...prev, submitError: null }));
+    await onSubmit(payload);
+  };
+
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title={`Cancel / Return — ${purchase.transactionNumber}`}
+      description="Full or partial cancellation is allowed only within 24 hours of issue and requires FPC Admin access."
+      size="2xl"
+      showCloseButton
+      footer={
+        <>
+          <Button type="button" variant="outline" onClick={onClose} disabled={isLoading}>
+            Close
+          </Button>
+          <Button type="button" variant="primary" onClick={() => void handleSubmit()} isLoading={isLoading}>
+            Confirm Reversal
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <SegmentedChoice
+          options={[
+            { value: 'Full', label: 'Full Cancellation' },
+            { value: 'Partial', label: 'Partial Return' },
+          ]}
+          value={form.reversalType}
+          onChange={handleModeChange}
+          ariaLabel="Reversal type"
+        />
+
+        <Textarea
+          label="Cancellation reason"
+          required
+          value={form.reason}
+          onChange={(event) => setForm((prev) => ({ ...prev, reason: event.target.value }))}
+          placeholder="Explain why this farmer purchase is being cancelled (3–500 characters)"
+          error={form.submitError && form.reason.trim().length < 3 ? 'Reason must be at least 3 characters.' : undefined}
+        />
+
+        <div className="space-y-2">
+          <p className="text-sm font-semibold text-primary">Return inspection</p>
+          <p className="text-xs text-secondary">
+            Damaged or unsaleable returns are blocked pending owner approval of the refund rule. Enter 0 for
+            damaged quantity to proceed with saleable returns.
+          </p>
+          <div className="overflow-x-auto rounded-xl border border-default">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-neutral-50 text-[11px] uppercase text-secondary">
+                <tr>
+                  <th className="px-3 py-2">Product</th>
+                  <th className="px-3 py-2">Returnable</th>
+                  <th className="px-3 py-2">Return qty</th>
+                  <th className="px-3 py-2">Saleable</th>
+                  <th className="px-3 py-2">Damaged</th>
+                  <th className="px-3 py-2">Notes</th>
+                </tr>
+              </thead>
+              <tbody>
+                {remainingLines.map((line) => {
+                  const remaining = line.quantity - line.returnedQuantity;
+                  const inspection = form.inspections[line.id];
+                  return (
+                    <tr key={line.id} className="border-t border-default">
+                      <td className="px-3 py-2">
+                        <label className="flex items-center gap-2 font-medium text-primary">
+                          {form.reversalType === 'Partial' && (
+                            <input
+                              type="checkbox"
+                              checked={inspection?.selected ?? false}
+                              onChange={(event) =>
+                                updateInspection(line.id, { selected: event.target.checked })
+                              }
+                            />
+                          )}
+                          {line.productName}
+                        </label>
+                      </td>
+                      <td className="px-3 py-2">{formatUnitQuantity(remaining, line.unit)}</td>
+                      <td className="px-3 py-2">
+                        <Input
+                          type="number"
+                          size="sm"
+                          min={0}
+                          max={remaining}
+                          disabled={form.reversalType === 'Full'}
+                          value={inspection?.returnQty ?? ''}
+                          onChange={(event) =>
+                            updateInspection(line.id, { returnQty: event.target.value })
+                          }
+                          containerClassName="w-24"
+                        />
+                      </td>
+                      <td className="px-3 py-2">
+                        <Input
+                          type="number"
+                          size="sm"
+                          min={0}
+                          value={inspection?.saleableQty ?? ''}
+                          onChange={(event) => {
+                            const next = event.target.value;
+                            const returnQty = Number(inspection?.returnQty ?? remaining);
+                            const saleable = Number(next);
+                            updateInspection(line.id, {
+                              saleableQty: next,
+                              damagedQty:
+                                form.reversalType === 'Full' &&
+                                Number.isFinite(saleable) &&
+                                saleable >= 0 &&
+                                saleable <= remaining
+                                  ? String(Math.max(0, returnQty - saleable))
+                                  : inspection?.damagedQty ?? '0',
+                            });
+                          }}
+                          containerClassName="w-24"
+                        />
+                      </td>
+                      <td className="px-3 py-2">
+                        <Input
+                          type="number"
+                          size="sm"
+                          min={0}
+                          value={inspection?.damagedQty ?? '0'}
+                          onChange={(event) =>
+                            updateInspection(line.id, { damagedQty: event.target.value })
+                          }
+                          containerClassName="w-24"
+                        />
+                      </td>
+                      <td className="px-3 py-2">
+                        <Input
+                          type="text"
+                          size="sm"
+                          maxLength={500}
+                          value={inspection?.notes ?? ''}
+                          onChange={(event) => updateInspection(line.id, { notes: event.target.value })}
+                          containerClassName="w-40"
+                        />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {isCashOrUpi && (
+          <div className="space-y-3 rounded-xl border border-default p-3">
+            <label className="flex items-center gap-2 text-sm font-medium text-primary">
+              <input
+                type="checkbox"
+                checked={form.confirmImmediateRefund}
+                onChange={(event) =>
+                  setForm((prev) => ({ ...prev, confirmImmediateRefund: event.target.checked }))
+                }
+              />
+              Refund paid immediately ({purchase.paymentMethod === 'Cash' ? 'Cash' : 'UPI'})
+            </label>
+            {form.confirmImmediateRefund ? (
+              <Input
+                label="Refund reference"
+                required
+                size="sm"
+                maxLength={120}
+                value={form.refundReference}
+                onChange={(event) =>
+                  setForm((prev) => ({ ...prev, refundReference: event.target.value }))
+                }
+              />
+            ) : (
+              <p className="text-xs text-secondary">
+                Leave unchecked to record the reversal as Pending Refund. Confirm the payout later from the
+                receipt or history screen.
+              </p>
+            )}
+            <Textarea
+              label="Refund remarks"
+              maxLength={500}
+              value={form.refundRemarks}
+              onChange={(event) => setForm((prev) => ({ ...prev, refundRemarks: event.target.value }))}
+            />
+          </div>
+        )}
+
+        {form.submitError && <Alert tone="danger" variant="bordered">{form.submitError}</Alert>}
+      </div>
+    </Modal>
+  );
+}

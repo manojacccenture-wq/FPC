@@ -18,17 +18,24 @@ export interface ReadOnlyLineRow {
   lineTotalAmount: number;
   receivedQuantity?: number;
   remainingQuantity?: number;
+  lineStatus?: string | null;
+  batchSummary?: string | null;
+  meta?: string | null;
 }
 
 export interface ReadOnlyLineTableProps {
   lines: ReadonlyArray<ReadOnlyLineRow>;
   showReceived?: boolean;
+  showLineStatus?: boolean;
+  showBatchSummary?: boolean;
   emptyMessage?: string;
 }
 
 export function ReadOnlyLineTable({
   lines,
   showReceived = false,
+  showLineStatus = false,
+  showBatchSummary = false,
   emptyMessage = 'No products added yet.',
 }: ReadOnlyLineTableProps) {
   const columns: TableColumn<ReadOnlyLineRow>[] = [
@@ -47,6 +54,10 @@ export function ReadOnlyLineTable({
           <p className="font-semibold text-primary">{row.productName}</p>
           {row.packDescription && (
             <p className="text-[11px] text-secondary">{row.packDescription}</p>
+          )}
+          {row.meta && <p className="text-[11px] text-secondary">{row.meta}</p>}
+          {showBatchSummary && row.batchSummary && (
+            <p className="text-[11px] text-secondary">{row.batchSummary}</p>
           )}
         </div>
       ),
@@ -71,6 +82,21 @@ export function ReadOnlyLineTable({
       ),
     },
   ];
+
+  if (showLineStatus) {
+    columns.push({
+      id: 'status',
+      header: 'STATUS',
+      cell: (row) =>
+        row.lineStatus ? (
+          <Badge variant="neutral" size="sm">
+            {row.lineStatus}
+          </Badge>
+        ) : (
+          '—'
+        ),
+    });
+  }
 
   if (showReceived) {
     columns.push(

@@ -1,7 +1,8 @@
 import { baseApi } from '../../../app/api/baseApi';
 import { TAG_TYPES } from '../../../app/api/tagTypes';
 import type { ApiResponse } from '../../fpc/api/fpcApi';
-import type { PagedResult } from '../../../shared/types/pagination.types';
+import type { PagedResult, PaginationParams } from '../../../shared/types/pagination.types';
+import { toSortQueryParams } from '../../../shared/api/utils/urlBuilder';
 import { SUPPLIER_PROCUREMENT_ENDPOINTS } from '../../../shared/api/endpoints/supplierProcurement.endpoints';
 import type {
   AddInputProductBatchRequest,
@@ -47,6 +48,7 @@ export const purchaseOrdersApi = baseApi.injectEndpoints({
               supplierId: params.supplierId || undefined,
               pageNumber: params.pageNumber ?? 1,
               pageSize: params.pageSize ?? 24,
+              ...toSortQueryParams(params),
             }
           : undefined,
       }),
@@ -169,6 +171,7 @@ export const purchaseOrdersApi = baseApi.injectEndpoints({
               toDate: params.toDate || undefined,
               pageNumber: params.pageNumber ?? 1,
               pageSize: params.pageSize ?? 10,
+              ...toSortQueryParams(params),
             }
           : undefined,
       }),
@@ -246,7 +249,7 @@ export const purchaseOrdersApi = baseApi.injectEndpoints({
 
     getInputProducts: builder.query<
       PagedResult<InputProductDto>,
-      { search?: string; category?: string; pageNumber?: number; pageSize?: number } | void
+      ({ search?: string; category?: string } & Partial<PaginationParams>) | void
     >({
       query: (params) => ({
         url: SUPPLIER_PROCUREMENT_ENDPOINTS.INPUT_PRODUCTS,
@@ -256,6 +259,7 @@ export const purchaseOrdersApi = baseApi.injectEndpoints({
               category: params.category || undefined,
               pageNumber: params.pageNumber ?? 1,
               pageSize: params.pageSize ?? 20,
+              ...toSortQueryParams(params),
             }
           : undefined,
       }),

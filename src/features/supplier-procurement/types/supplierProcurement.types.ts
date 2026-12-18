@@ -4,6 +4,8 @@ export type PurchaseOrderStatus =
   | 'Received'
   | 'Cancelled';
 
+import type { PaginationParams } from '../../../shared/types/pagination.types';
+
 export type InputProductCategory =
   | 'Seeds'
   | 'Fertiliser'
@@ -14,7 +16,7 @@ export type InputProductCategory =
 
 export type CatalogueCategoryFilter = 'All' | InputProductCategory;
 
-export interface CatalogueFilterParams {
+export interface CatalogueFilterParams extends Partial<PaginationParams> {
   search?: string;
   category?: CatalogueCategoryFilter;
   supplierId?: string;
@@ -302,7 +304,7 @@ export interface PurchaseOrderListItemDto {
   hasOutstanding: boolean;
 }
 
-export interface PurchaseOrderFilterParams {
+export interface PurchaseOrderFilterParams extends Partial<PaginationParams> {
   status?: PurchaseOrderStatus | 'All' | '';
   search?: string;
   supplierId?: string;

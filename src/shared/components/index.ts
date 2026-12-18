@@ -52,5 +52,7 @@ export * from './ReadOnlyLineTable';
 export * from './ReceiveQuantityTable';
 export * from './EntitySelect';
 export * from './QuantityUnitField';
+export * from './WalletDeltaCards';
+export * from './BalanceSourceNote';
 
 

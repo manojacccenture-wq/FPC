@@ -129,6 +129,30 @@ const PurchaseOrdersPage = lazyWithRetry(
   () => import('../features/supplier-procurement/pages/PurchaseOrdersPage'),
   'PurchaseOrdersPage'
 );
+const FarmerCataloguePage = lazyWithRetry(
+  () => import('../features/farmer-purchases/pages/FarmerCataloguePage'),
+  'FarmerCataloguePage'
+);
+const FarmerPurchaseReviewPage = lazyWithRetry(
+  () => import('../features/farmer-purchases/pages/FarmerPurchaseReviewPage'),
+  'FarmerPurchaseReviewPage'
+);
+const FarmerPurchaseConfirmationPage = lazyWithRetry(
+  () => import('../features/farmer-purchases/pages/FarmerPurchaseConfirmationPage'),
+  'FarmerPurchaseConfirmationPage'
+);
+const FarmerPurchaseHistoryPage = lazyWithRetry(
+  () => import('../features/farmer-purchases/pages/FarmerPurchaseHistoryPage'),
+  'FarmerPurchaseHistoryPage'
+);
+const FarmerReversalVoucherPage = lazyWithRetry(
+  () => import('../features/farmer-purchases/pages/FarmerReversalVoucherPage'),
+  'FarmerReversalVoucherPage'
+);
+const FarmerPricingAndApprovalsPage = lazyWithRetry(
+  () => import('../features/farmer-purchases/pages/FarmerPricingAndApprovalsPage'),
+  'FarmerPricingAndApprovalsPage'
+);
 
 export const fpcAdminRoutes: RouteObject = {
   path: 'fpc',
@@ -371,6 +395,72 @@ export const fpcAdminRoutes: RouteObject = {
           fallbackUrl="/fpc/dashboard"
         >
           <PurchaseOrderDocumentPage />
+        </PermissionGuard>
+      ),
+    },
+    {
+      path: 'procurement/farmer-orders',
+      element: (
+        <PermissionGuard
+          requiredPermissions={['farmer_sale:view']}
+          fallbackUrl="/fpc/dashboard"
+        >
+          <FarmerCataloguePage />
+        </PermissionGuard>
+      ),
+    },
+    {
+      path: 'procurement/farmer-orders/review',
+      element: (
+        <PermissionGuard
+          requiredPermissions={['farmer_sale:create']}
+          fallbackUrl="/fpc/procurement/farmer-orders"
+        >
+          <FarmerPurchaseReviewPage />
+        </PermissionGuard>
+      ),
+    },
+    {
+      path: 'procurement/farmer-orders/history',
+      element: (
+        <PermissionGuard
+          requiredPermissions={['farmer_sale:view']}
+          fallbackUrl="/fpc/dashboard"
+        >
+          <FarmerPurchaseHistoryPage />
+        </PermissionGuard>
+      ),
+    },
+    {
+      path: 'procurement/farmer-orders/manage',
+      element: (
+        <PermissionGuard
+          requiredPermissions={['farmer_sale:view']}
+          fallbackUrl="/fpc/dashboard"
+        >
+          <FarmerPricingAndApprovalsPage />
+        </PermissionGuard>
+      ),
+    },
+    {
+      path: 'procurement/farmer-orders/reversals/:reversalId',
+      element: (
+        <PermissionGuard
+          requiredPermissions={['farmer_sale:view']}
+          fallbackUrl="/fpc/dashboard"
+        >
+          <FarmerReversalVoucherPage />
+        </PermissionGuard>
+      ),
+    },
+    {
+      path: 'procurement/farmer-orders/:id/confirmation',
+      element: (
+        <PermissionGuard
+          requiredPermissions={['farmer_sale:view']}
+          fallbackUrl="/fpc/dashboard"
+        >
+          <FarmerPurchaseConfirmationPage />
         </PermissionGuard>
       ),
     },

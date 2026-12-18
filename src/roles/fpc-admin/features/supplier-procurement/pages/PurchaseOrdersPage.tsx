@@ -61,6 +61,8 @@ export function PurchaseOrdersPage() {
     status: 'Active',
     pageNumber: 1,
     pageSize: 100,
+    sortBy: 'businessName',
+    sortDirection: 'asc',
   });
   const supplierOptions = [
     { value: '', label: 'All Suppliers' },

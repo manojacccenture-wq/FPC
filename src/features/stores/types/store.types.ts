@@ -28,7 +28,9 @@ export interface StoreListItemDto {
   lastModifiedAtUtc?: string | null;
 }
 
-export interface StoreFilterParams {
+import type { PaginationParams } from '../../../shared/types/pagination.types';
+
+export interface StoreFilterParams extends Partial<PaginationParams> {
   search?: string;
   status?: StoreStatus | '';
   districtCode?: number;

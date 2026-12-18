@@ -135,6 +135,17 @@ export const NAVIGATION_CONFIG: Record<'TsfAdmin' | 'FpcAdmin', RoleNavigationCo
                 path: '/fpc/procurement/purchase-orders',
                 activePaths: ['/fpc/procurement/input-catalogue'],
               },
+              {
+                id: 'fpc-farmer-orders',
+                name: 'Farmer Order Products',
+                path: '/fpc/procurement/farmer-orders',
+                activePaths: [
+                  '/fpc/procurement/farmer-orders/review',
+                  '/fpc/procurement/farmer-orders/history',
+                  '/fpc/procurement/farmer-orders/manage',
+                  '/fpc/procurement/farmer-orders/reversals',
+                ],
+              },
             ],
           },
         ],

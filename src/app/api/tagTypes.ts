@@ -28,6 +28,7 @@ export const TAG_TYPES = {
   SalesProductSku: 'SalesProductSku',
   PurchaseOrder: 'PurchaseOrder',
   PurchaseReceipt: 'PurchaseReceipt',
+  FarmerSale: 'FarmerSale',
 } as const;
 
 export type TagType = (typeof TAG_TYPES)[keyof typeof TAG_TYPES];

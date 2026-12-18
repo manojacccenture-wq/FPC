@@ -1,960 +1,987 @@
 # Farmer Order Products — Implementation Plan (Flow 04)
 
 **Feature ID:** F20–F22
-**Status:** In progress — backend domain, contracts, EF configurations and DbSets created. Service, controller, permissions wiring, migration, tests and the frontend are not done. No build or migration has been run yet. See the v6 addendum below for the recorded decisions.
-**Sources:** `Feature Documentation.docx` — Flow 04 "Farmer Order Products – Farmer Purchases Products from FPC" (§1–§12, three screens); the document's transcription of the three reference screens; source verification of `D:\Manoj_Space\projects\FPC` and `D:\Manoj_Space\projects\FPC Backend`.
-**Companions:** `00-overall-feature-architecture.md` (§12 addendum), `01-reusable-forms-and-components.md` (§11 addendum), `03-cross-feature-reusable-components-matrix.md`, `farmer-order-products-checklist.md`.
+**Plan version:** v9 — technical design decisions for BC-01, BC-02, BC-04 & BC-05 finalized and architecture-reconciled (documentation only)
+**Verified on:** 18 Dec 2026 against the actual frontend, backend and PostgreSQL database (`fpc_management_dev`).
+**Status:** Authoritative implementation plan (documentation only — all business and technical design decisions for BC-01…BC-05 are finalized; ready for owner sign-off on §26.3 to start Phase P2 implementation). See §0 for verified current state and §26 for finalized designs, architectural reconciliations, and outstanding owner approvals.
+**Sources:** original Flow 04 requirements (v1–v8 preserved below); live inspection of `D:\Manoj_Space\projects\FPC`, `D:\Manoj_Space\projects\FPC Backend` and `fpc_management_dev` PostgreSQL schema.
+**Companions:** `farmer-order-products-checklist.md`, `../produce-purchase/*`, `../buyer-buy-commodity/*`, `../order-stock-from-supplier/*`.
 
-> **Audit correction (v5).** Wallet postings go to the shared `party_ledger_entries` (`party_type = Farmer`) and stock movements to the shared `inventory_stock_ledger` / `inventory_stock_balances` (`stock_domain = Input`), replacing the earlier `farmer_ledger_entries` / `inventory_events` / `input_stock_balances` names. `PaymentMethod` is the shared four-member enum. No requirement or rule changed.
+> **Documentation-only notice.** This v9 update modified only this plan and its companion checklist. No frontend source, backend source, API, entity, DTO, migration, permission, seed, configuration or database row was modified, and implementation has not started.
 
 ---
 
-## v6 addendum — decisions recorded during implementation
+## 0. Verified state and corrections (read this first)
 
-This addendum is authoritative where it differs from the earlier sections. Earlier sections are kept as the original analysis.
+### 0.1 Verification snapshot
 
-### Resolved decisions (OQ-F20-01…16)
+| Area | Verified fact |
+|---|---|
+| Frontend | React 19 + TypeScript + Redux Toolkit + RTK Query + React Hook Form + Zod + Tailwind. Feature modules already exist for Produce Purchase, Buyer Buy Commodity (sales), Order Stock from Supplier (supplier-procurement), Farmer Finance, Farmers, Stores and Business Partners. **No farmer-order-products feature, API, route, tag, cart or page exists.** |
+| Backend | ASP.NET Core .NET 10 solution with `Fpc.Api`, `Fpc.Application`, `Fpc.Domain`, `Fpc.Infrastructure`. Shared engines for GST, money words, numbering, stock posting and party ledger already exist. **No `FarmerPurchaseService`, `FarmerPurchasesController`, DI registration, permission constant, role permission, seed entry or migration exists.** |
+| PostgreSQL | Latest applied migration: `20261217091345_AddSupplierProcurementIdempotencyGuarantees`. **No `farmer_purchases`, `farmer_purchase_lines` or `farmer_payments` table exists.** No `farmer_sale:*` permission is granted to any role. |
+| Existing operational data in `fpc_management_dev` | 32 FPC rows; 19 users; 20 memberships; 5 commodity tax configs; **0 farmers, 0 stores, 0 input products, 0 stock balances/ledger rows, 0 party ledger rows, 0 sales orders, 0 purchase orders, 0 purchase vouchers**. Feature testing needs seeded/created data. |
+
+### 0.2 Correction to v6 work-state statement
+
+v6 recorded that DbSets were added. Live inspection on 18 Dec 2026 found:
+
+- **Present:** `src/Fpc.Domain/Entities/FarmerPurchaseEntities.cs`, `src/Fpc.Domain/Enums/FarmerPurchaseEnums.cs`, `src/Fpc.Application/Features/FarmerPurchases/FarmerPurchaseContracts.cs`, `src/Fpc.Infrastructure/Persistence/Configurations/FarmerPurchaseConfigurations.cs`.
+- **NOT present:** `DbSet<...>` registrations in `IFpcDbContext` and `FpcDbContext` for any of the 11 planned Flow 04 tables (`FarmerPurchase`, `FarmerPurchaseLine`, `FarmerPayment`, `InputProductFarmerPrice`, `StoreInputBatch`, `StoreInputBatchLedger`, `FarmerPurchaseLineBatchAllocation`, `InputProductApprovalHistory`, `FarmerPurchaseReversal`, `FarmerPurchaseReversalLine`, `FarmerPurchaseReversalBatchAllocation`); the EF model snapshot has zero references to these entities; no migration `AddFarmerPurchases`.
+- **Not present:** service implementation, controller, permission constants (`farmer_sale:view`, `farmer_sale:create`, `farmer_sale:cancel`, `farmer_sale:manage_pricing`, `farmer_sale:approve_product`), role seeding, DI registration, tests, frontend.
+- **Also note:** the existing entity and configuration already contain GST component fields (`CgstRatePercent`, `SgstRatePercent`, `IgstRatePercent` and amounts), `SupplyType`, `HasUnconfiguredTaxWarning`, `FinancialYear` and wallet snapshot columns. These are consistent with the existing centralised GST model and are retained.
+
+### 0.3 Resolved decisions (OQ-F20-01…16 — preserved)
 
 | OQ | Resolution |
 |---|---|
 | OQ-F20-01 | Farmer is selected on the review screen inside `Issue details`. |
-| OQ-F20-02 | One ledger. `accountBalance` = posted net. `walletAvailable` = posted net − active holds. Values come from the existing `GET /api/v1/farmer-finance/farmers/{farmerId}/balance` endpoint. |
+| OQ-F20-02 | One ledger. `postedBalance` = posted net; `availableBalance` = posted net − active holds. Values come from `GET /api/v1/farmer-finance/farmers/{farmerId}/balance`. |
 | OQ-F20-03 | Always settled at issue. No farmer receivables. |
-| OQ-F20-04 | The farmer catalogue shows no supplier identity. Price = preferred supplier link price, else the lowest positive active `InputProductSupplier.UnitPrice`. Margin / selling-price policy is still open. |
+| OQ-F20-04 | Farmer catalogue shows no supplier identity. **BC-01 & BC-04 Finalized:** `input_product_farmer_prices` stores manual fixed or margin-based **GST-inclusive** selling prices store-wise (with FPC-wide fallback), managed strictly by `FpcAdmin`; supplier-link cost and supplier identity are never reused or exposed. Products without active supplier links require `InputProductApprovalStatus.Approved` plus positive eligible store stock (`BC-04`). |
 | OQ-F20-05 | `MemberCode` is shown and snapshotted. |
-| OQ-F20-06 | Backend accepts decimals rounded to 3 places. UI keeps the existing integer `QuantityStepper`. Fractional entry stays open. |
-| OQ-F20-07 | Document title defaults to `FARMER ISSUE RECEIPT`. |
-| OQ-F20-08 | Single atomic issue. Submit creates the purchase, payment, wallet debit (when applicable), outward stock, numbers and audit together. |
+| OQ-F20-06 | **BC-03 Confirmed:** Backend retains `decimal` precision rounded to 3 places (`numeric(18,3)`) for API compatibility; farmer-facing UI uses whole-number quantities only via the integer `QuantityStepper`. |
+| OQ-F20-07 | Document title defaults to `FARMER ISSUE RECEIPT`; separate post-issue reversal voucher (`RV-<FY>-<seq>`) uses title `FARMER ISSUE REVERSAL VOUCHER` (`BC-05` Q4.5 Option C). |
+| OQ-F20-08 | Single atomic issue. Create, payment, wallet debit (when applicable), outward store stock, FEFO store-batch allocations with multi-batch split (`BC-02`), numbers and audit commit together. |
 | OQ-F20-09 | UPI is a manually recorded reference and is required when the method is `Upi`. Cash reference is optional / none. |
 | OQ-F20-10 | No farmer credit. |
-| OQ-F20-11 | Reuse `ICommodityTaxService` and `TaxCalculationHelper`. Origin = FPC; destination = issuing store with FPC fallback. Unconfigured tax falls back to 0% with a warning. |
-| OQ-F20-12 | One transaction number and one receipt number, both unique. No third reference. |
-| OQ-F20-13 | Navigation: under the existing **Business Operations** group, route `/fpc/procurement/farmer-orders`. |
-| OQ-F20-14 | Cancellation is not built. |
-| OQ-F20-15 | Build a history list. |
+| OQ-F20-11 | Reuse `ICommodityTaxService` and `TaxCalculationHelper` (additive GST-inclusive helper for `BC-01` Q1.4). Origin = FPC; destination = issuing store with FPC fallback. Unconfigured tax falls back to 0% with a warning. |
+| OQ-F20-12 | One transaction number (`FI`) and one receipt number (`FIR`), both unique; post-issue reversals issue a distinct reversal voucher number (`RV`). |
+| OQ-F20-13 | Navigation: under the existing **Business Operations** group; route `/fpc/procurement/farmer-orders`. |
+| OQ-F20-14 | Historical initial decision ("Cancellation is not built") — **Superseded by finalized BC-05:** full-order & partial line-item cancellation/returns allowed within a server-enforced **24-hour** window by **FpcAdmin** only, with saleable inspection, FEFO batch restore, wallet credit or detailed Cash/UPI refund tracking, and separate reversal voucher. |
+| OQ-F20-15 | Build a history list (showing issued, partially cancelled, cancelled orders and reversal vouchers). |
 | OQ-F20-16 | Store attendant = the logged-in operator (audit user). |
 
-### Other decisions
+### 0.4 Other approved decisions (preserved & updated for v9)
 
-- **Status enum:** `FarmerPurchaseStatus { Issued, Cancelled }`. `Draft` and `Placed` are not used.
-- **Payment method:** reuse the shared `PaymentMethod` enum. The farmer flow allows `FarmerWallet`, `Cash` and `Upi` only.
-- **Reused services:** `IStockPostingService`, `IPartyLedgerService`, `INumberSequenceService`, `ICommodityTaxService`, `IFarmerEligibilityPolicy`, `AmountInWords`, `TaxCalculationHelper`, `InputStockAllocationHelper.AcquireSortedProductLocksAsync`.
-- **Availability:** sum of active FPC store on-hand quantity from `InventoryStockBalances` (`StockDomain.Input`, matching product unit). Quote and submit check store-specific on-hand.
-- **Wallet lock:** acquire the ledger advisory lock and the withdrawal lock `hashtextextended('farmer-wallet:{fpcId:N}:{farmerId:N}', 0)` before the balance check and posting.
-- **Numbering:** transaction prefix `FI`, doc type `FARMER_PURCHASE`; receipt prefix `FIR`, doc type `FARMER_PURCHASE_RECEIPT`; FY via `FinancialYearHelper`.
-- **Ledger references:** `party_ledger_entries.reference_type = 'FARMER_PURCHASE'`, entry type `Debit`. `inventory_stock_ledger.reference_type = 'FARMER_PURCHASE'`, outward movement.
-- **Payment row:** one per purchase. Reference = transaction number for wallet, trimmed UPI reference for UPI, null for cash. Wallet snapshot stores opening, debit and closing (closing = opening − debit).
-- **Default payment method:** `Cash`.
-- **Idempotency:** the client key is regenerated when the cart, farmer, store, payment method or remarks change. An unchanged retry replays the same key.
-- **Permissions:** `farmer_sale:view` and `farmer_sale:create`. `FpcAdmin` gets both. `TsfAdmin` gets view only. `farmer_sale:create` is added to `IsFpcAdminOnlyPermission`.
-- **Endpoints (6):** `GET /api/v1/farmer-purchases/catalogue`, `POST /quote`, `POST /` (create), `GET /` (list), `GET /{id}`, `GET /{id}/document`. This replaces the 9-endpoint table in §14.
-- **Document download:** browser print and Save-as-PDF on the client. No server PDF endpoint.
-- **New tables:** only `farmer_purchases`, `farmer_purchase_lines`, `farmer_payments`.
-
-### Current work state
-
-Done — backend only:
-- `src/Fpc.Domain/Enums/FarmerPurchaseEnums.cs`
-- `src/Fpc.Domain/Entities/FarmerPurchaseEntities.cs`
-- `src/Fpc.Application/Features/FarmerPurchases/FarmerPurchaseContracts.cs`
-- `src/Fpc.Infrastructure/Persistence/Configurations/FarmerPurchaseConfigurations.cs`
-- `DbSet`s added to `IFpcDbContext` and `FpcDbContext`
-
-Not done:
-- Backend: `FarmerPurchaseService`, `FarmerPurchasesController`, permissions wiring, DI registration, migration + RLS, tests, `AuthorizationIntentAuditTests` counts (expected 215 endpoints / 193 permissions after the 6 new endpoints).
-- Frontend: not started. Planned folders are `src/features/farmer-purchases/**`, pages under `src/roles/fpc-admin/features/farmer-purchases/pages/`, routes at `/fpc/procurement/farmer-orders` with `PermissionGuard`, shared `WalletDeltaCards` and `BalanceSourceNote`, plus the additive edits listed in §23.
-- Build, migration generation and tests have not been run.
-
-> **Reference-image limitation.** The three Flow 04 screenshots were **not attached to this task**. Everything in §4 comes from the document's own screen-by-screen transcription (§3.1–§5.7) and its §9 discrepancy list. Nothing here claims a visual check of those images; anything the document marked "not visible" is repeated as unknown rather than guessed.
-
-**Document numbering conflict (restated).** Flow 04 §10 renumbers the flows (Flow 02 = Farmer Order Products…). This plan keeps the **section order** used by every other document in this folder: Flow 01 Produce Purchase, Flow 02 Buyer Buy Commodity, Flow 03 Order Stock from Supplier, **Flow 04 Farmer Order Products**. The tab label in the reference reads `02 Farmer Order Products`, which is that conflicting numbering.
+- Status enum: `FarmerPurchaseStatus { Issued = 0, Cancelled = 1, PartiallyCancelled = 2 }`. `Draft` and `Placed` are not used. Both `Cancelled` and `PartiallyCancelled` are active under `BC-05`.
+- Payment method: shared `PaymentMethod` enum (`FarmerWallet`, `Cash`, `Upi`, `BankTransfer`). Farmer flow allows `FarmerWallet`, `Cash`, `Upi` only.
+- Reused engines: `IStockPostingService` (extended with `PostReversalAsync`), `IPartyLedgerService`, `INumberSequenceService`, `ICommodityTaxService`, `IFarmerEligibilityPolicy`, `AmountInWords`, `TaxCalculationHelper` (extended with additive GST-inclusive helper `ComputeLineTaxFromInclusivePrice`), `InputStockAllocationHelper`.
+- Availability & store batch tracking (`BC-02` Q2.1–Q2.3): Dedicated **store-level batch projection/balance** (`store_input_batches` + `store_input_batch_ledger`) populated atomically on `GoodsReceiptService` receipt (and store opening/unlinked batch entry) paired with `inventory_stock_balances` (`stock_domain = Input`). Allocation is automatic **FEFO** (`ExpiryDate == null` last, earliest valid `ExpiryDate >= todayIst` first), excluding expired batches and automatically splitting one purchase line across multiple batches into `farmer_purchase_line_batch_allocations`.
+- Selling price & margin (`BC-01` Q1.1–Q1.4): Dedicated `input_product_farmer_prices` supporting both **Manual** fixed GST-inclusive price and **MarginPercentage** over explicit FPC-confirmed internal `BenchmarkCostPrice`, configured **store-wise** (falling back to FPC-wide default if store override absent), managed strictly by `FpcAdmin`. Zero supplier-link price/identity reuse or exposure.
+- Manual product approval (`BC-04` Q3.1–Q3.4): Status workflow **`InputProductApprovalStatus { Pending, Approved, Rejected, Revoked }`** + immutable `input_product_approval_histories` audit log; `FpcAdmin` only. Products without active supplier links must be `Approved` **and** have positive eligible store stock (`> 0`).
+- Wallet lock: ledger advisory lock plus `hashtextextended('farmer-wallet:{fpcId:N}:{farmerId:N}', 0)` before balance check and posting (and during wallet reversal under `BC-05`).
+- Numbering: transaction prefix `FI` (`FARMER_PURCHASE`); receipt prefix `FIR` (`FARMER_PURCHASE_RECEIPT`); reversal voucher prefix `RV` (`FARMER_PURCHASE_REVERSAL`); FY via `FinancialYearHelper`.
+- Ledger references: issue uses `party_ledger_entries.reference_type = 'FARMER_PURCHASE'`, `reference_id = purchase.Id`, `Debit`; reversal uses `reference_type = 'FARMER_PURCHASE_REVERSAL'`, `reference_id = reversal.Id`, `Credit` (unique reversal ID guarantees multiple partial returns never collide with `uq_party_ledger_entries_ref`). Stock uses `inventory_stock_ledger.reference_type = 'FARMER_PURCHASE'` (`Outward`) and `'FARMER_PURCHASE_REVERSAL'` (`InventoryMovementType.Reversal`, keyed by `reversalLine.Id`).
+- Payment & refund tracking: `farmer_payments` remains the immutable 1-to-1 collection record (`wallet_closing_balance = wallet_opening_balance - wallet_debit_amount`). Reversal refunds/credits live on **`farmer_purchase_reversals`** (`RefundStatus`: `NotApplicable` | `PendingRefund` | `RefundCompleted`), ensuring Cash/UPI refunds are never marked completed until actually confirmed with reference, date, and processing user (`BC-05` Q4.4).
+- Default payment method: `Cash`.
+- Idempotency: client key regenerated when cart, farmer, store, payment method or remarks change. Separate scoped idempotency keys apply to each reversal/cancellation request (`farmer_purchase_reversals.idempotency_key`) and refund confirmation.
+- Permissions (`Permissions.FarmerSale`): `farmer_sale:view` (`FpcAdmin` + `TsfAdmin` read-only), plus `FpcAdmin`-only write permissions (`IsFpcAdminOnlyPermission`): `farmer_sale:create`, `farmer_sale:cancel`, `farmer_sale:manage_pricing`, `farmer_sale:approve_product`.
+- Endpoints: 16 permission-gated endpoints (`GET /catalogue`, `POST /quote`, `POST /`, `GET /`, `GET /{id}`, `GET /{id}/document`, `POST /{id}/cancel`, `GET /reversals/{reversalId}/voucher`, `POST /reversals/{reversalId}/confirm-refund`, `GET /pricing`, `PUT /products/{productId}/price`, `GET /products/approvals`, `POST /products/{productId}/approval`, `GET /products/{productId}/approval-history`, `GET /store-batches`, `POST /store-batches`). See §10 & §11.
+- Document download: browser print and Save-as-PDF on the client for both `FARMER ISSUE RECEIPT` and `FARMER ISSUE REVERSAL VOUCHER`. No server PDF endpoint.
+- New tables: `farmer_purchases`, `farmer_purchase_lines`, `farmer_payments`, plus finalized extension tables (`input_product_farmer_prices`, `store_input_batches`, `store_input_batch_ledger`, `farmer_purchase_line_batch_allocations`, `input_product_approval_histories`, `farmer_purchase_reversals`, `farmer_purchase_reversal_lines`, `farmer_purchase_reversal_batch_allocations`) — see §7.3 & §9.
 
 ---
 
-## 1. Feature overview and business objective
+## 1. Feature scope
 
-**What it does.** An FPC operator (or the farmer himself, at the counter) browses the FPC's agricultural **input** catalogue, adds products to a cart, then reviews the purchase against a **specific farmer account** and an **issuing store**, chooses how the farmer pays (`Take from Wallet` / `Cash` / `UPI`), and submits. Submitting creates a farmer purchase transaction, debits the farmer's account/wallet (when wallet is used), issues the products **out of that store's stock**, and produces a printable issue document.
+An FPC operator browses the FPC's agricultural **input** catalogue (showing only products with a configured GST-inclusive farmer selling price per `BC-01`, active non-expired store batch stock per `BC-02`, and either an active supplier link with non-rejected/non-revoked status or explicit `Approved` manual FPC status per `BC-04`), adds whole-number product quantities (`BC-03`) to a cart, reviews the purchase against a **registered farmer** and an **issuing store**, chooses payment (`FarmerWallet`, `Cash`, `Upi`), and submits. Submission creates a farmer purchase, records payment, debits the farmer wallet when selected, allocates and deducts store batches outward using automatic FEFO with multi-batch splitting (`BC-02`) alongside `inventory_stock_balances`, and produces a printable `FARMER ISSUE RECEIPT` showing batch allocations. A history list and **full or partial post-issue cancellation/reversal within 24 hours by FPC Admin** (`BC-05`) — with saleable stock inspection, batch restoration, wallet credit or tracked Cash/UPI refund confirmation, and a separate `FARMER ISSUE REVERSAL VOUCHER` — are in scope; Dashboard UI remains out of scope.
 
-**Direction:** FPC → Farmer. This is an **outward issue + farmer debit**, not procurement. It is the exact mirror of Flow 03 (Supplier → FPC, inward receipt + supplier payable) and a different transaction from Flow 01 (Farmer → FPC, produce in + farmer credit).
+**Direction:** FPC → Farmer (outward issue + farmer debit). It is the mirror of Supplier → FPC (inward receipt + supplier payable) and is different from Farmer → FPC produce purchase.
 
-**Business objective.** Let the FPC sell inputs to its registered farmers on credit or for cash/UPI at the counter, with one auditable document that proves what was issued, from which store, at what price and how it was paid — while guaranteeing that store stock and the farmer's balance move together, exactly once.
-
-**The one rule that must not be blurred (doc §9.8).** The review screen says *"the farmer account will be charged when the issue is confirmed"*; the confirmation document says *"status Pending Delivery … inventory will be updated upon goods receipt"*. These describe **two different stages**. This plan recommends a single atomic **issue** transaction (§8.1, OQ-F20-08) so a farmer is never debited while the stock issue is pending, and never receives stock without being charged.
-
-**Primary role:** `FpcAdmin` (the reference's `Store Attendant: FPC Admin / Manager` is a role label, not a user).
+**Primary role:** `FpcAdmin`. `TsfAdmin` is read-only (view permission only).
 
 ---
 
-## 2. Requirements extracted from Feature 04 of the document
+## 2. Confirmed business requirements (preserved)
 
-### 2.1 Business operation (§1 of the flow)
+### 2.1 Business operation
 
-| Requirement | Source |
-|---|---|
-| Module context: `Farmer management / Produce purchases`; three workflow tabs — `Purchase from Farmer`, `Farmer Order Products` (active), `Buyer Buy Commodity` | §3.1 |
-| Farmers purchase seeds, fertiliser, pesticides, equipment and other input products **directly from their registered FPC** | §1 |
-| FPC maintains the input catalogue; the farmer selects products; products are added to a cart; the FPC prepares the issue against the farmer's account | §1 |
-| Products are issued **from an FPC store**; the farmer is charged; payment is recorded; a purchase/issue document is generated; the transaction and financial balance are recorded | §1 |
-| This is an **outward stock issue and farmer debit**, explicitly *not* supplier procurement | §1 |
+- Farmers purchase seeds, fertiliser, pesticides, equipment, tools and other input products directly from their registered FPC.
+- The FPC maintains the input catalogue; the farmer selects products; products go into a cart; the FPC prepares the issue against the farmer's account.
+- Products are issued from an FPC store; the farmer is charged; payment is recorded; a purchase/issue document is generated; transaction and financial balance are recorded.
+- This is an outward stock issue and farmer debit, not supplier procurement.
 
-### 2.2 Screen 01 — Product Catalogue & Cart (§3)
+### 2.2 Screen 01 — Product Catalogue & Cart
 
-| Requirement | Source |
-|---|---|
-| `Product Catalogue & Cart` tab; `12 Products Available in Master Catalogue` | §3.2 |
-| Search placeholder `Search seed, fertiliser, pesticide, equipment...`; search by product name; list updates; **cart selections preserved while searching** | §3.3 |
-| Category filters: All, Seeds, Fertiliser, Pesticide, Equipment, Tools, Farming inputs; switching preserves cart items and shows the active category | §3.4 |
-| Product card: category badge, available quantity, name, description/packaging, supplier name where shown, batch, expiry where applicable, unit price, GST %, quantity selector, `Add` | §3.5 |
-| Quantity `− n +`: increase, decrease, never negative, add to cart, update the cart amount, **validate against available stock** | §3.6 |
-| Cart panel `Your Order Cart`: product, price, GST, quantity, amount; totals (total items `1 line (3 units)`, subtotal, applicable GST, grand total) | §3.7 |
-| `Clear all`: remove all products, reset cart quantities, reset totals | §3.7 |
-| `Proceed to Checkout`: validate the cart, transfer products with quantities, product details and prices preserved | §3.7 |
-| Fractional quantities: **the screenshot does not establish whether they are permitted** | §3.6 |
+- Catalogue tab, search by product name (`Search seed, fertiliser, pesticide, equipment...`), category filters `All, Seeds, Fertiliser, Pesticide, Equipment, Tools, Farming inputs`; cart preserved while searching/filtering.
+- Visibility rule (`BC-04`): products without active supplier links appear **only** when `InputProduct.FarmerApprovalStatus == Approved` **and** eligible non-expired store stock `> 0` (never auto-listed merely because store stock > 0; `Pending`, `Rejected`, and `Revoked` are hidden from farmers, and `Rejected`/`Revoked` blocks farmer sale even if a supplier link exists).
+- Product card: category badge, available eligible store-batch quantity, name, description/packaging, earliest-expiring FEFO batch/expiry summary (`BC-02`), store-resolved GST-inclusive farmer selling price (`BC-01`, falling back to FPC default if store override absent; unpriced items blocked), GST % badge, whole-number quantity selector (`BC-03`), Add. *Supplier name, supplier SKU, and supplier purchase price are never shown (`OQ-F20-04`, `BC-01`).*
+- Quantity `− n +`: whole-number increments only via existing integer `QuantityStepper` (`step = 1`, `min = 0`), never negative, update cart, validate against available stock.
+- Cart: product, price, GST, quantity, amount; totals (lines/units, subtotal, applicable GST, grand total); `Clear all`; `Proceed to Checkout`.
 
-### 2.3 Screen 02 — Review Purchase (§4)
+### 2.3 Screen 02 — Review Purchase
 
-| Requirement | Source |
-|---|---|
-| Header `Store management / Rejected Stock`; page heading `STORE MANAGEMENT — Review Purchase`; description "Confirm issued quantities, issuing store and the amount to debit"; `Submit order` at top-right | §4 |
-| **Issue details** card: `Farmer account` (`Ravi Kumar · F-001`), `Issue location` (`Jajpur Central · STR-001`), `Available before issue` (`₹18,000`) | §4.1 |
-| Farmer must be loaded from existing farmer records, associated by ID, and its **available account balance** displayed from an authoritative source (not frontend state) | §4.1 |
-| Issue location must be an eligible FPC store; **stock must be deducted from that store** | §4.1 |
-| **Items to issue** table, 7 columns: Product, SKU, Grade/category, Quantity, Unit rate, Amount, **Line status** | §4.2 |
-| Example rows: DAP fertilizer `INP-001` Fertilizer 3 bags @ ₹500 = ₹1,500; Paddy seed `INP-002` Seed 2 packs @ ₹250 = ₹500; Neem pesticide `INP-003` Pesticide 1 bottle @ ₹100 = ₹100; all `Ready to issue` | §4.2 |
-| **No product-level quantity editing** on the review screen | §4.2 |
-| **Debit on issue** card: ₹2,100 — "The farmer account will be charged when the issue is confirmed" | §4.3 |
-| **Payment method** card: "The payment is recorded or credited when the purchase is approved"; `Available on Wallet ₹8,000`; options `Take from Wallet`, `Cash`, `UPI` | §4.4 |
-| Wallet option must use the available wallet balance, deduct the amount, record a wallet debit, update the closing balance, link the debit to the purchase; **partial wallet payment is not established** | §4.4 |
-| Cash option must record the collection, associate it with the purchase, preserve the reference; cash-register handling not shown | §4.4 |
-| UPI option must record the payment, associate it, capture a reference where available; live gateway vs manual recording not established | §4.4 |
-| `Submit order` must validate farmer, store, lines, stock, total, payment method and wallet balance; then submit, record the debit, update store inventory, generate the document, show confirmation | §4.5 |
+- `Issue details`: farmer account, issue location, available before issue. Farmer is loaded from existing records by ID; balance comes from the server, not frontend state. Issue location is an eligible active FPC store; stock is deducted from that store.
+- `Items to issue` table: Product, SKU, Grade/category, Quantity, Unit rate, Amount, Line status (all `Ready to issue` when valid). No product quantity editing on review.
+- `Debit on issue`: server-computed grand total.
+- `Payment method`: Wallet available hint; `Take from Wallet`, `Cash`, `UPI`.
+- `Submit order`: validate farmer, store, lines, stock, total, payment method and wallet balance; submit atomically.
+- UPI reference is required when UPI is selected (OQ-F20-09).
 
-### 2.4 Screen 03 — Purchase Confirmation (§5)
+### 2.4 Screen 03 — Purchase Confirmation and document
 
-| Requirement | Source |
-|---|---|
-| Success modal `Purchase Order Created Successfully` with "…created with status Pending Delivery. Inventory will be updated upon goods receipt." | §5 |
-| Document header: FPC logo, legal name, registered office, CIN, GSTIN, PAN, email, phone; title `PURCHASE ORDER`; number `PO-2026-0005`; date `11 Dec 2026`; status `Pending Delivery` | §5.1 |
-| **FPC Store & Sale Details**: Store Location `Main FPC Store & Agro Centre (Keonjhar)`, Receipt Number `SAL-IN-RCP-2026-0003`, Order/Voucher `SAL-IN-2026-0003`, Date & Time `14 Dec 2026, 09:55`, Store Attendant `FPC Admin / Manager` | §5.2 |
-| **Farmer / Member Details**: Ravi Kumar, `F-001`, mobile `9700000000`, `Green Valley, Keonjhar Sadar`, `Keonjhar, Odisha`; plus an unlabelled `18 Dec 2026` whose meaning is unknown | §5.3 |
-| Product table columns: SL, Product Description, Category, Quantity, Unit Rate, GST %, GST Amt, Total (₹); row: Paddy seed MTU-1010 / Per kg / Seeds / 3 kg / ₹52 / 0% / ₹0 / ₹156 | §5.4 |
-| Financial summary + amount in words + `Remarks / Instructions` ("Delivery at specified warehouse unloading dock with test certification."); remarks' origin not established | §5.5 |
-| **Farmer wallet transaction summary**: Opening Balance ₹9,196, Purchase Amount ₹52, Wallet Debit −₹156, Closing Balance ₹9,046 | §5.6 |
-| Actions: `Download File`, `Print Purchase Order`, `Close`; downloaded/printed document must match the saved transaction | §5.7 |
+- Success banner; document header (FPC logo, legal name, registered office, CIN, GSTIN, PAN, contact); title `FARMER ISSUE RECEIPT` (OQ-F20-07); transaction/receipt numbers; date/time; status `Issued`.
+- FPC store and sale details; farmer/member details; product table (SL, description/packing, category, allocated batch(es) & expiry date(s) including multi-batch splits per `BC-02`, quantity, GST-inclusive/taxable rate, GST %, GST amount, total); amount in words; subtotal/applicable GST/grand total; remarks; wallet transaction summary (opening, movement, closing); linked reversal summary & links to separate `FARMER ISSUE REVERSAL VOUCHER` document(s) when partially/fully cancelled (`BC-05`); `Download File`, `Print`, `Close`.
+- Both original receipt (`FIR-...`) and separate reversal vouchers (`RV-...`) are built from immutable saved transaction/reversal snapshots, never from live catalogue or cart state.
 
-### 2.5 Business logic (§6)
+### 2.5 Business logic and calculations
 
-Farmer association (ID, name, mobile, account/wallet, FPC, transaction reference) · store association (ID, name, location, available stock, attendant) · product/stock/rate/GST validation before confirming, and **never issue more than the store has** · line amount = qty × rate; subtotal = Σ line amounts; grand total consistent across cart, review and document · wallet: validate available balance, **prevent unauthorized overdrawing**, record the debit, link it, preserve opening and closing, **prevent duplicate debit on repeated submission** · cash and UPI recording · **outward stock movement** on issue, timing to be confirmed.
+- Farmer association (ID, member code, name, mobile, account/wallet, FPC, transaction reference); store association; product/stock/batch/approval/selling-price/GST validation before confirming; never issue more than eligible non-expired store batch stock & `inventory_stock_balances`.
+- GST-inclusive pricing (`BC-01` Q1.4): `lineTotal = round(quantity × inclusiveSellingPrice, 2)`, `taxableAmount = round(lineTotal / (1 + totalGstRate / 100), 2)` (or `lineTotal` when tax unconfigured), `totalGst = lineTotal - taxableAmount` split into CGST/SGST (`IntraState`) or IGST (`InterState`), preserving exact `taxableAmount + totalGst == lineTotal` reconciliation.
+- Wallet: validate available balance, prevent overdraw, record debit, link it to the purchase, preserve opening and closing, prevent duplicate debit on repeated submission.
+- Cash and UPI: record the payment, associate it with the purchase, preserve reference where applicable. No wallet debit.
+- Outward stock movement and automatic FEFO multi-batch allocation decrement on issue (`BC-02`); stock, batches, and money move in one atomic transaction.
+- Post-issue full/partial cancellation (`BC-05` within 24h by `FpcAdmin`): only returned goods verified `Saleable` (and non-expired) are restored to `store_input_batches` + `inventory_stock_balances` via `StockPostingService.PostReversalAsync`; wallet orders receive compensating `PartyLedgerEntry` credits (`FARMER_PURCHASE_REVERSAL`); Cash/UPI orders track detailed refund lifecycle (`PendingRefund` → `RefundCompleted`) and never mark refunded until confirmed; original purchase/receipt stay preserved alongside generated reversal vouchers (`RV-...`).
+- **Reference defect fixed as a rule:** closing = opening − debit exactly (the old reference example `9,196 − 156 = 9,046` is wrong; correct is `9,040`). Balances are server-computed and stored as snapshots.
 
-### 2.6 Conceptual entities (§7) and acceptance criteria (§8)
+### 2.6 Original discrepancies (kept as record)
 
-The document proposes Farmer, Farmer Account, Farmer Wallet, Product, Product Category, Product Batch, Store, Store Inventory, Farmer Cart, **Farmer Purchase**, Farmer Purchase Item, Farmer Payment, Wallet Transaction, Stock Movement, Sales/Issue Receipt, with field lists for the header (`FarmerPurchaseId, FpcId, FarmerId, StoreId, TransactionNumber, ReceiptNumber, TransactionDate, Subtotal, GstAmount, GrandTotal, PaymentMethod, PaymentStatus, TransactionStatus, CreatedBy, CreatedAt`), items (`ProductId, ProductNameSnapshot, SKU, CategoryId, BatchId, Quantity, Unit, UnitRate, GstPercentage, GstAmount, LineTotal`), wallet transaction (`TransactionType, OpeningBalance, DebitAmount, ClosingBalance, TransactionReference, TransactionDate`) and stock movement (`StoreId, ProductId, BatchId, ReferenceTransactionId, MovementType, Quantity, Unit, TransactionDate`). These are explicitly **conceptual, not verified tables** (§7).
+D-01 different transactions across screens; D-02 three balance figures used interchangeably; D-03 wallet arithmetic off by ₹6; D-04 `Purchase Amount` showed unit rate; D-05 mobile mismatch; D-06 store mismatch; D-07 supplier PO wording for a farmer sale; D-08 status vs action contradiction; D-09 unexplained `SAL-IN` references; D-10 supplier identity and purchase price exposure; D-11 unlabelled date; D-12 role label as attendant; D-13 product/SKU mismatch; D-14 demo breadcrumb; D-15 workflow numbering conflict. Each is resolved or controlled by the decisions in §0 and the rules in §21.
 
-Its §8 lists **27 acceptance criteria** (catalogue → search → filters → product info → quantity → cart → cart calculation → clear cart → farmer identification → store selection → stock validation → product review → line calculation → debit calculation → wallet/cash/UPI → wallet validation → submission → wallet ledger → inventory deduction → receipt generation → document details → download → print → history → duplicate prevention). All 27 are carried into §25 here.
+### 2.7 Final scope (original §12)
 
-### 2.7 Final scope (§12)
-
-Catalogue & discovery · category filter & search · quantity selection · cart · farmer identification · issuing-store selection · availability validation · review · amount + GST · wallet validation · Wallet/Cash/UPI · transaction creation · wallet debit recording · store outward movement · receipt generation · download/print · reference management · purchase & issue history.
-
-**Business rule stated by the document (§12, verbatim intent):** a farmer purchase must be associated with the farmer, issuing store, products and payment method, and the farmer's financial account and store inventory must be updated consistently with the actual payment and physical issue.
+Catalogue & discovery, category filter & search, quantity selection, cart, farmer identification, issuing-store selection, availability validation, review, amount + GST, wallet validation, Wallet/Cash/UPI, transaction creation, wallet debit recording, store outward movement, receipt generation, download/print, reference management, purchase & issue history.
 
 ---
 
-## 3. Detailed user workflow
+## 3. Existing architecture analysis (verified)
 
-```
-[Farmer Order Products — catalogue]
-  operator identifies the buyer farmer        ← NOT shown in the three screens (gap G-01)
-  browse / search / filter category           (cart preserved)
-  per product: availability, batch, expiry, price, GST, − n + , Add
-  cart: lines, totals, Clear all
-  → Proceed to Checkout  (≥1 item, quantity ≤ available)
+### 3.1 Frontend architecture
 
-[Review Purchase]
-  Issue details:    Farmer account (Ravi Kumar · F-001) · Issue location (STR-001) · Available before issue
-  Items to issue:   Product · SKU · Grade/category · Quantity · Unit rate · Amount · Line status
-  Debit on issue:   ₹2,100  ("charged when the issue is confirmed")
-  Payment method:   ( ) Take from Wallet (₹8,000 available)  ( ) Cash  ( ) UPI
-  → Submit order  → validate farmer, store, lines, stock, total, payment method, wallet balance
-                  → create transaction + lines  (atomic, idempotent)
-                  → wallet debit / cash / UPI payment record
-                  → outward stock movement from the issuing store
-                  → issue document generated
+- `src/app/`: `api/baseApi.ts` (root RTK Query with `injectEndpoints`), `api/baseQueryWithReauth.ts`, `api/tagTypes.ts`, `router/`, `store/`.
+- `src/shared/`: `api/endpoints/*`, `components/*` (+ `components/receipt/*`, `components/print/PrintPortal.tsx`, `components/profile/*`, `components/wizard/*`), `forms/*`, `guards/*`, `hooks/*`, `layout/navigation.config.ts`, `types/*`, `utils/*`, `validation/*`.
+- `src/features/`: `procurement` (Produce Purchase + Farmer Finance), `sales` (Buyer Buy Commodity), `supplier-procurement` (Order Stock from Supplier), `farmers`, `stores`, `business-partners`, `farmer-surveys`, `shareholders`, `onboarding`, etc.
+- `src/roles/fpc-admin/`: layout, routing (`roles/fpc-admin/routing/index.tsx`) and page components; role page folders exist for supplier-procurement, business-partners, farmers, stores, etc.
+- `src/styles/`: tokens, semantic, base, components, print styles.
 
-[Confirmation]
-  success banner + document (title contested: "PURCHASE ORDER" vs issue receipt)
-  wallet cards: opening · purchase amount · debit · closing
-  Download / Print / Close
+### 3.2 Previously implemented features available as dependencies
 
-[History]  (not shown in the three screens — §12 requires it)
-```
+| Feature | Frontend | Backend | Database | Status |
+|---|---|---|---|---|
+| Produce Purchase (Flow 01) | `src/features/procurement/**`, `ProducePurchasePage`, `FarmerFinancePage`; `procurementApi` | `ProcurementService`, `FarmerFinanceService`, `SharedEngines` | `purchase_vouchers`, `purchase_voucher_lines`, `purchase_settlements`, `party_ledger_entries`, `farmer_wallet_holds`, `withdrawal_requests` | **Implemented and migrated** |
+| Buyer Buy Commodity (Flow 02) | `src/features/sales/**`; `salesApi`; pages enter/review/document | `SalesOrderService`, `SalesProductSkuService`, `StockReservationService` | `sales_orders`, `sales_order_lines`, `sales_product_skus`, `stock_reservations`, `buyer_payments`, `buyer_payment_allocations`, `buyer_order_reference_sequences` | **Implemented and migrated** |
+| Order Stock from Supplier (Flow 03) | `src/features/supplier-procurement/**`; `purchaseOrdersApi`; catalogue/checkout/orders/document pages | `InputCatalogueService`, `PurchaseOrderService`, `GoodsReceiptService`, `InputStockAllocationHelper` | `input_products`, `input_product_suppliers`, `input_product_batches`, `purchase_orders`, `purchase_order_lines`, `purchase_order_stock_allocations`, `goods_receipts`, `goods_receipt_lines`, `inventory_stock_ledger`, `inventory_stock_balances` | **Implemented and migrated** |
+| Centralised GST | `src/shared/utils/tax.ts` | `CommodityTaxService`, `TaxCalculationHelper`, `ICommodityTaxService` | `commodity_tax_configs` (gst + cgst/sgst/igst) | **Implemented and migrated** |
+| Shared money / words | `money.ts`, `AmountInWords.tsx`, `numberToIndianWords.ts` | `AmountInWords.ToIndianRupees` | — | **Implemented** |
 
-**Stage ambiguity to resolve before build (doc §9.8).** Either
-**(A) single-stage issue** — submit = issue + debit + stock decrease, status `Issued`; or
-**(B) two-stage** — submit = `Placed` (stock reserved, no debit) → later *issue* action debits and reduces stock.
-This plan's default is **(A)** with an optional reservation field, because the review screen's own copy ("charged when the issue is confirmed") describes one action, and (B) requires an issue screen that the document never shows.
+### 3.3 Dependency conclusion
+
+All prerequisites that v1–v6 marked "missing — planned in Flows 01/03" now **exist in code and in the live database**. Flow 04 is no longer a prerequisite-blocked feature. The remaining work is Flow 04 itself, plus wiring the already-written entity/config files into the EF model and migration.
 
 ---
 
-## 4. Screen and section breakdown
+## 4. Frontend reusable components and files
 
-> Source: the document's §3–§5 transcription. Images were not supplied for this task.
+### 4.1 Verified reusable items
 
-### 4.1 Screen 01 — Product Catalogue & Cart
+| Need | Existing file | Existing responsibility | Flow 04 reuse | Extension needed? |
+|---|---|---|---|---|
+| Catalogue card | `src/shared/components/ProductCard.tsx` | sp-* card with badge, stock, name, pack, supplier, batch, expiry, price, GST, stepper, Add | Reuse for farmer catalogue | **Additive:** allow hiding supplier line (`showSupplier?: boolean`, default true so Flow 03 is unchanged). Displays store-resolved GST-inclusive farmer selling price (`BC-01`, never supplier-link cost), integer `QuantityStepper` (`BC-03`), earliest FEFO eligible batch/expiry (`BC-02`), and pricing-method/approval hints where applicable (`FpcAdmin` manage views only). No UI/UX change for Flow 03. |
+| Cart | `src/shared/components/CartPanel.tsx` | Cart lines, totals, Clear all, Proceed to Checkout | Reuse unchanged | No |
+| Quantity stepper | `src/shared/components/QuantityStepper.tsx` | Integer − / + bounded stepper | Reuse unchanged | No |
+| Stock label | `src/shared/components/StockAvailabilityLabel.tsx` | `n unit available` | Reuse unchanged | No |
+| Category filters | `src/shared/components/FilterPills.tsx` | Pill filter group | Reuse unchanged | No |
+| Search input | `src/shared/components/Input.tsx` + `src/shared/hooks/useDebouncedValue.ts` | Input and debounce | Reuse unchanged | No |
+| Review table | `src/shared/components/ReadOnlyLineTable.tsx` | Read-only product lines with GST/total columns | Reuse for `Items to issue` | **Additive:** optional line-status column and FEFO multi-batch allocation preview sub-rows/metadata (`BC-02`). Do not change Flow 02/03 rendering. |
+| Totals | `src/shared/components/TotalsCard.tsx`, `MoneyValue.tsx`, `AmountInWords.tsx` | Subtotal, GST, grand total, words | Reuse for debit card and summary | No |
+| Payment choice | `src/shared/components/SegmentedChoice.tsx` | Segmented radio-style choice | Use with feature-owned options for Wallet/Cash/UPI | No new shared selector required; do **not** create `PaymentMethodSelector` unless reuse proves insufficient |
+| Entity pickers | `src/shared/components/EntitySelect.tsx`, `src/shared/components/Select.tsx` | Select controls | Farmer and store selection | Reuse; `Select` searchable variant may be used for long farmer lists |
+| Store card | `src/shared/components/StoreSummaryCard.tsx` | Store details card | Issuing store summary | No |
+| Status | `src/shared/components/StatusBadge.tsx` | Mapped status badge | Line/document status | Add `issued` mapping if needed (additive) |
+| Page chrome | `PageHeader.tsx`, `TabNav.tsx`, `Card.tsx`, `Alert.tsx`, `Button.tsx`, `Badge.tsx`, `FormField.tsx`, `Textarea.tsx`, `DatePicker.tsx`, `Table.tsx` | Existing UI primitives | All screens | No |
+| Pagination | `src/shared/components/Pagination.tsx`, `src/shared/hooks/usePaginationState.ts`, `src/shared/types/pagination.types.ts` | Shared paging UI and zero-useEffect state | History list | No — mandatory reuse |
+| Receipt/document | `src/shared/components/receipt/*` (`TransactionReceipt`, `ReceiptHeader`, `ReceiptPartyGrid`, `ReceiptItemsTable`, `ReceiptTotals`, `ReceiptFooter`, `receipt.types.ts`), `src/shared/components/print/PrintPortal.tsx`, `src/shared/hooks/useReceiptPrint.ts`, `src/features/fpc/hooks/useFpcLetterhead.ts` | Printable transaction document shell (`ReceiptLineItemModel` already supports `descriptionMeta`, `quantityMeta`, `gstMeta`) and print flow | Confirmation receipt (`FARMER ISSUE RECEIPT`) & separate Reversal Voucher (`FARMER ISSUE REVERSAL VOUCHER`) | Reuse unchanged; map `FarmerPurchaseDocumentDto` and `FarmerPurchaseReversalVoucherDto` (rendering multi-batch allocations in `descriptionMeta`/`quantityMeta`) to `TransactionReceiptModel` in feature mappers |
+| Form/errors | `src/shared/forms/useFpcForm.ts`, `useApiErrorHandler.ts`, `apiErrors.ts`, `FormServerError.tsx` | Form helpers and RFC 7807 field errors | Review form | No |
+| Guards | `src/shared/guards/PermissionGuard.tsx`, `RoleGuard.tsx`, `permissions.ts` (`useHasPermission`) | Route/action permission checks | New routes and buttons | No |
+| Auth/tenant state | `src/app/store/hooks.ts`, `features/auth/slices/authSlice.ts` | Active FPC, user, permissions | Idempotency scoping, cart scoping | No |
+| Cart pattern | `src/features/supplier-procurement/hooks/useCart.ts`, `store/cartSlice.ts`, `store/cartPersistence.ts` | Redux cart and sessionStorage scoped by FPC + user | Reuse the **pattern** only | Do not share supplier cart state/business fields. Build a farmer-purchase cart slice or feature hook with same persistence approach. |
+| Idempotency helpers | `src/features/supplier-procurement/utils/supplierProcurement.utils.ts` (`buildStablePayloadFingerprint`, `getOrCreateScopedIdempotencyKey`, `clearScopedIdempotencyKey`) | Fingerprint and scoped key helpers | Reuse helpers or move them to shared utils only if needed | Check exports before reuse; do not duplicate logic |
+| Category constants | `src/features/supplier-procurement/constants/catalogueCategories.ts` | Input category filter options and labels | Reuse labels/options | Yes: import from one place; do not duplicate category definitions |
+| Money/tax/date/units | `src/shared/utils/money.ts`, `tax.ts`, `date.ts`, `financialYear.ts`, `units.ts` | Formatting and GST math helpers | Reuse | No |
+| Styles | `src/styles/components/supplier-procurement.css` (imported by `src/styles/components/index.css` → `globals.css`), `src/styles/print-receipt.css`, `src/styles/print-document.css` | Layout, card, cart, totals, document styles | Reuse existing classes | **Add only missing classes to existing stylesheet if needed**; no new styles folder |
 
-| Region | Content |
-|---|---|
-| Tab strip | `Purchase from Farmer` · **`Farmer Order Products` (active, labelled `02`)** · `Buyer Buy Commodity` |
-| Catalogue tab | `Product Catalogue & Cart`; caption `12 Products Available in Master Catalogue` |
-| Search | placeholder `Search seed, fertiliser, pesticide, equipment...` |
-| Filters | `All`, `Seeds`, `Fertiliser`, `Pesticide`, `Equipment`, `Tools`, `Farming inputs` |
-| Product card | category badge; `available` quantity; product name; description/packaging; supplier name where shown; batch; expiry where applicable; unit price; GST %; `− n +`; `Add` |
-| Catalogue rows | Paddy seed MTU-1010 (Seeds, 776 kg, ₹52/kg, 0%); DAP fertiliser (Fertiliser, 219 bags, ₹1,350/bag, 5%); Urea (Fertiliser, 401 bags, ₹267/bag, 5%); Vermicompost (Fertiliser, 258 bags, ₹350/bag, 5%); Neem pesticide (Pesticide, 140 litres, ₹420/litre, 18%); Maize hybrid seed (Seeds, 59 kg, ₹310/kg, 0%); Knapsack Sprayer 16L (Equipment, 45 units, ₹1,850/unit, 12%); Hand Weeder / Cono Weeder (Tools, 60 units, ₹750/unit, 0%); Tarpaulin Sheet 24 × 18 ft (Farming inputs, 80 nos, ₹1,200/nos, 18%). Three further cards are partially visible and **must not be invented**. |
-| Cart panel | `Your Order Cart`: Paddy seed MTU-1010 · ₹52/kg · GST 0% · qty 3 · ₹156; totals `1 line (3 units)`, subtotal ₹156, applicable GST ₹0, grand total ₹156; `Clear all`; `Proceed to Checkout` |
+### 4.2 Missing components/items (genuinely new)
 
-**Observation for the implementation (not a document requirement):** this catalogue is **byte-for-byte the Flow 03 supplier catalogue** — same 9 products, same prices, same GST %, same availability numbers. §2.1 of the document says the FPC *maintains* this catalogue, so the two flows must share one product table (see §16); but a farmer-facing catalogue showing the FPC's **supplier name** and its **purchase price** is a commercial exposure (D-10 below).
+- `WalletDeltaCards` (opening / movement / closing) — not present in `src/shared/components`.
+- `BalanceSourceNote` (separates posted balance, active holds and available balance) — not present.
+- Farmer purchase feature module: API endpoints/slice, types, schema, cart hook/slice, catalogue/review/confirmation/history components, FEFO batch breakdown viewer (`BC-02`), FpcAdmin selling-price configuration modal/tab (`BC-01`), FpcAdmin unlinked-product approval & history UI (`BC-04`), FpcAdmin 24h full/partial cancellation & Cash/UPI refund-confirmation modals (`BC-05`), and document mappers for both Issue Receipt and Reversal Voucher.
+- `FarmerSale` RTK Query tag — not in `src/app/api/tagTypes.ts`.
+- `PaymentMethod` frontend type is currently defined in the procurement types; define a feature/shared type matching the backend enum without changing existing procurement behaviour.
+- No `FarmerSummaryCard`, `DocumentPreviewModal` or `DocumentLetterhead` exists; use `TransactionReceipt` + existing profile/card primitives instead of inventing them.
 
-### 4.2 Screen 02 — Review Purchase
+### 4.3 Existing pages and route structure (verified)
 
-| Region | Content |
-|---|---|
-| Header | breadcrumb `Store management / Rejected Stock`; heading `STORE MANAGEMENT — Review Purchase`; description "Confirm issued quantities, issuing store and the amount to debit"; `Submit order` |
-| `Issue details` | `Farmer account` Ravi Kumar · F-001; `Issue location` Jajpur Central · STR-001; `Available before issue` ₹18,000 |
-| `Items to issue` | 7 columns; DAP fertilizer INP-001 / Fertilizer / 3 bags / ₹500/bag / ₹1,500 / Ready to issue; Paddy seed INP-002 / Seed / 2 packs / ₹250/pack / ₹500 / Ready to issue; Neem pesticide INP-003 / Pesticide / 1 bottle / ₹100/bottle / ₹100 / Ready to issue |
-| `Debit on issue` | ₹2,100 with the "charged when the issue is confirmed" caption |
-| `Payment method` | `Available on Wallet ₹8,000`; `Take from Wallet`, `Cash`, `UPI` |
+- `src/roles/fpc-admin/routing/index.tsx` guards routes with `RoleGuard` or `PermissionGuard` and lazy loads pages.
+- Navigation lives in `src/shared/layout/navigation.config.ts` under `FpcAdmin → Business Operations`; add one item `Farmer Order Products` with path `/fpc/procurement/farmer-orders`.
+- Supplier procurement route pattern to copy: `/fpc/procurement/input-catalogue`, `/fpc/procurement/input-catalogue/checkout`, `/fpc/procurement/purchase-orders`.
 
-Not shown, therefore unknown: how the farmer is selected on this screen, quantity editing (explicitly absent per §4.2), batch selection, remarks, delivery/schedule fields, partial wallet payment, UPI reference input.
+### 4.4 Recommended frontend reuse strategy
 
-### 4.3 Screen 03 — Confirmation document
+- Reuse shared primitives without behaviour change. Only additive optional props are allowed.
+- Follow the existing flow pattern in `src/features/supplier-procurement/**` and `src/features/sales/**` (catalogue → review/checkout → confirmation document; typed local filter state; RTK Query; mapper to `TransactionReceipt`).
+- Keep farmer-purchase business rules separate from supplier-procurement rules. Do not reuse `purchaseOrdersApi` types, `supplierId`, PO numbering, approval wording or supplier catalogue availability logic.
 
-Header block · `FPC Store & Sale Details` · `Farmer / Member Details` · product table · financial summary + words + remarks · **four wallet cards** · `Download File` / `Print Purchase Order` / `Close`.
+---
 
-### 4.4 Discrepancies (document-report §9 plus additions from this analysis)
+## 5. Backend reusable services and files
 
-| # | Discrepancy | Evidence | Consequence |
+### 5.1 Verified reusable items
+
+| Need | File / interface / method | Responsibility | Reuse in Flow 04 |
 |---|---|---|---|
-| D-01 | **Different transactions across screens** — Screen 01: Paddy seed ₹156; Screen 02: DAP + Paddy + Neem = ₹2,100; Screen 03: Paddy seed ₹156 | §9.1 | The three screens are **not** one continuous transaction; they cannot be used as a single worked example |
-| D-02 | **Three different balance figures** — ₹18,000 (`Available before issue`), ₹8,000 (`Available on Wallet`), ₹9,196 (opening balance) | §9.2 | Account balance, wallet balance and available credit are used interchangeably; must be defined and labelled |
-| D-03 | **Wallet arithmetic is wrong** — 9,196 − 156 = 9,040, displayed closing 9,046 (off by ₹6) | §9.3 | A financial-calculation defect; balances must be server-computed |
-| D-04 | `Purchase Amount ₹52` is the **unit rate**, not the purchase amount (₹156) | §9.4 | Card must show the transaction amount or be renamed `Unit rate` |
-| D-05 | Farmer mobile differs — `7000000000` vs `9700000000` for the same Ravi Kumar / F-001 | §9.5 | Must read from the authoritative farmer record |
-| D-06 | Issuing store differs — `Jajpur Central · STR-001` vs `Main FPC Store & Agro Centre (Keonjhar)` | §9.6 | Store must be consistent between review and document |
-| D-07 | **Wrong document type/terminology** — "Purchase Order Created Successfully", "PURCHASE ORDER", `PO-2026-0005` for a farmer buying from the FPC | §9.7 | Recommendation: farmer issue receipt / sales invoice; never reuse the supplier PO document |
-| D-08 | **Status contradicts the action** — `Pending Delivery` + "inventory will be updated upon goods receipt" vs "charged when the issue is confirmed" | §9.8 | Stage model must be decided (OQ-F20-08) |
-| D-09 | **Unexplained references** — `PO-2026-0005`, `SAL-IN-RCP-2026-0003`, `SAL-IN-2026-0003` | §9.9 | Each needs one meaning; `SAL-IN` ("sales-inward"?) is self-contradictory for an outward issue |
-| D-10 | **Supplier identity and purchase price exposed to the buyer farmer** — the farmer-facing cards show the FPC's supplier (`Utkal Agro Inputs Pvt Ltd`) and the same prices the FPC pays that supplier | §3.5 vs Flow 03 §3.3 | Zero-margin pricing implies a copy-paste catalogue; decide what a farmer may see (OQ-F20-04) |
-| D-11 | **Three dates, only two labelled** — PO date `11 Dec 2026`, document date & time `14 Dec 2026, 09:55`, unlabelled `18 Dec 2026` | §5.1–§5.3 | The unlabelled date must not be rendered until identified |
-| D-12 | `Store Attendant: FPC Admin / Manager` is a **role name**, not a person | §5.2 | Capture the acting user, not a label |
-| D-13 | Screen 02's products (`INP-001…003`, bags/packs/bottle) do not exist in Screen 01's catalogue (kg/litre/unit/nos) | §4.2 vs §3.5 | SKU scheme and unit model must be defined once (OQ-F20-05) |
-| D-14 | Breadcrumb `Farmer management / Produce purchases` / `Store management / Rejected Stock` for a farmer input purchase | §3.1, §4 | Demo chrome; navigation placement is ours to choose inside the existing shell (OQ-F20-13) |
-| D-15 | Tab numbered `02 Farmer Order Products` while the document's §10 calls it Flow 02 and Flow 03 is "Order Stock from Supplier" | §3.1, §10 | Numbering conflict; this plan keeps section order |
+| Tenant resolution | `src/Fpc.Infrastructure/Security/TenantContext.cs` (via `ITenantContext`), `src/Fpc.Api/Middleware/TenantResolutionMiddleware.cs` | Resolve/validate active FPC | Same as other services; no change |
+| Current user | `ICurrentUserService` (`src/Fpc.Application/Common/Interfaces/ICurrentUserService.cs`) | Actor id, correlation id | Actor snapshots, audit, ledger/stock posted-by |
+| Farmer eligibility | `IFarmerEligibilityPolicy.EnsureEligibleForPurchaseAsync` in `src/Fpc.Infrastructure/Features/SharedEngines/SharedEngineServices.cs` | Farmer exists in FPC, not deleted, `Approved` and `IsActive` | **Reuse directly** |
+| Store | `IStoreService` (`src/Fpc.Application/Features/Stores/IStoreService.cs`), `StoresController` | Store listing/details/status | Validate issuing store and load store snapshot |
+| Farmer | `IFarmerService` (`src/Fpc.Application/Features/Farmers/IFarmerService.cs`), `FarmersController` | Farmer paging/detail | Farmer selection/read |
+| Farmer finance | `IFarmerFinanceService` (`src/Fpc.Application/Features/FarmerFinance/FarmerFinanceContractsAndDtos.cs`), `FarmerFinanceService` | Balance summary, ledger, holds, withdrawals | Balance source; wallet-lock pattern; **reuse balance endpoint** |
+| Input catalogue | `IInputCatalogueService` (`src/Fpc.Application/Features/SupplierProcurement/SupplierProcurementContractsAndDtos.cs`), `InputCatalogueService` | Supplier-facing catalogue, input product management | **Do not call as-is** for farmer catalogue because it exposes supplier identity/cost and uses supplier ordering batches; reuse its product queries cleanly and pair with BC-01 selling-price configuration and BC-04 manual approval checks |
+| Input stock | `IStockPostingService` (`SharedEngineContracts.cs`), `StockPostingService` | `PostInwardAsync`, `PostOutwardAsync`, `GetOnHandQuantityAsync` with advisory lock and idempotent ledger unique key (`InventoryMovementType.Reversal` enum already exists in `ProcurementEnums.cs`, method not yet implemented) | **Reuse `PostOutwardAsync`** per issued line and **extend with `PostReversalAsync`** (utilizing existing `InventoryMovementType.Reversal`) for `BC-05` saleable return restoration; pair atomically with `store_input_batches` & `store_input_batch_ledger` (`BC-02`) |
+| Stock helper | `src/Fpc.Infrastructure/Features/SupplierProcurement/InputStockAllocationHelper.cs` | Lock acquisition and FEFO batch allocation/release pattern for supplier POs (`InputProductBatch` supplier-side only) | Reuse sorted product lock helper (`AcquireSortedProductLocksAsync`) and add store-batch lock + automatic FEFO allocation/multi-batch split/restore logic for `store_input_batches` (`BC-02`, `BC-05`) |
+| Party ledger | `IPartyLedgerService` / `PartyLedgerService` | `PostCreditAsync`, `PostDebitAsync`, posted/available balance, advisory lock, idempotent unique `(fpc_id, reference_type, reference_id, entry_type)` | **Reuse `PostDebitAsync`** for wallet issue (`reference_type='FARMER_PURCHASE'`, `reference_id=purchase.Id`) and **`PostCreditAsync`** (`reference_type='FARMER_PURCHASE_REVERSAL'`, **`reference_id=reversal.Id`** so multiple partial returns never collide on unique constraint); **reuse `GetAvailableFarmerBalanceAsync`/`GetPostedBalanceAsync`** |
+| Tax | `ICommodityTaxService` (`CommodityTaxContracts.cs`), `CommodityTaxService`; `TaxCalculationHelper` | Resolve effective CGST/SGST/IGST; supply type; existing `ComputeLineTax` (GST-exclusive) | **Reuse** rate resolution and add **additive `TaxCalculationHelper.ComputeLineTaxFromInclusivePrice`** for `BC-01` Q1.4 GST-inclusive entry; no change to Flow 01–03 exclusive math |
+| Numbering | `INumberSequenceService.NextFormattedNumberAsync` (`NumberSequenceService`) | FY sequence per FPC/document type with advisory lock | **Reuse** for `FI` (`FARMER_PURCHASE`), `FIR` (`FARMER_PURCHASE_RECEIPT`), and `RV` (`FARMER_PURCHASE_REVERSAL`) |
+| Amount in words | `src/Fpc.Application/Common/Money/AmountInWords.cs` (`ToIndianRupees`) | Indian-numbering INR words | **Reuse** for stored `GrandTotalInWords` |
+| Financial year / date | `src/Fpc.Application/Common/Dates/FinancialYearHelper.cs` | Indian date/FY helpers | Transaction date and numbering FY |
+| Pagination | `PaginationQuery`, `QueryablePaginationExtensions.ToPagedResultAsync`, `PagedResult<T>`, `ApiResponse<T>` (`src/Fpc.Application/Common/...`) | Query paging and response envelopes | **Mandatory reuse** |
+| Idempotency | `IdempotencyRecord` entity + `FarmerPurchase` unique filter + advisory lock pattern in `PurchaseOrderService` | Replay safety | Reuse pattern; add unique idempotency index on `farmer_purchases` |
+| Audit | `AuditableEntityInterceptor`, `AuditLog`, `IAuditableEntity`, `ISoftDeletableAudit` | Automatic audit rows | Reuse; `FarmerPurchase` already implements both |
+| EF config pattern | `src/Fpc.Infrastructure/Persistence/Configurations/SupplierProcurementConfigurations.cs`, `SalesConfigurations.cs`, `FarmerFinanceConfigurations.cs` | Table/constraint/index conventions | Follow for `FarmerPurchaseConfigurations.cs` |
+| RLS migration pattern | `src/Fpc.Infrastructure/Migrations/20261208123301_AddMultiStoreTablesAndRls.cs`, `20261214112153_AddProduceProcurementAndFarmerFinance.cs` | `ENABLE` + `FORCE` + `fpc_tenant_isolation_policy` | Copy for all 11 Flow 04 tenant-scoped tables |
+| Authorization | `RequirePermissionAttribute`, `PermissionAuthorizationPolicyProvider`, `PermissionAuthorizationHandler`, `Permissions.cs`, `PolicyNames.AuthenticatedOnly` | Permission policy enforcement, FpcAdmin/TsfAdmin rules | Add permission group and seed; no new policy framework |
+| Error contract | RFC 7807 middleware + `ProblemDetailsAuthorizationMiddlewareResultHandler` | 401/403/404/409/422 envelopes | Reuse |
+| Controller conventions | `BaseApiController` (`Success`, `CreatedSuccess`), `[Authorize(Policy = AuthenticatedOnly)]`, `[RequirePermission(...)]` | API shape | Follow |
+
+### 5.2 Existing application/infrastructure files that are relevant but not to copy
+
+- `SalesOrderService` — buyer order with draft/submit and produce stock reservation. Different business flow; reuse only patterns (transaction/execution strategy, idempotency, snapshot mapping), not sales-specific logic.
+- `PurchaseOrderService` & `GoodsReceiptService` — `PurchaseOrderService` allocates supplier POs using `InputProductBatch` (supplier-side stock); `GoodsReceiptService` decrements `InputProductBatch.AvailableQuantity` upon receipt and calls `PostInwardAsync` (`InventoryStockBalance`). Flow 04 **must additively hook `GoodsReceiptService`** to create/increment `store_input_batches` when supplier PO goods are accepted into a store (preserving exact supplier batch number and expiry date per allocation) without modifying Flow 03 PO math.
+- `ProcurementService` — farmer produce purchase (credit posting, inward stock). Different direction; reuse money/GST integration and transaction pattern only.
+- `ApprovalHistory` / `ApprovalStatus` — existing `ApprovalStatus` enum (`Draft, Submitted, Approved, Rejected, OnHold`) does not include `Pending` or `Revoked`; use a dedicated `InputProductApprovalStatus` enum + `input_product_approval_histories` table so existing Farmer/Shareholder/Voucher workflows remain untouched.
+
+### 5.3 New backend files (required)
+
+- `src/Fpc.Application/Features/FarmerPurchases/IFarmerPurchaseService.cs` and DTOs (contracts file already exists; add interface if not in it or keep in existing `FarmerPurchaseContracts.cs`).
+- `src/Fpc.Infrastructure/Features/FarmerPurchases/FarmerPurchaseService.cs` (+ partials if needed: Queries, Workflows, Document, Mapping).
+- `src/Fpc.Api/Controllers/V1/FarmerPurchasesController.cs`.
+- `AddFarmerPurchases` EF migration (after adding DbSets).
+- Tests under `tests/Fpc.Tests/Features/FarmerPurchases/` and updates to `AuthorizationIntentAuditTests`.
+
+Existing files to edit additively (when implementation is authorized): `IFpcDbContext.cs` and `FpcDbContext.cs` (`DbSet`s for core + finalized BC-01/02/04/05 tables + query filters), `GoodsReceiptService.cs` (additive store-batch inward hook), `StockPostingService.cs` (`PostReversalAsync`), `TaxCalculationHelper.cs` (`ComputeLineTaxFromInclusivePrice`), `Permissions.cs`, `DbInitializer.cs`, `AuthHelpers.cs`, `AuthService.Workflows.cs`, `ServiceCollectionExtensions.cs` (DI), `FarmerPurchaseEntities.cs` / `FarmerPurchaseEnums.cs` / `FarmerPurchaseContracts.cs` / `FarmerPurchaseConfigurations.cs`, and `AuthorizationIntentAuditTests.cs`.
 
 ---
 
-## 5. Field-by-field specifications
+## 6. Existing API integrations
 
-`Req` = required. Client rules shown; the server enforces them authoritatively. "—" = not in the document, not assumed.
+### 6.1 Existing endpoints to reuse unchanged
 
-### 5.1 Catalogue & cart (F20)
-
-| Field | Input Type | Required | Validation | Data Source | Reusable Component |
-|---|---|---|---|---|---|
-| Search text | text input with icon | No | trimmed, debounced, matches product name; cart untouched | catalogue query | `Input` + `useDebouncedValue` |
-| Category filter | filter pills (single) | No | one of All/Seeds/Fertiliser/Pesticide/Equipment/Tools/Farming inputs | static enum | `FilterPills` |
-| Category badge | read-only badge | — | from product | `input_products.category` | `Badge` |
-| Available quantity | read-only label | — | must name its source; shown with unit | stock read model | `StockAvailabilityLabel` |
-| Product name | read-only | — | from catalogue | `input_products` | `ProductCard` |
-| Description / packaging | read-only | — | e.g. `Per kg`, `50 kg bag` | `input_products.pack_description` | `ProductCard` |
-| Supplier name | read-only | — | **visibility policy required (OQ-F20-04)** | product-supplier link | `ProductCard` |
-| Batch / expiry | read-only | — | `N/A` allowed | `input_product_batches` | `ProductCard` |
-| Unit price | read-only | — | > 0; **retail vs purchase price policy required** | price model | `MoneyValue` |
-| GST % | read-only chip | — | 0/5/12/18 per tax config | tax config | `Badge` |
-| Quantity stepper | numeric stepper | Yes to add | integer ≥ 0; > 0 to add; ≤ available; fractional policy per OQ-F20-06 | user input | `QuantityStepper` |
-| `Add` / in-cart indicator | action / status | — | disabled at 0 or out of stock | derived | `Button` / `Badge` |
-| Cart line | read-only + stepper | — | qty editable; amount = qty × price | cart state | `CartPanel` |
-| Cart totals (items, subtotal, GST, grand total) | read-only | — | recomputed on every change; grand = subtotal + GST | computed | `TotalsCard` |
-| `Clear all` | action | — | empties cart, resets catalogue quantities and totals | — | `Button` |
-| `Proceed to Checkout` | action | Yes (≥1 line) | disabled when empty | — | `Button` |
-| Farmer (buyer) | searchable select | **Yes** | active + `Approved` farmer of the FPC. **Placement unspecified — the three screens never show it** | `GET /farmers` | `EntitySelect` + `FarmerSummaryCard` |
-
-### 5.2 Review Purchase (F21)
-
-| Field | Input Type | Required | Validation | Data Source | Reusable Component |
-|---|---|---|---|---|---|
-| Farmer account | entity select (or read-only carry-over) | **Yes** | `Approved` + active; belongs to the tenant | farmer record | `EntitySelect` / `FarmerSummaryCard` |
-| Issue location | entity select | **Yes** | active FPC `Store`; stock exists for the lines | `GET /stores` | `EntitySelect` + `StoreSelectCard` |
-| Available before issue | read-only money | — | authoritative balance; label must state which balance | `GET /farmers/{id}/wallet` | `MoneyValue` + `BalanceSourceNote` |
-| Items: product | read-only | — | mirrors the cart | cart/quote | `ReadOnlyLineTable` |
-| Items: SKU | read-only | — | `input_products.sku` (format TBD, D-13) | product | `ReadOnlyLineTable` |
-| Items: grade / category | read-only | — | product category | product | `ReadOnlyLineTable` |
-| Items: quantity + unit | read-only | — | > 0; ≤ store availability | cart + stock | `ReadOnlyLineTable` |
-| Items: unit rate | read-only | — | > 0 | price model | `MoneyValue` |
-| Items: amount | read-only | — | qty × rate | computed | `MoneyValue` |
-| Items: line status | read-only badge | — | `Ready to issue` / blocked reason | server quote | `StatusBadge` |
-| Debit on issue | read-only money | — | = grand total; server-computed | server | `MoneyValue` |
-| Payment method | segmented choice | **Yes** | one of `FarmerWallet` / `Cash` / `Upi` | shared enum | `PaymentMethodSelector` |
-| Wallet available hint | read-only money | — | shown when wallet selected; server value | wallet endpoint | `MoneyValue` + `BalanceSourceNote` |
-| UPI reference | text (conditional) | Per OQ-F20-09 | ≤ 64 chars | user input | `Input` |
-| Remarks | textarea | No | ≤ 500 chars; **not shown in the reference** | user input | `Textarea` |
-| `Submit order` | submit | Yes | disabled while pending; idempotent | — | `Button isLoading` |
-
-### 5.3 Confirmation document (F22) — read-only from the stored transaction
-
-FPC letterhead (name, registered office, CIN, GSTIN, PAN, email, phone, logo) · **document title (contested, OQ-F20-07)** · transaction/receipt numbers · date & time · status · `FPC Store & Sale Details` (store location, receipt number, order/voucher, date & time, store attendant/actor) · `Farmer / Member Details` (name, member ID, mobile, village/block, district/state) · product table (SL, description + packing, category, quantity, unit rate, GST %, GST amount, total) · amount in words · subtotal / applicable GST / grand total · remarks/instructions · wallet cards (**opening / movement / closing**, with the `Purchase Amount` card corrected per D-04) · terms (if any) · signature · `Download File` / `Print` / `Close`.
-
----
-
-## 6. Required and optional fields (summary)
-
-**Required to submit**
-- At least one cart line with quantity > 0 (and ≤ store availability).
-- A farmer (identity of the buying account).
-- An issuing store.
-- A payment method.
-
-**Conditionally required**
-- UPI reference — only if UPI is a recorded (non-gateway) payment (OQ-F20-09).
-- Wallet balance sufficiency — only when `Take from Wallet`.
-- Delivered/dispatch date — only if the unresolved `18 Dec 2026` date turns out to be a required field (D-11).
-
-**Optional**
-- Search text, category filter, remarks, inspection-style notes.
-
-**System-generated**
-- Transaction number, receipt number, line SKUs snapshot, amounts, GST, totals, amount in words, opening/closing balances, stock movement, status, timestamps, actor.
-
-**Explicitly not documented → not built**
-- Approval step, discount, freight, round-off, credit limit for farmers, partial wallet payment, delivery address, due date, PO-style expected delivery.
-
----
-
-## 7. Validation rules
-
-| # | Rule | Side |
-|---|---|---|
-| V-01 | Cart must contain ≥ 1 line before checkout | client + server |
-| V-02 | Line quantity > 0 and ≤ the issuing store's available quantity for that product | client + server |
-| V-03 | Steppers never go below 0; no negative quantity | client |
-| V-04 | Farmer required, `Approved`, `IsActive`, same FPC | server |
-| V-05 | Issuing store required, active, same FPC | server |
-| V-06 | Payment method required and one of the shared enum | server |
-| V-07 | Prices/GST/totals recomputed server-side; client mismatch ⇒ 422 | server |
-| V-08 | When `FarmerWallet`: grand total ≤ available wallet balance (no overdraw) | client + server |
-| V-09 | Withdrawal holds must be excluded from the wallet's available balance | server |
-| V-10 | Unit of every line must match the product's unit; no mixing | server |
-| V-11 | Store stock re-checked inside the transaction under a lock (no oversell under concurrency) | server |
-| V-12 | Submit is idempotent — one transaction, one wallet debit, one stock movement per submit | server |
-| V-13 | `Cash`/`Upi` must not create a wallet debit; `FarmerWallet` must not create a cash collection | server |
-| V-14 | Money `numeric(18,2)`, quantities `numeric(18,3)`; no float arithmetic | schema |
-| V-15 | Document numbers unique per FPC (and FY if encoded) | server |
-| V-16 | Cancelled transaction cannot be re-issued; cancellation (if built) must reverse stock and money atomically | server |
-| V-17 | A farmer cannot be selected whose approval status is not `Approved` (surfaces as a blocked line/field, not a silent failure) | client + server |
-| V-18 | Wallet debit amount must equal the transaction grand total exactly (never the unit rate — see D-04) | server |
-
----
-
-## 8. Business rules and calculations
-
-### 8.1 Documented rules
-
-| # | Rule | Source |
-|---|---|---|
-| BR-01 | Every purchase must be associated with a registered farmer (ID, name, mobile, account, FPC, transaction reference) | §6.1 |
-| BR-02 | The transaction must be associated with the issuing store (ID, name, location, available stock, attendant) | §6.2 |
-| BR-03 | Before confirming, verify product exists, sufficient stock, quantity, unit rate, GST configuration, and catalogue membership | §6.3 |
-| BR-04 | The system must prevent issuing more stock than the store has available | §6.3 |
-| BR-05 | Line amount = quantity × unit rate | §6.4 |
-| BR-06 | Subtotal = Σ line amounts | §6.4 |
-| BR-07 | Grand total must be identical across cart, review and document | §6.4 |
-| BR-08 | Wallet: validate available balance, prevent unauthorized overdrawing, record the debit, link it to the purchase, preserve opening and closing balances, prevent duplicate debit on repeated submission | §6.5 |
-| BR-09 | Cash: record the amount collected, associate it with the purchase, maintain the reference | §6.6 |
-| BR-10 | UPI: record the payment, associate it, capture the reference where available, update payment status | §6.7 |
-| BR-11 | Issue produces an **outward** stock movement from the issuing store (opening 100 kg − issue 3 kg = closing 97 kg) | §6.8 |
-| BR-12 | The farmer account is charged **when the issue is confirmed**, not when items are carted | §4.3 |
-| BR-13 | Cart is not a transaction; `Proceed to Checkout` preserves quantities, products and prices | §3.7 |
-| BR-14 | Search and filtering must never clear the cart | §3.3, §3.4 |
-| BR-15 | The document must be generated from the saved transaction, not from sample/cart data | §5.7, §12 |
-| BR-16 | Payment is "recorded or credited when the purchase is approved" — the only approval reference in the flow, with no approval screen | §4.4 |
-| BR-17 | Each reference (transaction, receipt, voucher) must be unique and linked to the same transaction | §9.9 |
-
-### 8.2 Derivations and the rules this plan adds (marked as proposals)
-
-| # | Rule | Basis |
-|---|---|---|
-| BR-18 | Stock decreases and money moves **in the same transaction**; partial success is forbidden | doc §12 final rule; §9.8 |
-| BR-19 | Balances are always server-computed and returned with the transaction; the client never computes a closing balance | doc §9.3 (reference is wrong by ₹6) |
-| BR-20 | One shared wallet ledger serves credits (Flow 01) and debits (Flow 04) — no second wallet table | `party_ledger_entries` already planned |
-| BR-21 | The farmer-facing catalogue and the supplier catalogue are **the same product master** | doc §2.1; identical catalogue in both flows |
-| BR-22 | Wallet debit is recorded against the transaction to make replay idempotent | doc §6.5 |
-| BR-23 | Cancellation is out of scope unless approved; if added it must reverse stock and money atomically | none in the document (OQ-F20-14) |
-| BR-24 | Farmer credit/outstanding is **not** modelled unless OQ-F20-10 approves it; `Cash`/`UPI`/`Wallet` are the only settlement modes | doc §4.4 |
-
-### 8.3 Calculations
-
-| Quantity | Formula | Note |
-|---|---|---|
-| Line amount | `round(quantity × unitRate, 2)` | doc §6.4; screens agree (3 × 52 = 156; 3 × 500 = 1,500; 2 × 250 = 500; 1 × 100 = 100) |
-| Line GST | `round(amount × gstPercentage / 100, 2)` | doc §5.4 columns; every visible example is 0%, so the arithmetic is **unverified** (OQ-F20-11) |
-| Line total | `amount + gstAmount` | doc §5.4 |
-| Subtotal | `Σ amount` | doc §5.5 |
-| Applicable GST | `Σ gstAmount` | doc §5.5 |
-| Grand total / debit | `subtotal + applicableGst` | doc §5.5; review shows 1,500 + 500 + 100 = 2,100 |
-| Amount in words | from grand total, Indian numbering | doc §5.5 |
-| Opening balance | authoritative balance before posting | doc §5.6 |
-| Closing balance | `opening − debit` for wallet; unchanged for Cash/UPI | doc §6.5; **the reference's 9,046 is wrong — correct is 9,040** |
-| Store stock after issue | `openingStock − issuedQuantity` | doc §6.8 |
-
-Review-screen arithmetic checks out (₹2,100); the document-screen wallet arithmetic does not (D-03).
-
----
-
-## 9. Reusable forms and shared components
-
-### 9.1 Requested reusability matrix
-
-| Reusable Component | Farmer Order Products (F20–F22) | Produce Purchase (F01–F11) | Buyer Buy Commodity (F12–F14) | Order Stock from Supplier (F15–F19) | Other Features |
-|---|---|---|---|---|---|
-| Product selector | **Required** — catalogue grid over input products | Not used — produce lines are typed, not picked from a master | Required — produce product picker | Required — supplier catalogue (same UI) | F23–F24 supplier product list (read-only) |
-| Commodity selector | Indirect — product → `Commodity` | **Required** — commodity per line | Required | Indirect (product → commodity) | F24 category analytics |
-| Quantity fields | **Required** — stepper + unit | Required — typed qty + unit select | Required — composer qty | Required — stepper + `receiving now` | F19 receipt quantities |
-| Dynamic item rows | **Not used** — cards + cart | **Required** — editable row grid | Not used — composer | Not used — cart | F19 receipt line inputs |
-| Pricing fields | Read-only from catalogue | **Required** — user-entered rate | Read-only from product | Read-only from catalogue | F25–F26 supplier payments |
-| Order details | **Required** — issue details, payment, debit | Required — date, godown, payment | Required — buyer, terms, delivery | Required — supplier, store, dates | F23 purchase history |
-| Party summary card | `FarmerSummaryCard` | `FarmerSummaryCard` | Buyer + credit limit | `SupplierSummaryCard` | F23 supplier header |
-| Payment / settlement | Wallet / Cash / UPI + availability | Wallet / Cash / Bank | none (credit terms) | none (payable later) | F26 NEFT/RTGS |
-| Totals + words | Debit card + document | Document | Document | Document | F27 statements |
-| Document shell | Issue receipt (**title contested**) | Purchase receipt | Buyer order | Supplier PO | F25/F27 statements |
-| Status badge | Line status + document status | Approval status | Delivery status | PO receipt status | F23–F27 |
-
-### 9.2 Reuse from the existing codebase (verified present)
-
-`Card`, `Button`, `Badge`, `Alert`, `Table`, `Modal`, `ConfirmationModal`, `Input`, `Textarea`, `Select` (searchable), `MultiSelect`, `Checkbox`, `Radio`, `Switch`, `DatePicker`, `FileUpload`, `InfoTooltip`, `FormField`, `ProgressBar`, `Pagination`, `RowActionsMenu`, `ImagePreview`, `useFpcForm`, `useApiErrorHandler`, `usePaginationState`, `useDebouncedValue`, `useInfiniteSelectOptions`, `date.ts`, `financialYear.ts`, `useFpcLetterhead`, `PrintPortal` + `print-document.css`, `NotificationProvider`, `GlobalLoadingOverlay`.
-
-### 9.3 Reuse from the shared layer planned by Flows 01–03
-
-| Component | Producer | Use here |
-|---|---|---|
-| `PageHeader`, `TabNav`, `StatCard`, `FilterPills`, `StatusBadge` | F01/F02 | all screens |
-| `MoneyValue`, `AmountInWords`, `CurrencyInput` | F01 | prices, debit, document |
-| `EntitySelect`, `StoreSelectCard`, `FarmerSummaryCard` | F01 | farmer, issuing store |
-| `QuantityUnitField` | F01 | line quantity rendering |
-| `ProductCard`, `CartPanel`, `QuantityStepper`, `StockAvailabilityLabel` | **F03** | the entire catalogue & cart screen — same products, same layout |
-| `ReadOnlyLineTable` (+ optional status column) | F02/F03 | `Items to issue` table |
-| `TotalsCard` | F01/F02 | debit on issue; document summary |
-| `PaymentMethodSelector` | F01 | Wallet / Cash / UPI (option set differs → shared control, feature-owned options) |
-| `DocumentPreviewModal` + `DocumentLetterhead` | F01 | confirmation document |
-| `WalletDeltaCards` | **F04 (this flow)** | opening / movement / closing, reused later by F07, F25, F27 |
-| `BalanceSourceNote` | **F04 (this flow)** | distinguishes account balance vs wallet available |
-| Wallet ledger writer (`PartyLedgerService`, F01) | F01 | wallet **debit** posting on issue |
-
-### 9.4 Deliberately not shared
-
-- `DynamicRowTable` / `AddItemComposer` — the reference review screen is read-only; adding an edit grid would contradict §4.2.
-- `ApprovalActionBar` — no approval in Flow 04.
-- `CreditTermsSummary` — no farmer credit terms documented.
-- `ReceiveQuantityTable` — inward-only.
-- The supplier PO document body — **wrong business document** for a farmer sale (D-07).
-
----
-
-## 10. Existing frontend implementation analysis
-
-Verified in `D:\Manoj_Space\projects\FPC`.
-
-| Need | Existing today | Classification |
-|---|---|---|
-| Farmer lookup | `features/farmers/api` + `FarmerListItemDto`, `getFarmerDetailById`; `MemberCode`, `FullName`, `MobileNumber`, `Village`, `District`, `State`, `Status` | **existing, reusable** |
-| Store lookup | `storesApi`, `StoreListItemDto` (`storeCode`, `storeName`, `addressLine`, `managerName`, `contactNumber`) | **existing, reusable** |
-| Farmer product catalogue | none (no `ProductCard`, no cart, no catalogue page) | **missing** |
-| Cart / stepper / payment selector | none; `Radio` and `Switch` exist but the reference uses segmented pills | **missing** (shared build, §9.3) |
-| Wallet / balance display | none — `grep -ri wallet src` returns **no matches** | **missing** |
-| Money formatting | ad-hoc `toLocaleString('en-IN')` in ~8 files | **partial** — `MoneyValue` needed |
-| Payment method vocabulary | none (`PaymentMethod` appears nowhere in `src`) | **missing** |
-| Document shell | `features/farmers/components/print/FarmerRegistrationDocument`, `PrintPortal`, `print-document.css`, shareholder receipt document | **existing, extend** with a new body |
-| Tables | `Table` + `Pagination` + `usePaginationState` | **existing, reusable** |
-| Forms | `useFpcForm`, `useApiErrorHandler`, `apiErrors`, `FormServerError` | **existing, reusable** |
-| State | RTK Query `baseApi`, `tagTypes` (`Voucher`, `Stock`) | **existing, extend** with `FarmerSale` tag |
-| Routing | `roles/fpc-admin/routing/index.tsx`, `RoleGuard(['FpcAdmin'])` | **existing, extend** |
-| Navigation | `navigation.config.ts` — Organization / Members & Community / Business Operations | **existing, extend** |
-| Farmer history screens | `PartnerProfileLayout` Transactions tab is a placeholder | **partial** — Flow 04's history needs a real list |
-
-**Notable frontend constraint:** the three reference screens show no farmer-selection control anywhere, yet every rule requires one (§6.1). The implementation must introduce it — most naturally in `Issue details` on the review screen (§5.2), which already renders `Farmer account`.
-
----
-
-## 11. Existing backend implementation analysis
-
-Verified in `D:\Manoj_Space\projects\FPC Backend`.
-
-| Need | Existing | Classification | Decision |
+| Endpoint | Handler | Permission | Use in Flow 04 |
 |---|---|---|---|
-| Farmer entity + endpoints | `Farmer` (`MemberCode`, `FullName`, `MobileNumber`, `Village`, `District`, `State`, `ApprovalStatus`, `IsActive`), `FarmersController` | **existing, reusable** | reuse; no schema change |
-| Farmer identity format | `MemberCode` (e.g. `FPC-102`) | **needs clarification** | the document's `F-001` has no source (OQ-F20-05) |
-| Store master + endpoints | `Store`, `StoresController`, `IStoreService` | **existing, reusable** | issuing store |
-| Input products / price / GST / batch | none (planned in Flow 03: `input_products`, `input_product_suppliers`, `input_product_batches`) | **missing — shared with F15** | build once; Flow 04 consumes |
-| Per-store input stock | none (planned in Flow 03: `inventory_stock_balances`, `inventory_stock_ledger`) | **missing — shared with F15** | build once; add the **outward** direction here |
-| Farmer wallet / ledger | none — no wallet/ledger entity exists | **missing — shared with F01** | `party_ledger_entries` + `farmer_wallet_holds` from the Flow 01 plan |
-| Payment method enum | none | **missing** | one shared `PaymentMethod` enum |
-| Farmer purchase transaction | none | **missing** | `farmer_purchases` + lines + payments |
-| Approval engine | `ApprovalStatus`, `History` | **exists but not applicable** | Flow 04 has no approval step |
-| Document numbering | `FpcFarmerSequence`/`FpcPartnerSequence` pattern; generic sequence planned in F01 | **partial** | use the generic sequence |
-| Document model | no server-side document entity (print is client-side) | **partial** | document DTO built from the saved transaction |
-| Amount in words | none (only Hindi share-certificate words) | **missing** | English INR converter from F01 |
-| Idempotency | `IdempotencyRecord` | **existing, reusable** | submit + wallet posting |
-| RLS | `fpc_tenant_isolation_policy` (see `20261208123301_AddMultiStoreTablesAndRls.cs`) | **existing, reusable** | copy for new tables |
-| Permissions | `Permissions`, `[RequirePermission]`, `PermissionAuthorizationHandler`; only `FpcAdmin`/`TsfAdmin` pass | **existing, needs extension** | add `farmerSale.*` group |
-| Error contract / envelopes | RFC 7807; `ApiResponse<T>`, `PagedResult<T>` | **existing, reusable** | reuse |
-| Audit | `AuditLog`, `IAuditableEntity` | **existing, reusable** | reuse |
+| `GET /api/v1/farmers` | `FarmersController.GetFarmers` | `farmer:view` | Farmer picker/list |
+| `GET /api/v1/farmers/{id}/details` | `FarmersController` | `farmer:view` | Farmer snapshot source |
+| `GET /api/v1/procurement/eligible-farmers` | `ProcurementController` / `ProcurementService.GetEligibleFarmersAsync` | `procurement:view` | Approved+active farmer options (search by name/member code) |
+| `GET /api/v1/stores` | `StoresController.GetStores` | `store:view` | Active store picker |
+| `GET /api/v1/stores/{id}` | `StoresController` | `store:view` | Store details/snapshot |
+| `GET /api/v1/farmer-finance/farmers/{farmerId}/balance` | `FarmerFinanceController.GetBalanceSummary` | `farmer_finance:view` | Posted balance, active holds, available balance (authoritative) |
+| `GET /api/v1/farmer-finance/farmers/{farmerId}/ledger` | `FarmerFinanceController.GetLedger` | `farmer_finance:view` | History/ledger consistency checks |
+| `GET /api/v1/catalog/commodities/paged` | `CatalogController` | `tsf:manage_fpc` (not usable for FpcAdmin; is TSF-only) | Not used by farmer catalogue |
+| `GET /api/v1/supplier-procurement/input-products` | `SupplierProcurementController` | `supplier_procurement:view` | **Not reused for farmer catalogue** (supplier identity); its backend service logic is a reference only |
 
-**Hard finding:** there is **no financial ledger, wallet, stock or sales code anywhere** in the backend (`grep` for wallet / `PaymentMethod` / `StockMovement` / `InventoryEvent` returns nothing). Flow 04 therefore cannot be built before the shared money-ledger and input-stock backbones exist — it is the fourth consumer, not the first.
+> Note: `CatalogController` catalogue endpoints require `tsf:manage_fpc` and are platform-admin scoped. Do not call them from the FPC farmer flow. Use the new farmer catalogue endpoint.
+
+### 6.2 New endpoints (16)
+
+See §10 for methods, request/response and §11 for authorization.
 
 ---
 
-## 12. Modular frontend implementation plan
+## 7. Database schema analysis (actual `fpc_management_dev`)
 
-### 12.1 Folder structure (matches existing conventions)
+### 7.1 Tables and relationships that exist and can be reused
 
+| Table | PK | Important columns | Key FKs | Unique / indexes | Tenant + RLS | Can support Flow 04? |
+|---|---|---|---|---|---|---|
+| `fpcs` | `id` | `name, cin, pan, gstin, state, state_code, district, ...` | — | PK | Not tenant-scoped | Yes — letterhead, GST origin state |
+| `users`, `user_fpc_memberships`, `roles` | `id`; roles composite | membership `fpc_id, role_id`; `roles.permissions_json` | role/membership | role code unique | RLS on membership/roles as existing | Yes — actor and permission source |
+| `farmers` | `id` | `fpc_id, member_code, full_name, mobile_number, village, district, state, status (int), is_active, is_deleted, deleted_at_utc, person_id` | `fpc_id` | `uq_farmers_fpc_person_active`, `ix_farmers_fpc_id_member_code` unique, `ix_farmers_fpc_id_status` | RLS enabled+forced; policy `fpc_tenant_isolation_policy` | Yes — farmer identity, eligibility and snapshots |
+| `stores` | `id` | `fpc_id, store_code, store_name, store_type, address_line, state, state_code, district, district_code, pin_code, manager_name, contact_number, status, is_deleted` | `fpc_id`, LGD refs | `ux_stores_fpc_store_code` unique, `ix_stores_fpc_status_deleted` | RLS enabled+forced | Yes — issuing store and snapshot |
+| `commodities` | `id` | `code, exact_name, display_name, item_kind, is_active, is_deleted` | `primary_sector_id` | unique code/name indexes | Global (no RLS) | Yes — line commodity reference |
+| `commodity_tax_configs` | `id` | `commodity_id, gst_rate_percent, cgst_rate_percent, sgst_rate_percent, igst_rate_percent, effective_from_date, effective_to_date, is_active` | `commodity_id` → commodities | `ix_commodity_tax_configs_lookup` | Global (no RLS) | Yes — central GST |
+| `input_products` | `id` | `fpc_id, commodity_id, name, category, pack_description, unit, sku, is_active, is_deleted` | `fpc_id` → fpcs, `commodity_id` → commodities | `uq_input_products_fpc_sku`, `uq_input_products_fpc_commodity_variant`, `ix_input_products_fpc_category_active` | RLS enabled+forced | Yes — catalogue product master. **Has no selling price column.** |
+| `input_product_suppliers` | `id` | `fpc_id, input_product_id, supplier_id, supplier_sku, unit_price numeric(18,4), is_preferred, is_deleted` | product, supplier | `uq_input_product_suppliers_product_supplier` | RLS enabled+forced | Yes — current price source; **supplier identity must not be exposed** |
+| `input_product_batches` | `id` | `fpc_id, input_product_id, supplier_id, batch_number, expiry_date, available_quantity numeric(18,3), is_deleted` | product, supplier | unique batch per product, indexes | RLS enabled+forced | Partial — supplier ordering availability and expiry display; **not updated by outward stock posting** |
+| `inventory_stock_balances` | `id` | `fpc_id, store_id, stock_domain, item_ref_id, commodity_id, unit, on_hand_quantity numeric(18,3), reserved_quantity numeric(18,3)` | store, commodity | `uq_inventory_stock_balances_key (fpc_id, store_id, stock_domain, item_ref_id, unit)`, check non-negative | RLS enabled+forced | Yes — authoritative store on-hand for input (`stock_domain='Input'`) |
+| `inventory_stock_ledger` | `id` | `fpc_id, store_id, stock_domain, item_ref_id, commodity_id, unit, entered_quantity, entered_unit, base_quantity_kg, movement_type (Inward/Outward/Reversal), reference_type, reference_id, line_id, posted_by_user_id, posted_at_utc` | store, commodity | `uq_inventory_stock_ledger_ref (fpc_id, reference_type, reference_id, line_id, movement_type)` | RLS enabled+forced | Yes — outward event per line |
+| `party_ledger_entries` | `id` | `fpc_id, party_type, party_id, entry_date, reference_type, reference_id, entry_type (Credit/Debit), description, credit_amount, debit_amount, running_balance, posted_by_user_id, posted_at_utc` | none (polymorphic party) | `uq_party_ledger_entries_ref (fpc_id, reference_type, reference_id, entry_type)`, `ix_party_ledger_entries_party_date` | RLS enabled+forced | Yes — wallet ledger and balances |
+| `farmer_wallet_holds` | `id` | `fpc_id, farmer_id, amount, reference_type, reference_id, is_active, released_at_utc` | farmer | `ix_farmer_wallet_holds_active` | RLS enabled+forced | Yes — available balance calculation |
+| `fpc_document_sequences` | `(fpc_id, document_type, financial_year)` | `last_number, updated_at_utc` | fpc | PK composite | RLS enabled+forced | Yes — FI/FIR numbering |
+| `purchase_orders`, `purchase_order_lines`, `purchase_order_stock_allocations`, `goods_receipts`, `goods_receipt_lines` | `id` | supplier procurement data | supplier/store/product/batch | unique PO/challan/idempotency indexes | RLS enabled+forced | Not for farmer transactions; used only as patterns and upstream stock source |
+| `sales_orders`, `sales_order_lines`, `sales_product_skus`, `stock_reservations`, `buyer_payments`, `buyer_payment_allocations`, `buyer_order_reference_sequences` | `id` | buyer sales data | buyer/store/commodity | unique order number | RLS enabled+forced | Not for farmer purchases; reuse snapshot/transaction patterns only |
+| `purchase_vouchers`, `purchase_voucher_lines`, `purchase_settlements`, `withdrawal_requests` | `id` | farmer produce purchase | farmer/store/commodity | unique voucher/request number | RLS enabled+forced | Not for farmer purchases; prove wallet/ledger/stock engines work |
+| `idempotency_records` | `id` | `fpc_id, key, ...` | — | — | RLS enabled+forced | Existing generic idempotency support |
+| `audit_logs` | `id` | `fpc_id, table_name, record_id, action, old/new json, user_id, correlation_id, created_at_utc` | — | indexes on fpc/table/record/date | RLS enabled+forced | Yes — audit trail |
+| `business_partners`, `buyers`, `suppliers` | `id` | partner data | fpc | unique codes | RLS enabled+forced (buyers/suppliers/BP) | Not directly needed for farmer purchase; suppliers link input products |
+
+### 7.2 Existing schema facts relevant to the design
+
+- All tenant business tables use snake_case column names and `fpc_id`; `__EFMigrationsHistory` uses snake_case (`migration_id`, `product_version`).
+- RLS policy pattern on every tenant table:
+  - `USING (fpc_id = NULLIF(current_setting('app.current_fpc_id', true), '')::uuid OR current_setting('app.is_tsf_admin', true) = 'true')`
+  - `WITH CHECK (fpc_id = NULLIF(current_setting('app.current_fpc_id', true), '')::uuid)`
+  - `ENABLE` and `FORCE ROW LEVEL SECURITY`.
+- `inventory_stock_balances` has a non-negative check and a unique key that includes `unit`; `StockPostingService` normalises input unit to lower case.
+- `party_ledger_entries` running balance semantics: Credit increases balance, Debit decreases balance; posting is idempotent per `(fpc_id, reference_type, reference_id, entry_type)` under a ledger advisory lock.
+- `inventory_stock_ledger` outward posting is idempotent per `(fpc_id, reference_type, reference_id, line_id, movement_type)` under a stock advisory lock; insufficient stock raises a conflict.
+- `input_product_suppliers.unit_price` is `numeric(18,4)` and has a `> 0` check. `farmer_purchase_lines.unit_price` is also `numeric(18,4)`.
+- The database currently has no farmer-purchase tables; actual row counts for operational tables are zero (except 5 tax configs and 32 FPCs).
+
+### 7.3 Minimum database changes
+
+| Category | Object | Change | Justification |
+|---|---|---|---|
+| Core table (extended v9) | `farmer_purchases` | Create per `FarmerPurchaseConfigurations.cs` updated for v9 (`PartiallyCancelled`, expanded `payment_status`, cumulative `reversed_*` columns) | Header transaction with immutable snapshots, totals, GST summary, status, cancellation tracking, idempotency and audit/soft-delete columns |
+| Core table (extended v9) | `farmer_purchase_lines` | Create per updated `FarmerPurchaseConfigurations.cs` (adding `inclusive_unit_price` + `returned_quantity`) | Line snapshots, quantity, returned qty, inclusive & taxable price, GST components, line total, product/commodity links |
+| New table | `farmer_payments` | Create as configured | One payment row per purchase; method, reference, actor/time, wallet opening/debit/closing snapshot |
+| Reuse | `farmers`, `stores`, `fpcs`, `commodities`, `input_products`, `inventory_stock_balances`, `inventory_stock_ledger`, `party_ledger_entries`, `farmer_wallet_holds`, `fpc_document_sequences`, `idempotency_records`, `audit_logs`, `roles` | No schema change | Existing tables already support the approved design |
+| Extension (`input_product_farmer_prices` — BC-01 Q1.1–Q1.4) | New tenant-scoped table `input_product_farmer_prices` (`Id`, `FpcId`, `InputProductId`, `StoreId` nullable, `PricingMethod` `Manual`/`MarginPercentage`, `ManualInclusivePrice`, `BenchmarkCostPrice`, `CostBasisSource`, `MarginPercent`, `EffectiveInclusivePrice`, `EffectiveFromDate`, `EffectiveToDate`, `IsActive`, audit + `xmin` concurrency) | **Finalized v9** | Stores **GST-inclusive** selling prices store-wise (falling back to `StoreId IS NULL` FPC default when store override is absent). Supports manual fixed price and margin % over explicit FPC-confirmed internal benchmark cost (`BenchmarkCostPrice`). Filtered unique active index per `(fpc_id, input_product_id, COALESCE(store_id, '00000000-0000-0000-0000-000000000000'))`. |
+| Extension (`store_input_batches`, `store_input_batch_ledger`, `farmer_purchase_line_batch_allocations` — BC-02 Q2.1–Q2.3) | Three new tenant-scoped tables + additive `InclusiveUnitPrice` & `ReturnedQuantity` columns on `farmer_purchase_lines` | **Finalized v9** | Preserves existing supplier-side `input_product_batches` for Flow 03 untouched; introduces store-scoped batch projection (`store_input_batches` keyed on `(fpc_id, store_id, input_product_id, unit, batch_number, normalized_expiry)`), append-only `store_input_batch_ledger`, and child `farmer_purchase_line_batch_allocations` so one line can persist multiple FEFO batch splits (e.g. U001: 40 + U002: 10). |
+| Extension (`input_products` approval + `input_product_approval_histories` — BC-04 Q3.1–Q3.4) | Additive approval columns on `input_products` (`farmer_approval_status` varchar(24) check `'Pending','Approved','Rejected','Revoked'`, `farmer_approval_updated_at_utc`, `farmer_approval_updated_by_user_id`, `farmer_approval_reason`) + new tenant-scoped audit table `input_product_approval_histories` | **Finalized v9** | Keeps existing `Common/ApprovalStatus` untouched; records complete actor/timestamp/reason history across `Pending`/`Approved`/`Rejected`/`Revoked`. |
+| Extension (`farmer_purchase_reversals`, `farmer_purchase_reversal_lines`, `farmer_purchase_reversal_batch_allocations` + header updates — BC-05 Q4.1–Q4.5) | Update `farmer_purchases` status check to `('Issued','PartiallyCancelled','Cancelled')`, expand `payment_status` check (`'Recorded','PartiallyRefunded','RefundPending','Refunded','WalletCredited','PartiallyWalletCredited'`), add `reversed_subtotal_amount`, `reversed_gst_amount`, `reversed_total_amount`, `cancelled_at_utc`, `last_reversed_at_utc`; add 3 reversal child tables | **Finalized v9** | Enables full & partial cancellations within 24h, saleable inspection split (`SaleableReturnedQuantity` vs `DamagedOrUnsaleableQuantity`), per-batch restoration, non-colliding `FARMER_PURCHASE_REVERSAL` ledger/stock IDs, detailed Cash/UPI refund confirmation tracking, and separate `RV-FY-NNNN` reversal vouchers while keeping original `farmer_purchases`/`farmer_payments` intact. |
+| Indexes to reuse | Existing farmer/store/product/ledger/sequence indexes | — | Already support lookups and locking |
+| New indexes | Core `farmer_purchases`/`lines`/`payments` indexes (`uq_farmer_purchases_fpc_transaction_number`, `uq_farmer_purchases_fpc_receipt_number`, `uq_farmer_purchases_fpc_idempotency_key`, `ix_farmer_purchases_fpc_date`, `ix_farmer_purchases_fpc_farmer_date`, `ix_farmer_purchases_fpc_store_date`) + `uq_input_product_farmer_prices_active`, `uq_store_input_batches_key`, `ix_store_input_batches_fefo`, `uq_store_input_batch_ledger_ref`, `ix_farmer_line_batch_allocs_line`, `ix_input_product_approval_histories_product`, `uq_farmer_purchase_reversals_number`, `uq_farmer_purchase_reversals_idempotency`, `ix_farmer_purchase_reversals_purchase` | Create in migration | Uniqueness, FEFO batch lookup, idempotent multi-return ledger/stock posting, history filters, and reporting |
+| Constraints | Expand `ck_farmer_purchases_status` (`'Issued','PartiallyCancelled','Cancelled'`); expand `ck_farmer_purchases_payment_status`; check `returned_quantity >= 0 AND returned_quantity <= quantity`; `store_input_batches` check `remaining_quantity >= 0 AND remaining_quantity = received_quantity - issued_quantity + returned_saleable_quantity`; reversal check `saleable_returned_quantity + damaged_or_unsaleable_quantity = returned_quantity` | Create with tables | Enforce financial, batch conservation, non-negative stock, and lifecycle invariants at DB level |
+
+**Scope Clarification on New Tables:** Rather than flattening store batches, price overrides, approval history, or multi-return reversals onto existing unrelated tables (which would break Flow 03 supplier batches or cause unique-key collisions in `party_ledger_entries`/`inventory_stock_ledger`), the **v9 finalized design** isolates Flow 04 neatly into the 3 core tables + these 8 normalized extension tables (11 tenant-scoped tables total), all with `ENABLE + FORCE ROW LEVEL SECURITY`. No second product master, store master, farmer master, or aggregate stock balance/wallet ledger table is created.
+
+---
+
+## 8. Entity relationships
+
+### 8.1 Existing relationships used
+
+```text
+fpcs 1─n farmers            fpcs 1─n stores            fpcs 1─n input_products
+input_products n─1 commodities
+input_products 1─n input_product_suppliers n─1 suppliers
+input_products 1─n input_product_batches
+stores 1─n inventory_stock_balances (stock_domain, item_ref_id)
+stores 1─n inventory_stock_ledger
+commodities 1─n commodity_tax_configs
+farmers 1─n farmer_wallet_holds
+farmers 1─n party_ledger_entries (party_type = Farmer, party_id = farmer_id)
+fpcs 1─n fpc_document_sequences
 ```
+
+### 8.2 New relationships
+
+```text
+farmers 1─n farmer_purchases n─1 stores
+farmers 1─n farmer_purchases n─1 fpcs
+farmer_purchases 1─n farmer_purchase_lines n─1 input_products
+farmer_purchase_lines n─1 commodities
+farmer_purchases 1─1 farmer_payments
+farmer_purchases 1─n party_ledger_entries      (reference_type='FARMER_PURCHASE', Debit, reference_id=purchase.Id)
+farmer_purchases 1─n inventory_stock_ledger     (reference_type='FARMER_PURCHASE', Outward, line_id=line.Id)
+farmer_purchase_lines 1─n farmer_purchase_line_batch_allocations n─1 store_input_batches
+stores + input_products 1─n store_input_batches 1─n store_input_batch_ledger
+input_products (+ optional store) 1─n input_product_farmer_prices
+input_products 1─n input_product_approval_histories
+farmer_purchases 1─n farmer_purchase_reversals 1─n farmer_purchase_reversal_lines
+farmer_purchase_reversal_lines 1─n farmer_purchase_reversal_batch_allocations n─1 farmer_purchase_line_batch_allocations
+farmer_purchase_reversals 1─n party_ledger_entries (reference_type='FARMER_PURCHASE_REVERSAL', Credit, reference_id=reversal.Id)
+farmer_purchase_reversals 1─n inventory_stock_ledger (reference_type='FARMER_PURCHASE_REVERSAL', Reversal, line_id=reversalLine.Id)
+```
+
+FK policies: purchase → farmer/store/fpc `Restrict`; lines → purchase `Cascade`; line batch allocations → line `Cascade` and store batch `Restrict`; reversals → purchase `Restrict`; reversal lines/batch allocations → reversal `Cascade`; input product prices & approval histories → product/store `Restrict` (or `SetNull` only never on required FK).
+
+### 8.3 Integrity invariants
+
+1. `Σ farmer_purchase_lines.line_total_amount = farmer_purchases.grand_total_amount`.
+2. For each `farmer_purchase_lines` row: `Σ farmer_purchase_line_batch_allocations.allocated_quantity = farmer_purchase_lines.quantity`.
+3. For each active `(fpc_id, store_id, input_product_id, unit)` with tracked store batches: `Σ store_input_batches.remaining_quantity == inventory_stock_balances.on_hand_quantity` (`StockDomain = Input`).
+4. Never negative: `store_input_batches.remaining_quantity >= 0` and `inventory_stock_balances.on_hand_quantity >= 0`.
+5. One `farmer_payments` row per purchase; its amount equals the original grand total; `wallet_opening_balance − wallet_debit_amount = wallet_closing_balance`.
+6. Repeated partial returns bounded strictly: `farmer_purchase_lines.returned_quantity <= farmer_purchase_lines.quantity`, and cumulative allocation returns `<= allocated_quantity`.
+7. Return inspection invariant (`BC-05`): `saleable_returned_quantity + damaged_or_unsaleable_quantity = returned_quantity`; only `saleable_returned_quantity` on non-expired batches restores `store_input_batches.remaining_quantity` and `inventory_stock_balances.on_hand_quantity`.
+8. Cash/UPI refund confirmation invariant: `RefundStatus` only transitions to `RefundCompleted` when refund amount, reference, UTC date, and processing `FpcAdmin` user ID are explicitly recorded.
+9. Exactly one wallet debit per wallet-paid purchase (`reference_id = purchase.Id`), and at most one wallet credit per reversal (`reference_id = reversal.Id`).
+10. Snapshots (`UnitPrice`, `InclusiveUnitPrice`, GST components, `BatchNumber`, `ExpiryDate`, `Farmer*`, `Store*`) remain immutable after later master-data or price edits.
+
+---
+
+## 9. Required entities (core + finalized BC-01/BC-02/BC-04/BC-05)
+
+Base transaction entities (`FarmerPurchase`, `FarmerPurchaseLine`, `FarmerPayment`) already exist under `src/Fpc.Domain/Entities/FarmerPurchaseEntities.cs` and `src/Fpc.Infrastructure/Persistence/Configurations/FarmerPurchaseConfigurations.cs`. Based on finalized **BC-01, BC-02, BC-04 & BC-05**, the authoritative domain model comprises:
+
+1. **Core issue entities (existing files to extend):**
+   - `FarmerPurchase`: add `ReversedSubtotalAmount`, `ReversedGstAmount`, `ReversedTotalAmount`, `CancelledAtUtc`, `LastReversedAtUtc`; status enum `{ Issued, Cancelled, PartiallyCancelled }`; payment status supporting `{ Recorded, PartiallyRefunded, RefundPending, Refunded, WalletCredited, PartiallyWalletCredited }`.
+   - `FarmerPurchaseLine`: add `InclusiveUnitPrice` (`numeric(18,4)`) alongside base `UnitPrice`, plus `ReturnedQuantity` (`numeric(18,3)`).
+   - `FarmerPayment`: unchanged immutable collection snapshot (`wallet_closing = wallet_opening - wallet_debit`).
+2. **BC-01 Selling price entity:**
+   - `InputProductFarmerPrice` (`input_product_farmer_prices`): `FpcId`, `InputProductId`, `StoreId?` (null = FPC default, non-null = store override), `PricingMethod` (`Manual` | `MarginPercentage`), `ManualInclusivePrice?`, `BenchmarkCostPrice?`, `CostBasisSource?`, `MarginPercent?`, `EffectiveInclusivePrice`, `EffectiveFromDate`, `EffectiveToDate?`, `IsActive`, audit + `ConcurrencyToken`.
+3. **BC-02 Store-level batch & multi-batch allocation entities:**
+   - `StoreInputBatch` (`store_input_batches`): `FpcId`, `StoreId`, `InputProductId`, `CommodityId`, `Unit`, `SourceInputProductBatchId?`, `SourceGoodsReceiptId?`, `SourceGoodsReceiptLineId?`, `BatchNumber`, `ExpiryDate?`, `ReceivedQuantity`, `IssuedQuantity`, `ReturnedSaleableQuantity`, `RemainingQuantity`, `IsActive`, audit + `ConcurrencyToken`.
+   - `StoreInputBatchLedger` (`store_input_batch_ledger`): append-only batch movement trail (`Inward`, `Outward`, `Reversal`) preserving reference ID, line ID, and remaining quantity after posting.
+   - `FarmerPurchaseLineBatchAllocation` (`farmer_purchase_line_batch_allocations`): `FpcId`, `FarmerPurchaseLineId`, `StoreInputBatchId`, `BatchNumberSnapshot`, `ExpiryDateSnapshot`, `AllocatedQuantity`, `ReturnedQuantity`, `RestoredToSaleableQuantity`, `DamagedOrUnsaleableQuantity`.
+4. **BC-04 Approval history entity (+ `InputProduct` status columns):**
+   - Additive fields on `InputProduct`: `FarmerApprovalStatus` (`InputProductApprovalStatus { Pending, Approved, Rejected, Revoked }`), `FarmerApprovalUpdatedAtUtc`, `FarmerApprovalUpdatedByUserId`, `FarmerApprovalReason`.
+   - `InputProductApprovalHistory` (`input_product_approval_histories`): `FpcId`, `InputProductId`, `FromStatus`, `ToStatus`, `ActionByUserId`, `ActionByDisplayNameSnapshot`, `Reason`, `CreatedAtUtc`.
+5. **BC-05 Cancellation / partial return / refund / reversal voucher entities:**
+   - `FarmerPurchaseReversal` (`farmer_purchase_reversals`): reversal header (`RV-FY-NNNN`), `ReversalType` (`Full` | `Partial`), 24h validated `ReversedAtUtc`, `ReversedByUserId`, `Reason`, reversed subtotal/GST/total/words, wallet credit snapshots, detailed Cash/UPI `RefundStatus`/`RefundMethod`/`RefundAmount`/`RefundReference`/`RefundedAtUtc`/`RefundProcessedByUserId`/`RefundRemarks`, idempotency key & payload hash.
+   - `FarmerPurchaseReversalLine` (`farmer_purchase_reversal_lines`): line-level returned qty, `SaleableReturnedQuantity`, `DamagedOrUnsaleableQuantity`, `RestockCondition`, `InspectionNotes`, reversed GST breakdown & total.
+   - `FarmerPurchaseReversalBatchAllocation` (`farmer_purchase_reversal_batch_allocations`): exact per-allocation reversal quantities linked to `FarmerPurchaseLineBatchAllocation` and `StoreInputBatch`.
+
+**Not created:** duplicate product master, store master, farmer master, supplier master, aggregate `InventoryStockBalance`, or aggregate `PartyLedgerEntry` tables. Existing shared entities remain single sources of truth.
+
+---
+
+## 10. Required API endpoints
+
+Base route: `/api/v1/farmer-purchases`. Controller requires authentication via `[Authorize(Policy = PolicyNames.AuthenticatedOnly)]` at class level and explicit `[RequirePermission]` on every action.
+
+| # | Method and path | Purpose | Request | Response |
+|---|---|---|---|---|
+| 1 | `GET /catalogue` | Farmer-facing input catalogue (only `Approved`/linked eligible products with store-resolved `BC-01` selling price & non-expired `BC-02` batch stock) | Query: `search?`, `category?`, `storeId?`, `pageNumber`, `pageSize` | `ApiResponse<PagedResult<FarmerCatalogueItemDto>>` — earliest FEFO batch/expiry, store-wise GST-inclusive price; zero supplier identity or supplier cost |
+| 2 | `POST /quote` | Server-side validation, FEFO split preview & GST-inclusive breakdown | `farmerId`, `storeId`, `lines[{ inputProductId, quantity, unit }]` | `FarmerPurchaseQuoteDto` — inclusive & extracted taxable/CGST/SGST/IGST amounts (`BC-01`), projected multi-batch FEFO splits (`BC-02`), wallet balance, blocking issues |
+| 3 | `POST /` | Atomic create + issue | `CreateFarmerPurchaseRequest` (farmer, store, payment method, UPI ref?, remarks, lines, idempotency key) | `ApiResponse<FarmerPurchaseDetailDto>` (201) with persisted `BatchAllocations` per line |
+| 4 | `GET /` | History list | Query: `search?`, `farmerId?`, `storeId?`, `paymentMethod?`, `status?`, `fromDate?`, `toDate?`, `pageNumber`, `pageSize` | `ApiResponse<PagedResult<FarmerPurchaseListItemDto>>` (shows `Issued`, `PartiallyCancelled`, `Cancelled`, refundable/window info) |
+| 5 | `GET /{id}` | Transaction detail | route `id` | `ApiResponse<FarmerPurchaseDetailDto>` (batch allocations, returned qty remaining per line, reversal history & refund status) |
+| 6 | `GET /{id}/document` | Printable issue receipt payload | route `id` | `ApiResponse<FarmerPurchaseDocumentDto>` (`FARMER ISSUE RECEIPT`, letterhead, multi-batch line splits, linked reversal voucher summaries) |
+| 7 | `POST /{id}/cancel` | Atomic 24h full or partial cancellation/reversal (`BC-05`) | `CancelFarmerPurchaseRequest` (`reversalType`, `reason`, `lines[{ lineId, returnQty, saleableQty, damagedQty, condition, notes }]`, `confirmImmediateRefund?`, `refundReference?`, `refundRemarks?`, `idempotencyKey`) | `ApiResponse<FarmerPurchaseReversalDto>` (200) with generated `RV-FY-NNNN` |
+| 8 | `GET /reversals/{reversalId}/voucher` | Printable separate reversal voucher (`BC-05` Q4.5) | route `reversalId` | `ApiResponse<FarmerPurchaseReversalVoucherDto>` (`FARMER ISSUE REVERSAL VOUCHER`, original `FI`/`FIR` refs, returned qty + saleable/damaged inspection, restored batches, wallet/refund details) |
+| 9 | `POST /reversals/{reversalId}/confirm-refund` | Confirm Cash/UPI refund payout (`BC-05` Q4.4) | `ConfirmFarmerRefundRequest` (`refundReference`, `refundedAtUtc`, `refundRemarks`, `idempotencyKey`) | `ApiResponse<FarmerPurchaseReversalDto>` (200) transitions `PendingRefund -> RefundCompleted` |
+| 10 | `GET /pricing` | List product/store selling price configs & internal cost advisory (`FpcAdmin` / `TsfAdmin` view) | Query: `search?`, `storeId?`, `productId?`, `pageNumber`, `pageSize` | `ApiResponse<PagedResult<FarmerSellingPriceConfigDto>>` |
+| 11 | `PUT /products/{productId}/price` | Configure/update manual or margin GST-inclusive price (`BC-01` FPC-wide or store override) | `UpsertFarmerSellingPriceRequest` (`storeId?`, `pricingMethod`, `manualInclusivePrice?`, `benchmarkCostPrice?`, `marginPercent?`, `effectiveFromDate?`, `remarks?`) | `ApiResponse<FarmerSellingPriceConfigDto>` (200) |
+| 12 | `GET /products/approvals` | List products & approval status for `FpcAdmin`/`TsfAdmin` review (`BC-04`) | Query: `approvalStatus?`, `hasSupplierLink?`, `search?`, `pageNumber`, `pageSize` | `ApiResponse<PagedResult<InputProductApprovalItemDto>>` |
+| 13 | `POST /products/{productId}/approval` | Transition `Pending/Rejected/Revoked -> Approved/Rejected/Revoked` (`BC-04`) | `UpdateInputProductApprovalRequest` (`toStatus`, `reason`) | `ApiResponse<InputProductApprovalItemDto>` (200) |
+| 14 | `GET /products/{productId}/approval-history` | Immutable approval audit history (`BC-04` Q3.4) | route `productId`, paging params | `ApiResponse<PagedResult<InputProductApprovalHistoryDto>>` |
+| 15 | `GET /store-batches` | View store-level batch balances (`BC-02`) | Query: `storeId?`, `inputProductId?`, `includeExpired?`, `pageNumber`, `pageSize` | `ApiResponse<PagedResult<StoreInputBatchDto>>` |
+| 16 | `POST /store-batches` | Record opening/unlinked store stock batch intake (`BC-02` / `BC-04` unlinked stock without PO) | `CreateStoreInputBatchRequest` (`storeId`, `inputProductId`, `batchNumber`, `expiryDate?`, `quantity`) | `ApiResponse<StoreInputBatchDto>` (201) |
+
+- Client never sends prices, tax or totals in quote/purchase/cancel requests; server computes from authoritative `input_product_farmer_prices` and `commodity_tax_configs` (and original line snapshots for reversals).
+- Backend APIs retain `decimal` quantity compatibility up to 3 decimal places (`numeric(18,3)`), while frontend catalogue/review UI enforces whole-number quantities (`BC-03`).
+- Document download/print is client-side print/Save-as-PDF for both `FARMER ISSUE RECEIPT` and `FARMER ISSUE REVERSAL VOUCHER`. No server PDF endpoint.
+- All list requests use existing `PagedResult<T>` and `PaginationQuery` limits (default page size 10, max 100; catalogue uses 24 as supplier catalogue does).
+
+---
+
+## 11. Authorization declarations
+
+### 11.1 Existing authorization architecture verified
+
+- `PolicyNames` only defines `AuthenticatedOnly`; controllers are `[Authorize(Policy = PolicyNames.AuthenticatedOnly)]`.
+- Fine-grained authorization is `[RequirePermission(Permissions.X)]` → policy `Perm:<permission>` created by `PermissionAuthorizationPolicyProvider` and checked by `PermissionAuthorizationHandler`.
+- There is no configured ASP.NET `DefaultPolicy` or `FallbackPolicy`; instead `AuthorizationIntentAudit` fails any endpoint that lacks `[RequirePermission]` or explicit `AuthenticatedOnly` intent.
+- `PermissionAuthorizationHandler` allows only `FpcAdmin` and `TsfAdmin`; it hard-denies `TsfAdmin` for permissions listed in `Permissions.IsFpcAdminOnlyPermission`.
+- `AuthHelpers.ResolveActiveAccess`, `AuthService.Workflows` and `DbInitializer` build role permission lists. `TsfAdmin` currently gets view permissions only.
+- Current `AuthorizationIntentAuditTests` asserts **209 endpoints / 187 permission-gated endpoints**. Adding all **16 new Flow 04 endpoints** in §10 updates the exact expected counts to **225 endpoints / 203 permission-gated endpoints** (every new action carries `[RequirePermission(...)]` under class-level `[Authorize(Policy = PolicyNames.AuthenticatedOnly)]`).
+- Live database roles: `FpcAdmin` has all current role permissions; `TsfAdmin` has view permissions including `farmer_finance:view`. Neither has `farmer_sale:*`.
+
+### 11.2 Permission definitions to add
+
+Add `Permissions.FarmerSale` in `src/Fpc.Application/Common/Security/Permissions.cs`:
+
+- `farmer_sale:view` — farmer catalogue, purchase list/detail/document, reversal voucher, price config view, approval list/history view, store batch view (**`FpcAdmin` + `TsfAdmin` read-only**).
+- `farmer_sale:create` — quote, create/issue, and record unlinked/opening store batches (**`FpcAdmin` only**).
+- `farmer_sale:cancel` — full/partial cancellation/reversal within 24h and Cash/UPI refund confirmation (**`FpcAdmin` only**, `BC-05` Q4.3).
+- `farmer_sale:manage_pricing` — configure/edit manual or margin farmer selling prices per FPC or store (**`FpcAdmin` only**, `BC-01` Q1.3).
+- `farmer_sale:approve_product` — approve, reject, or revoke input products for farmer visibility (**`FpcAdmin` only**, `BC-04` Q3.2).
+
+Seeding updates (`DbInitializer.GetCanonicalSystemRoles`, `AuthHelpers.ResolveActiveAccess`, `AuthService.Workflows`): grant all 5 `Permissions.FarmerSale.*` constants to `FpcAdmin`; grant only `Permissions.FarmerSale.View` to `TsfAdmin`; add `Create`, `Cancel`, `ManagePricing`, and `ApproveProduct` to `Permissions.IsFpcAdminOnlyPermission`. (Also note: `FarmerCatalogue` & review/management flows for `FpcAdmin` retain existing read dependencies `farmer:view`, `store:view`, `farmer_finance:view`.)
+
+### 11.3 Endpoint declarations
+
+| Endpoint | Method | Intended user role | Required permission | Policy | Tenant ownership checks | Expected unauthorized response |
+|---|---|---|---|---|---|---|
+| `/api/v1/farmer-purchases/catalogue` | GET | FpcAdmin; TsfAdmin read-only | `farmer_sale:view` | `[Authorize(AuthenticatedOnly)]` + `Perm:farmer_sale:view` | Active `fpc_id`; `storeId` verified in tenant; excludes supplier fields | 401 unauthenticated; 403 missing permission or wrong role |
+| `/api/v1/farmer-purchases/quote` | POST | FpcAdmin | `farmer_sale:create` | `AuthenticatedOnly` + `Perm:farmer_sale:create` | Farmer, store, products, batches, prices all in active FPC; foreign IDs ⇒ 404 | 401/403 |
+| `/api/v1/farmer-purchases` | POST | FpcAdmin | `farmer_sale:create` | `AuthenticatedOnly` + `Perm:farmer_sale:create` | Same checks plus store batch, stock, and wallet locks in tenant | 401/403 |
+| `/api/v1/farmer-purchases` | GET | FpcAdmin; TsfAdmin read-only | `farmer_sale:view` | `AuthenticatedOnly` + `Perm:farmer_sale:view` | Query restricted to tenant `fpc_id`; RLS | 401/403 |
+| `/api/v1/farmer-purchases/{id}` | GET | FpcAdmin; TsfAdmin read-only | `farmer_sale:view` | `AuthenticatedOnly` + `Perm:farmer_sale:view` | Tenant-scoped lookup; foreign id ⇒ 404 | 401/403 |
+| `/api/v1/farmer-purchases/{id}/document` | GET | FpcAdmin; TsfAdmin read-only | `farmer_sale:view` | `AuthenticatedOnly` + `Perm:farmer_sale:view` | Tenant-scoped lookup; foreign id ⇒ 404 | 401/403 |
+| `/api/v1/farmer-purchases/{id}/cancel` | POST | **FpcAdmin only** | `farmer_sale:cancel` | `AuthenticatedOnly` + `Perm:farmer_sale:cancel` | Purchase/lines/batches/store/wallet all in active FPC; 24h UTC server check | 401/403 |
+| `/api/v1/farmer-purchases/reversals/{reversalId}/voucher` | GET | FpcAdmin; TsfAdmin read-only | `farmer_sale:view` | `AuthenticatedOnly` + `Perm:farmer_sale:view` | Reversal & purchase in active FPC; foreign id ⇒ 404 | 401/403 |
+| `/api/v1/farmer-purchases/reversals/{reversalId}/confirm-refund` | POST | **FpcAdmin only** | `farmer_sale:cancel` | `AuthenticatedOnly` + `Perm:farmer_sale:cancel` | Reversal in active FPC, Cash/UPI `PendingRefund` state verified | 401/403 |
+| `/api/v1/farmer-purchases/pricing` | GET | FpcAdmin; TsfAdmin read-only | `farmer_sale:view` | `AuthenticatedOnly` + `Perm:farmer_sale:view` | Tenant-scoped pricing configs (never exposed on farmer catalogue) | 401/403 |
+| `/api/v1/farmer-purchases/products/{productId}/price` | PUT | **FpcAdmin only** | `farmer_sale:manage_pricing` | `AuthenticatedOnly` + `Perm:farmer_sale:manage_pricing` | Product & optional `storeId` verified in active FPC | 401/403 |
+| `/api/v1/farmer-purchases/products/approvals` | GET | FpcAdmin; TsfAdmin read-only | `farmer_sale:view` | `AuthenticatedOnly` + `Perm:farmer_sale:view` | Tenant-scoped product approval list | 401/403 |
+| `/api/v1/farmer-purchases/products/{productId}/approval` | POST | **FpcAdmin only** | `farmer_sale:approve_product` | `AuthenticatedOnly` + `Perm:farmer_sale:approve_product` | Product in active FPC; valid state transition verified | 401/403 |
+| `/api/v1/farmer-purchases/products/{productId}/approval-history` | GET | FpcAdmin; TsfAdmin read-only | `farmer_sale:view` | `AuthenticatedOnly` + `Perm:farmer_sale:view` | Tenant-scoped history; foreign product ⇒ 404 | 401/403 |
+| `/api/v1/farmer-purchases/store-batches` | GET | FpcAdmin; TsfAdmin read-only | `farmer_sale:view` | `AuthenticatedOnly` + `Perm:farmer_sale:view` | Tenant-scoped store batches | 401/403 |
+| `/api/v1/farmer-purchases/store-batches` | POST | **FpcAdmin only** | `farmer_sale:create` | `AuthenticatedOnly` + `Perm:farmer_sale:create` | Store & product in active FPC; updates `store_input_batches` + `PostInwardAsync` | 401/403 |
+
+Never rely on authentication alone. Do not add `[AllowAnonymous]`. Do not add `[AllowCrossTenant]` for this feature. `TsfAdmin` must never be able to configure farmer selling prices, approve/revoke products, issue stock, cancel/reverse purchases, confirm refunds, or move money.
+
+---
+
+## 12. Tenant isolation
+
+- All new reads/writes resolve the active FPC from `ITenantContext`; never accept `fpcId` from the client as authority.
+- Every query filters by `fpc_id` and relies additionally on PostgreSQL RLS with `ENABLE` + `FORCE ROW LEVEL SECURITY` and `fpc_tenant_isolation_policy` on all 11 Flow 04 tables (`farmer_purchases`, `farmer_purchase_lines`, `farmer_payments`, `input_product_farmer_prices`, `store_input_batches`, `store_input_batch_ledger`, `farmer_purchase_line_batch_allocations`, `input_product_approval_histories`, `farmer_purchase_reversals`, `farmer_purchase_reversal_lines`, `farmer_purchase_reversal_batch_allocations`).
+- Cross-tenant IDs (farmer, store, product, batch, purchase, reversal) must return 404 (not 403) where existing services use `EntityNotFoundException`.
+- `TsfAdmin` read-only access is allowed by the RLS `USING` policy and `farmer_sale:view`; write `WITH CHECK` restricts writes to the active tenant context, while `IsFpcAdminOnlyPermission` hard-blocks `TsfAdmin` from `Create`, `Cancel`, `ManagePricing`, and `ApproveProduct` at `PermissionAuthorizationHandler`.
+- No cross-tenant bypass attribute or direct SQL bypass for convenience.
+- New child rows carry the same `fpc_id` as the header; child FKs to farmer/store/product are validated in the same tenant.
+
+---
+
+## 13. GST integration
+
+- Reuse `ICommodityTaxService.ResolveEffectiveRatesAsync(commodityIds, effectiveDate)` and `TaxCalculationHelper` for supply type and component calculation.
+- **Architectural Reconciliation for GST-Inclusive Price Entry (`BC-01` Q1.4):** Existing `TaxCalculationHelper.ComputeLineTax` (backend) and `computeLineTaxBreakdown` (`src/shared/utils/tax.ts`) calculate **GST-exclusive** line amounts (`taxable = qty * unitPrice; lineTotal = taxable + gst`) and must remain unchanged so Flows 01–03 are completely unaffected. For Flow 04, add an additive helper **`TaxCalculationHelper.ComputeLineTaxFromInclusivePrice`** (and frontend **`computeInclusiveLineTaxBreakdown`**) using the resolved CGST/SGST/IGST rates:
+  - `lineTotal = round(quantity × inclusiveSellingPrice, 2)`
+  - If tax is unconfigured (`0%`): `taxable = lineTotal`, `cgst = sgst = igst = totalGst = 0`, `HasUnconfiguredTaxWarning = true`.
+  - If configured (`totalRate = IntraState ? cgstRate + sgstRate : igstRate`): `taxable = round(lineTotal / (1 + totalRate / 100), 2)`, `totalGst = lineTotal - taxable`; split `IntraState` proportionally (`cgst = round(totalGst * cgstRate / totalRate, 2)`, `sgst = totalGst - cgst`) or `InterState` (`igst = totalGst`). This guarantees `taxable + totalGst == lineTotal` to the exact paisa with zero rounding drift.
+- Origin = FPC (`fpcs`); destination = issuing store (`stores`, fallback to FPC). Tax configuration resolves for `FinancialYearHelper.GetIndianToday()`.
+- Persist line-level `InclusiveUnitPrice`, derived base `UnitPrice`, `GstRatePercent`, component rates/amounts, taxable, GST, line total; persist header `GstAmount`, `SupplyType`, warning flag, and `AmountInWords.ToIndianRupees(grandTotal)`.
+- Frontend uses `computeInclusiveLineTaxBreakdown` for display only; server numbers are authoritative.
+
+---
+
+## 14. Financial calculation design
+
+| Quantity | Rule (`BC-01` GST-Inclusive + `BC-05` Proportional Reversal) |
+|---|---|
+| Line total (gross inclusive) | `round(quantity × inclusiveSellingPrice, 2)` (`InclusiveUnitPrice` resolved store-wise per `BC-01`) |
+| Line taxable amount (extracted) | `round(lineTotal / (1 + effectiveGstRate / 100), 2)` (equals `lineTotal` if tax unconfigured) |
+| Line GST (extracted) | `lineTotal − taxable`; split to CGST + SGST (`IntraState`) or IGST (`InterState`) |
+| Base ex-GST unit price | Derived/stored on `FarmerPurchaseLine.UnitPrice` (`round(taxable / quantity, 4)`) alongside `InclusiveUnitPrice` (`numeric(18,4)`) |
+| Subtotal | `Σ line taxable amounts`, rounded 2 |
+| Applicable GST | `Σ line GST amounts`, rounded 2 |
+| Grand total / debit | `round(subtotal + applicableGst, 2)`; equals `Σ lineTotal` and must match review and document |
+| Margin pricing formula (`BC-01` Q1.1) | When `PricingMethod == MarginPercentage`: `effectiveInclusivePrice = round(benchmarkCostPrice × (1 + marginPercent / 100), 2)` where `benchmarkCostPrice > 0` is explicitly confirmed by `FpcAdmin` (advisory average from accepted PO/GRN cost if available in admin UI, mandatory manual benchmark entry for unlinked/opening products; **never** auto-read from supplier links into farmer APIs) |
+| Store price fallback (`BC-01` Q1.2) | Store-specific active price `(productId, storeId)` on effective date → else FPC-wide default `(productId, storeId = null)` → else **unpriced (blocked)** |
+| Partial reversal amounts (`BC-05` Q4.1) | If returning full remaining unreversed quantity of a line, reverse exact remaining `lineTotal − Σ priorReversals` (eliminating rounding residual); else `round(returnQty × inclusiveUnitPrice, 2)` with proportional taxable/GST extraction |
+| Wallet opening / available / closing | Issue: `available = postedBalance − activeHolds`; `closing = opening − debit` (**regression `9,196 − 156 = 9,040`**); Reversal (`FARMER_PURCHASE_REVERSAL`): `closing = opening + walletCredit` |
+| Non-wallet payment (`Cash` / `Upi`) | Issue: `walletDebit = 0`, no ledger entry; Reversal: **no wallet credit**; tracked via `FarmerPurchaseReversal.RefundStatus` (`PendingRefund` → `RefundCompleted` on confirmation) |
+| Stock & batch balance | Issue: `storeBatch.RemainingQuantity − allocatedQty` and `onHandQuantity − issuedQty`; Reversal: only `SaleableReturnedQuantity` (non-expired) restores `storeBatch.RemainingQuantity` and `onHandQuantity` |
+
+Wallet debit uses `IPartyLedgerService.PostDebitAsync` with `party_type=Farmer`, `reference_type='FARMER_PURCHASE'`, `reference_id=purchase.Id`, description including transaction number. Reversal wallet credit uses `IPartyLedgerService.PostCreditAsync` with `reference_type='FARMER_PURCHASE_REVERSAL'`, `reference_id=reversal.Id` so repeated partial returns never collide on `uq_party_ledger_entries_ref`.
+
+---
+
+## 15. Order lifecycle
+
+- Lifecycle states (`FarmerPurchaseStatus`): `Issued` (initial), `PartiallyCancelled` (after ≥ 1 partial line-item reversal while remaining quantity > 0), and `Cancelled` (after full cancellation or final remaining return). No `Draft` or `Placed`.
+- **Create flow (inside an execution strategy + transaction):**
+  1. Validate request and idempotency key/payload hash under an advisory lock (`farmer-purchase-create-idem:{fpcId:N}:{key}`).
+  2. Check existing purchase by `(fpc_id, idempotency_key)`; matching payload replays the same `FarmerPurchaseDetailDto`; mismatch ⇒ `409 Conflict` (`IDEMPOTENCY_KEY_REUSED`).
+  3. Validate farmer with `IFarmerEligibilityPolicy`; load active store in FPC; load products with supplier-link count and `FarmerApprovalStatus`.
+  4. Verify eligibility (`BC-04`): product must be `IsActive && !IsDeleted`; if no active supplier link exists, require `FarmerApprovalStatus == Approved`; `Rejected` or `Revoked` fails validation/conflict regardless of stock or links.
+  5. Lock stock in sorted `(InputProductId)` order using `InputStockAllocationHelper.AcquireSortedProductLocksAsync` + store stock lock.
+  6. Query eligible `store_input_batches` for `(fpcId, storeId, productId, unit)` where `IsActive && RemainingQuantity > 0 && (ExpiryDate == null || ExpiryDate >= todayIst)`, sorted automatically **FEFO**: `ExpiryDate == null ? 1 : 0`, then `ExpiryDate ASC`, `CreatedAtUtc ASC`, `BatchNumber ASC` (`BC-02` Q2.2).
+  7. Allocate requested quantity automatically across eligible batches (`Q2.3` multi-batch split — e.g. 50 bags ⇒ U001: 40 + U002: 10), updating `IssuedQuantity` & `RemainingQuantity`, creating `FarmerPurchaseLineBatchAllocation` snapshots and `StoreInputBatchLedger` (`Outward`) entries. Reject with `409 Conflict` (`INSUFFICIENT_ELIGIBLE_BATCH_STOCK` / `INSUFFICIENT_STOCK`) if eligible store batches or `inventory_stock_balances.on_hand_quantity` cannot cover the line.
+  8. Resolve store-wise GST-inclusive farmer selling price (`input_product_farmer_prices` store override → FPC default; block if missing per `BC-01`); extract GST components via `TaxCalculationHelper.ComputeLineTaxFromInclusivePrice`; compute subtotal, GST, grand total, and words. Reject with `422` on invalid values.
+  9. If payment is `FarmerWallet`, acquire wallet advisory lock (`ledger:{fpcId:N}:Farmer:{farmerId:N}`), check `grandTotal <= available`, require sufficiency.
+  10. Insert `farmer_purchases` (`Issued`, `PaymentStatus = 'Recorded'`), `farmer_purchase_lines`, `farmer_purchase_line_batch_allocations`, `store_input_batch_ledger`, and `farmer_payments` (opening/debit/closing wallet snapshots).
+  11. Post wallet debit via `IPartyLedgerService.PostDebitAsync` (`FarmerWallet` only).
+  12. Post aggregate outward stock per line via `IStockPostingService.PostOutwardAsync` (`StockDomain.Input`, `reference_type='FARMER_PURCHASE'`, `reference_id=purchase.Id`, `line_id=line.Id`).
+  13. Generate sequence numbers `FI` (`FARMER_PURCHASE`) and `FIR` (`FARMER_PURCHASE_RECEIPT`) via `INumberSequenceService`.
+  14. Audit (`AuditLog`) and commit atomically (any exception rolls back all batch/stock/wallet/order writes).
+- **Full & Partial Cancellation / Reversal flow (`BC-05` Q4.1–Q4.5 — inside an execution strategy + transaction):**
+  1. Require `FpcAdmin` with `farmer_sale:cancel` (`Q4.3`); validate reversal idempotency key/payload hash under advisory lock (`farmer-purchase-cancel-idem:{fpcId:N}:{id}:{key}`); return replay on matching key/payload, `409` on mismatch.
+  2. Lock purchase lifecycle (`farmer-purchase-lifecycle:{fpcId:N}:{purchaseId:N}`), sorted product locks, and wallet lock (if `FarmerWallet`).
+  3. Load purchase (404 if missing/cross-tenant); verify `Status IN ('Issued', 'PartiallyCancelled')` (`Cancelled` ⇒ `409 Conflict`).
+  4. **Enforce 24-hour window (`Q4.2` Option A):** check `DateTime.UtcNow <= purchase.IssuedAtUtc.AddHours(24)` using server UTC clock (if expired ⇒ `409 Conflict` `CANCELLATION_WINDOW_EXPIRED`).
+  5. Require non-empty trimmed `Reason` (`3..500` chars).
+  6. For `Full` cancellation (allowed only if no prior partial return occurred, or cancels all remaining unreturned quantities cleanly): resolve each line's remaining unreturned quantity (`line.Quantity - line.ReturnedQuantity`). For `Partial` return: validate every requested return line belongs to the purchase and `0 < returnQty <= (line.Quantity - line.ReturnedQuantity)`; verify total saleable + damaged == returnQty (`inspection required`).
+  7. **Batch restoration (`BC-02` + `BC-05`):** Match returned quantities against the line's `FarmerPurchaseLineBatchAllocation` rows (`AllocatedQuantity - ReturnedQuantity > 0`) in reverse allocation order (or explicit batch attribution). For the **Saleable** portion of each allocation, only if the original `StoreInputBatch` is not expired (`ExpiryDate == null || ExpiryDate >= todayIst`), increment `ReturnedSaleableQuantity` & `RemainingQuantity`, append `StoreInputBatchLedger` (`Reversal`), and call `IStockPostingService.PostReversalAsync` for `SaleableReturnedQuantity` (and record `FarmerPurchaseReversalBatchAllocation` for both saleable and damaged/expired inspection counts without restoring damaged/expired units into sellable store inventory!).
+  8. **Financial reversal:** compute proportional/exact remaining line amounts so total reversed across all reversals never exceeds `GrandTotalAmount`.
+     - `FarmerWallet`: call `IPartyLedgerService.PostCreditAsync` (`reference_type='FARMER_PURCHASE_REVERSAL'`, `reference_id=reversal.Id`), snapshot `WalletOpeningBalance`, `WalletCreditAmount`, `WalletClosingBalance`; `RefundStatus = NotApplicable`.
+     - `Cash` / `Upi`: **never** post wallet credit; record `RefundMethod = Cash/Upi`, `RefundAmount = reversal.TotalReversedAmount`, `RefundStatus = PendingRefund` (or transition to `RefundCompleted` only if explicit refund confirmation + `RefundReference` + `RefundedAtUtc` + `ProcessedByUserId` are recorded; otherwise confirmed later via `POST /reversals/{reversalId}/confirm-refund`).
+  9. Generate unique reversal voucher number `RV-<FY>-<NNNN>` (`FARMER_PURCHASE_REVERSAL` via `INumberSequenceService`).
+  10. Update `FarmerPurchaseLine.ReturnedQuantity`, header cumulative `Reversed*` amounts, transition `FarmerPurchase.Status` to `Cancelled` (if all lines fully returned) or `PartiallyCancelled` (if remaining qty > 0), update `PaymentStatus`, write `AuditLog`, and commit atomically.
+- **Document & Voucher immutability:** `GET /{id}/document` preserves the original `FARMER ISSUE RECEIPT` snapshot (`FIR-...`, with banner/links showing reversal references if partially/fully cancelled). `GET /reversals/{reversalId}/voucher` renders the separate `FARMER ISSUE REVERSAL VOUCHER` (`RV-...`) from the saved `FarmerPurchaseReversal` snapshot (`Q4.5` Option C).
+
+---
+
+## 16. Inventory integration
+
+- Stock domain: `StockDomain.Input`; item reference: `InputProductId`; commodity: `InputProduct.CommodityId`; unit: product `unit`.
+- **Store balance + batch/lot consistency (`BC-02` Q2.1–Q2.3 Finalized Architecture):**
+  - Existing architecture conflict reconciled: `input_product_batches` has no `store_id` and is consumed on Flow 03 Goods Receipt (`GoodsReceiptService.cs:241-243`); `inventory_stock_balances` & `inventory_stock_ledger` track aggregate `(fpc_id, store_id, stock_domain, item_ref_id, unit)` only.
+  - **Solution (`Option B` Store-Batch Projection/Ledger):**
+    1. Keep `input_product_batches` & `purchase_order_stock_allocations` exclusively for Flow 03 supplier ordering.
+    2. Add `store_input_batches` (store/product/unit/batch/expiry balances) + `store_input_batch_ledger` (append-only batch trail).
+    3. Hook `GoodsReceiptService.CreateReceiptAsync` additively inside the same transaction so every accepted supplier PO batch creates/increments `store_input_batches` (normalized per consumed PO batch allocation + expiry) alongside `PostInwardAsync`; provide `POST /store-batches` for unlinked/opening batch intake.
+    4. **FEFO Eligibility & Auto-Split:** Catalogue availability & quote/create allocation sum only active `store_input_batches` where `RemainingQuantity > 0 && (ExpiryDate == null || ExpiryDate >= todayIst)`, capped by `inventory_stock_balances.on_hand_quantity − reserved_quantity`. Automatic FEFO allocates earliest non-null `ExpiryDate` first and splits one purchase line cleanly into multiple `farmer_purchase_line_batch_allocations` rows (e.g., 50 bags ⇒ U001: 40 + U002: 10).
+- **Reversal & Inspection Eligibility (`BC-05`):** Implement `StockPostingService.PostReversalAsync` (using existing `InventoryMovementType.Reversal` in `ProcurementEnums.cs`), incrementing `inventory_stock_balances.on_hand_quantity` and logging `inventory_stock_ledger` (`ReferenceType='FARMER_PURCHASE_REVERSAL'`, `ReferenceId=reversal.Id`, `LineId=reversalLine.Id`) **only for returned units marked `Saleable` whose batch has not expired**. Damaged/unsaleable/expired returned units stay excluded from available store stock while recorded on `FarmerPurchaseReversalLine`.
+- Do not mutate `inventory_stock_balances` or `inventory_stock_ledger` outside `IStockPostingService`.
+- **Manual Approval Visibility (`BC-04` Q3.1–Q3.4):** `InputProduct.FarmerApprovalStatus` (`Pending`, `Approved`, `Rejected`, `Revoked`) controls farmer catalogue visibility: unlinked products require explicit `Approved` status + positive eligible store batch stock (`> 0`), and `Rejected`/`Revoked` products are hidden even if stock exists (`> 0`) without disturbing historical purchases/receipts. Every transition writes an immutable `InputProductApprovalHistory` row (who, timestamp, from/to status, reason).
+
+---
+
+## 17. Pagination reuse
+
+- Backend: request models derive from `PaginationQuery` or expose `PageNumber`/`PageSize` compatible with existing filters; query extension `ToPagedResultAsync` (`src/Fpc.Application/Common/Pagination/QueryablePaginationExtensions.cs`); response `PagedResult<T>` and `ApiResponse<T>`. Existing `FarmerCatalogueFilterRequest` and `FarmerPurchaseFilterRequest` in `FarmerPurchaseContracts.cs` already carry `PageNumber`/`PageSize`; normalise/clamp to `PaginationQuery` limits (max 100) and use the extension. Do **not** create a separate paged DTO or query pattern.
+- Frontend: `src/shared/components/Pagination.tsx`, `src/shared/hooks/usePaginationState.ts`, `src/shared/types/pagination.types.ts`, and the RTK Query pattern `PagedResult<T>` in `purchaseOrdersApi`/`procurementApi`. Use existing `usePaginationState` (zero-useEffect) and `Pagination` for history; catalogue uses the same query-param paging pattern as `PurchaseCataloguePage`.
+- Shared utilities to reuse instead of creating new ones: `urlBuilder`, `money.ts`, `tax.ts`, `units.ts`, `date.ts`, `financialYear.ts`, `numberToIndianWords` (frontend, or move/reuse one words converter consistently with backend), `useDebouncedValue`, `apiErrors`/`useApiErrorHandler`, `useReceiptPrint`, `useFpcLetterhead`, `PrintPortal`, `lazyWithRetry`.
+
+---
+
+## 18. Modular frontend architecture
+
+### 18.1 Mandatory UI/UX and code rules
+
+- Do **not** change existing UI, UX, layouts, navigation, interactions, colours, spacing, typography, functionality or behaviour.
+- Build only the UI required for Farmer Order Products and follow the existing FPC design system and `sp-*` style classes.
+- **Avoid `useEffect` completely where possible.** Use it only for external API calls/synchronisation (e.g. cart hydration from storage or wallet external sync if unavoidable). Do not use it for derived state, search, filtering, pagination, form calculations, ordinary state sync, RTK Query fetching or render-time values. Prefer RTK Query and existing patterns. Existing `useCatalogueFilters`, `usePaginationState` and `useCart` are zero-effect references.
+- **State consolidation:** use typed filter state objects (like `CatalogueFiltersState` and `PurchaseOrdersFiltersState` in `useCatalogueFilters.ts`) instead of one `useState` per filter. Keep unrelated state separate. Use Redux only for genuinely shared state (e.g. cart survives navigation; use existing pattern of a feature cart slice with sessionStorage scoping, or keep cart in feature state if it is not shared globally). Do not put ephemeral form fields in Redux.
+- **Centralized styles:** reuse `src/styles/components/supplier-procurement.css` and existing print receipt/document CSS. Do not create another styles folder or duplicate definitions.
+- **Meaningful modules:** separate page orchestration, presentation components, business/cart logic, state, API integration, validation, data mapping and shared utilities. Avoid JSX-block splitting with no separation benefit and avoid excessive abstraction.
+
+### 18.2 Proposed folder structure (new)
+
+```text
 src/features/farmer-purchases/
-  api/farmerPurchasesApi.ts
-  components/catalogue/FarmerCatalogueGrid.tsx        (composes shared ProductCard)
-  components/catalogue/CatalogueFilters.tsx           (shared FilterPills)
-  components/cart/FarmerCartPanel.tsx                 (thin wrapper on shared CartPanel)
-  components/review/IssueDetailsCard.tsx
-  components/review/IssueLineTable.tsx                (shared ReadOnlyLineTable + status col)
-  components/review/DebitOnIssueCard.tsx              (shared TotalsCard)
-  components/review/PaymentMethodCard.tsx             (shared PaymentMethodSelector)
-  components/confirmation/WalletSummaryCards.tsx      (shared WalletDeltaCards)
-  components/confirmation/FarmerIssueDocument.tsx
-  components/history/FarmerPurchaseTable.tsx
-  hooks/useFarmerCatalogue.ts
-  hooks/useFarmerCart.ts
-  hooks/useFarmerPurchaseReview.ts
-  schemas/farmerPurchase.schema.ts
+  api/farmerPurchasesApi.ts                         (injectEndpoints: all §10 queries & mutations)
+  components/catalogue/CatalogueFilters.tsx         (reuse FilterPills & debounced Input)
+  components/catalogue/FarmerCatalogueGrid.tsx      (ProductCard with showSupplier=false + FEFO batch badge + GST-inclusive price)
+  components/cart/FarmerCartPanel.tsx               (shared CartPanel wrapper)
+  components/review/IssueDetailsCard.tsx            (Farmer/Store selection + server wallet note)
+  components/review/ReviewItemsTable.tsx            (shared ReadOnlyLineTable + line status + FEFO batch split preview)
+  components/review/PaymentMethodCard.tsx           (shared SegmentedChoice: Wallet/Cash/UPI)
+  components/confirmation/FarmerPurchaseDocument.tsx       (TransactionReceipt mapper for FIR-*)
+  components/confirmation/FarmerReversalVoucherDocument.tsx (TransactionReceipt mapper for RV-*)
+  components/history/FarmerPurchaseTable.tsx        (history table + 24h eligibility badge + reversal history rows)
+  components/modals/CancelFarmerPurchaseModal.tsx   (full/partial qty + saleable/damaged inspection inputs + reason)
+  components/modals/ConfirmRefundModal.tsx          (Cash/UPI refund reference, date & remarks confirmation)
+  components/manage/FarmerPricingModal.tsx          (FPC-wide & store override; Manual vs Margin % GST-inclusive entry; FPC Admin only)
+  components/manage/ProductApprovalModal.tsx        (Pending/Approved/Rejected/Revoked workflow + audit history drawer)
+  components/manage/StoreBatchIntakeModal.tsx       (Opening/unlinked batch entry when needed for BC-04 items)
+  hooks/useFarmerCatalogueFilters.ts                (typed state; no useEffect)
+  hooks/useFarmerCart.ts                            (feature cart slice; whole-number bounds; survives navigation)
+  hooks/useFarmerPurchaseReview.ts                  (quote/wallet/idempotency orchestration)
+  schemas/farmerPurchase.schema.ts                  (Zod: create, cancel/partial return, confirm refund, pricing, approval)
   types/farmerPurchase.types.ts
-  constants/paymentMethods.ts
-
-src/shared/components/WalletDeltaCards.tsx
-src/shared/components/BalanceSourceNote.tsx
-
+  utils/farmerPurchaseReceiptModel.ts               (DocumentDto & ReversalVoucherDto -> TransactionReceiptModel)
+  utils/farmerPurchase.utils.ts                     (idempotency fingerprint/key helpers)
+src/shared/components/WalletDeltaCards.tsx          (new shared)
+src/shared/components/BalanceSourceNote.tsx         (new shared)
 src/shared/api/endpoints/farmerPurchases.endpoints.ts
-
 src/roles/fpc-admin/features/farmer-purchases/pages/
   FarmerCataloguePage.tsx
   FarmerPurchaseReviewPage.tsx
   FarmerPurchaseConfirmationPage.tsx
   FarmerPurchaseHistoryPage.tsx
+  FarmerReversalVoucherPage.tsx
+  FarmerPricingAndApprovalsPage.tsx
 ```
 
-### 12.2 Separation of responsibilities
+### 18.3 Routing and navigation
 
-- **Shared layer** (`src/shared/components`): `ProductCard`, `CartPanel`, `QuantityStepper`, `StockAvailabilityLabel`, `FilterPills`, `ReadOnlyLineTable`, `TotalsCard`, `PaymentMethodSelector`, `WalletDeltaCards`, `BalanceSourceNote`, `DocumentPreviewModal`, `StatusBadge`, `MoneyValue`. No business rules, no API calls.
-- **Feature layer** (`features/farmer-purchases`): the review logic (which store, which farmer, wallet sufficiency messaging), the Zod schemas, the API slice, and the document body.
-- **State**: RTK Query only; cart is component state (not Redux) because it is ephemeral and per-tab. No `useEffect` except hydrating the review screen from the cart and resolving the farmer's wallet context on selection.
+Add lazy-loaded routes in `src/roles/fpc-admin/routing/index.tsx`:
 
-### 12.3 RTK Query
+- `fpc/procurement/farmer-orders` — catalogue + cart (`PermissionGuard` `farmer_sale:view`).
+- `fpc/procurement/farmer-orders/review` — review (`farmer_sale:create`).
+- `fpc/procurement/farmer-orders/history` — history & reversal management (`farmer_sale:view`).
+- `fpc/procurement/farmer-orders/:id/confirmation` — confirmation/receipt + 24h full/partial cancel & refund actions (`farmer_sale:view`).
+- `fpc/procurement/farmer-orders/reversals/:reversalId` — standalone `FARMER ISSUE REVERSAL VOUCHER` print/view (`farmer_sale:view`).
+- `fpc/procurement/farmer-orders/manage` — selling-price configuration, unlinked-product approval & approval history, and store-batch view/intake (`PermissionGuard` any of `farmer_sale:view` / `farmer_sale:manage_pricing` / `farmer_sale:approve_product`; actions gated by exact FPC-only permissions).
 
-`farmerPurchasesApi.injectEndpoints` — queries `getCatalogue`, `getFarmerWalletContext`, `quotePurchase`, `getFarmerPurchases`, `getFarmerPurchase`, `getFarmerPurchaseDocument`; mutation `createFarmerPurchase`.
-Tags: `FarmerSale` (new), `Stock`, `Voucher`. Invalidate catalogue availability and `Stock` after issue.
+Add one navigation item under `FpcAdmin → Business Operations` in `src/shared/layout/navigation.config.ts`: `Farmer Order Products`, path `/fpc/procurement/farmer-orders`, `activePaths` covering its sub-routes. Do not alter existing items.
 
-### 12.4 Routing
+### 18.4 RTK Query
 
-```
-fpc/agri-business/farmer-orders                  catalogue + cart
-fpc/agri-business/farmer-orders/review           review purchase
-fpc/agri-business/farmer-orders/:id/confirmation confirmation + document
-fpc/agri-business/farmer-orders/history          purchase & issue history
-```
-`RoleGuard(['FpcAdmin'])`; sidebar entry under the module chosen in OQ-F20-13.
+- Add `FarmerSale: 'FarmerSale'` to `src/app/api/tagTypes.ts`.
+- Add `farmerPurchasesApi.injectEndpoints` (queries: `getFarmerCatalogue`, `quoteFarmerPurchase`, `getFarmerPurchases`, `getFarmerPurchase`, `getFarmerPurchaseDocument`, `getFarmerReversalVoucher`, `getFarmerPricingConfigs`, `getProductApprovalList`, `getProductApprovalHistory`, `getStoreBatches`; mutations: `createFarmerPurchase`, `cancelFarmerPurchase`, `confirmFarmerRefund`, `upsertFarmerSellingPrice`, `updateInputProductApproval`, `createStoreBatchEntry`). Provide/invalidate `FarmerSale`, `Stock`, `FarmerLedger`, and `Catalog` (`INPUT_CATALOGUE`) as appropriate. Follow existing `purchaseOrdersApi` envelope (`transformResponse: res.data`).
+- Reuse existing `farmersApi`/stores/farmer-finance queries where they exist; do not duplicate GET endpoints that already exist.
 
 ---
 
-## 13. Modular backend implementation plan
+## 19. Modular backend architecture
 
-### 13.1 Domain (new, minimal)
+### 19.1 Layering and responsibilities
 
-`Fpc.Domain/Entities/FarmerPurchaseEntities.cs`
-- `FarmerPurchase` — `FpcId`, `TransactionNumber`, `ReceiptNumber`, `FarmerId`, `MemberCodeSnapshot`, `FarmerNameSnapshot`, `FarmerMobileSnapshot`, `FarmerAddressSnapshot`, `StoreId`, `StoreNameSnapshot`, `StoreAddressSnapshot`, `ActorUserId`, `TransactionDateUtc`, `Subtotal`, `GstAmount`, `GrandTotal`, `GrandTotalInWords`, `PaymentMethod`, `PaymentStatus`, `Status`, `Remarks`, `IdempotencyKey?`
-- `FarmerPurchaseLine` — `FarmerPurchaseId`, `InputProductId`, `ProductNameSnapshot`, `SkuSnapshot`, `CategorySnapshot`, `PackSnapshot`, `Quantity`, `Unit`, `UnitRate`, `GstPercentage`, `GstAmount`, `LineTotal`, `DisplayOrder`
-- `FarmerPayment` — `FarmerPurchaseId`, `Method`, `Amount`, `Reference`, `CollectedAtUtc`, `CollectedByUserId`
+- **API layer:** `Fpc.Api/Controllers/V1/FarmerPurchasesController.cs` only handles HTTP, `[RequirePermission(...)]` attributes, model binding and envelopes. No business logic.
+- **Application layer:** contracts/DTOs and interfaces under `Fpc.Application/Features/FarmerPurchases/` (`FarmerPurchaseContracts.cs`), updated with finalized `IFarmerPurchaseService` methods (`GetCatalogueAsync`, `QuoteAsync`, `CreatePurchaseAsync`, `GetPurchasesAsync`, `GetPurchaseByIdAsync`, `GetDocumentAsync`, `CancelPurchaseAsync`, `GetReversalVoucherAsync`, `ConfirmRefundAsync`, `GetPricingConfigsAsync`, `UpsertProductPriceAsync`, `GetApprovalQueueAsync`, `UpdateProductApprovalAsync`, `GetApprovalHistoryAsync`, `GetStoreBatchesAsync`, `AddStoreBatchAsync`).
+- **Domain layer:** `Fpc.Domain/Entities/FarmerPurchaseEntities.cs` (+ new BC-01/BC-02/BC-04/BC-05 entities or cohesive domain files under `Entities/`), `Fpc.Domain/Enums/FarmerPurchaseEnums.cs` (`FarmerPurchaseStatus`, `FarmerPricingMethod`, `InputProductApprovalStatus`, `FarmerReversalType`, `FarmerRefundStatus`, `ReturnRestockCondition`); shared `PaymentMethod` & `InventoryMovementType` remain in `ProcurementEnums.cs`.
+- **Infrastructure/persistence:** `Fpc.Infrastructure/Features/FarmerPurchases/FarmerPurchaseService.cs` (+ clean partial files: `Queries`, `Workflows`, `Reversals`, `PricingAndApprovals`, `Mapping`) + additive extensions in `GoodsReceiptService.cs`, `StockPostingService.cs`, and `InputStockAllocationHelper.cs`.
+- **DTO mapping:** inside infrastructure mapping (snapshots → DTO), never expose entities or supplier pricing/identity directly.
+- **Validation:** explicit service validations returning RFC 7807 field-keyed errors (`ValidationException`, `ConflictException`, `EntityNotFoundException`).
+- **External integrations:** use existing `ICommodityTaxService`, `TaxCalculationHelper` (additive inclusive helper), `INumberSequenceService`, `IPartyLedgerService`, `IStockPostingService`.
+- **DI:** register `IFarmerPurchaseService` in `src/Fpc.Api/Extensions/ServiceCollectionExtensions.cs`.
+- **DbContext wiring:** add all 11 Flow 04 `DbSet`s (plus EF configurations + query filters) to `IFpcDbContext` and `FpcDbContext`; verify model & create migration when implementation is authorized.
 
-`Enums`: `FarmerPurchaseStatus { Draft, Issued, Cancelled }` (add `Placed` only if two-stage is approved), `PaymentMethod { FarmerWallet, Cash, Upi, BankTransfer }` (shared), `PaymentStatus { Pending, Recorded }`.
+### 19.2 Create/quote/cancel transaction design
 
-**Not created here:** any product, store, farmer, wallet or stock entity — those are shared (Flows 01/03).
+Quote is read-only: validate farmer/store/lines, check BC-04 approval, resolve BC-01 store/FPC GST-inclusive price & GST breakdown, compute FEFO batch allocation preview (no mutation), check wallet availability, and return blocking issues.
 
-### 13.2 Application
+Create, Cancel/Partial Reversal, Confirm Refund, Upsert Price, and Update Product Approval execute inside `Database.CreateExecutionStrategy()` when relational + transaction, with `Database?.IsRelational() == true` guards for unit tests. Atomic Create and Atomic Cancel update `store_input_batches`, `store_input_batch_ledger`, `IStockPostingService` (`PostOutwardAsync`/`PostReversalAsync`), `IPartyLedgerService` (`PostDebitAsync`/`PostCreditAsync`), headers/lines/reversals, and `AuditLog` in a single committed transaction.
 
-`Features/FarmerPurchases/IFarmerPurchaseService` (+ Queries/Workflows/Document partials), `IFarmerCatalogueQuery`, DTOs.
-Reuses `IInputStockService` (outward posting) and `IPartyLedgerService` (wallet debit) rather than re-implementing either.
+### 19.3 Error handling
 
-### 13.3 Infrastructure — the submit transaction
-
-```
-BEGIN
-  idempotency check (key)                     → replay returns the same result
-  load farmer (Approved, active, same FPC)
-  load store (active, same FPC)
-  lock stock rows for the requested products  → re-check availability
-  re-price from the catalogue (never trust the client)
-  recompute GST + totals; compare to client   → 422 on mismatch
-  if PaymentMethod = FarmerWallet:
-      available = ledger balance − active holds
-      require grandTotal ≤ available          → 422 otherwise
-  insert farmer_purchases (status Issued) + lines (snapshots)
-  insert party_ledger_entries (DEBIT grandTotal, reference = purchase)
-  insert farmer_payments (method, amount, reference)     [cash/UPI and wallet alike]
-  insert inventory_stock_ledger (Outward) per line
-  update inventory_stock_balances (decrement, never below 0)
-  allocate document numbers (transaction + receipt)
-  audit
-COMMIT
-```
-
-Any failure rolls back everything: no half-issued stock, no orphan debit (BR-18).
-
-### 13.4 Cross-cutting
-- Row locks on the stock rows; `IdempotencyRecord` on submit.
-- Tenant resolution identical to `StoreService`.
-- `TsfAdmin` read-only; no write path.
-- RFC 7807 with field keys (`paymentMethod`, `lines[0].quantity`).
+Reuse existing exceptions and RFC 7807 mapper: `ValidationException` for field errors (422), `EntityNotFoundException` for cross-tenant/not-found (404), `ConflictException` for stock/idempotency/status conflicts (409). Field keys like `farmerId`, `storeId`, `paymentMethod`, `paymentReference`, `lines[0].quantity`.
 
 ---
 
-## 14. API endpoint specifications
+## 20. State-management strategy
 
-> **Superseded by the v6 addendum.** The final API has 6 endpoints: `GET /catalogue`, `POST /quote`, `POST /`, `GET /`, `GET /{id}`, `GET /{id}/document` under `/api/v1/farmer-purchases`. Wallet balance reuses `/api/v1/farmer-finance/farmers/{farmerId}/balance`. There is no server PDF endpoint and no cancel endpoint. The table below is kept as the original analysis.
+- **Server state:** RTK Query only. No manual fetch in `useEffect`. Catalogue, quote, history, detail, document and balance are query endpoints; create is a mutation. Invalidate relevant tags after create (history/detail, stock/catalogue availability, farmer finance).
+- **Cart state:** feature-scoped (Redux slice and/or hook following `supplier-procurement` cart slice) with persistence scoped by FPC + user, so cart survives search, filter, pagination and navigation. Keep cart business fields separate from supplier-procurement cart fields (no `supplierId`, no PO fields). Do not use Redux for unrelated ephemeral UI state.
+- **Review state:** group form values into one typed object (farmerId, storeId, paymentMethod, upiReference, remarks). Compute derived totals from server quote; do not store derived values in separate state.
+- **Idempotency:** generate a key when the cart/farmer/store/payment method/remarks payload changes (and a separate action key per cancellation/reversal request under `BC-05`); use stable fingerprint helpers. Unchanged retry reuses the key. Clear on success.
+- **Pagination/filter state:** use `usePaginationState` and typed filter objects; reset page on search/filter change synchronously (existing pattern).
+- **No global duplication of auth/FPC context:** read from existing `auth` slice.
 
-| # | Method & path | Purpose | Notes |
+---
+
+## 21. Validation strategy
+
+| # | Rule | Side | Implementation |
 |---|---|---|---|
-| 1 | `GET /api/v1/input-catalogue` | Farmer-facing catalogue | shared read model with Flow 03 (`search`, `category`, `storeId`, paging); **do not duplicate** Flow 03's catalogue handler |
-| 2 | `GET /api/v1/farmers/{farmerId}/wallet` | Balance context | returns `accountBalance`, `walletAvailable`, `activeHolds`, `outstanding`; reused by F08/F10 |
-| 3 | `POST /api/v1/farmer-purchases/quote` | Server-side validation & totals | input = farmer, store, lines → priced lines, statuses, totals, debit, wallet sufficiency |
-| 4 | `POST /api/v1/farmer-purchases` | Create + issue (atomic) | `CreateFarmerPurchaseRequest` + idempotency key |
-| 5 | `GET /api/v1/farmer-purchases` | History | `farmerId`, `storeId`, `status`, `fromDate`, `toDate`, `paymentMethod`, paging |
-| 6 | `GET /api/v1/farmer-purchases/{id}` | Detail | header, lines, payment, balances |
-| 7 | `GET /api/v1/farmer-purchases/{id}/document` | Document payload | snapshot + letterhead + words + balances |
-| 8 | `GET /api/v1/farmer-purchases/{id}/document/download?format=pdf` | File | print/PDF |
-| 9 | `POST /api/v1/farmer-purchases/{id}/cancel` | Cancellation | **only if OQ-F20-14 approves**; must reverse stock and money |
+| V-01 | Cart has ≥ 1 line before checkout | client + server | Zod + service |
+| V-02 | Farmer-facing UI accepts whole-number quantities only (`> 0` integer, `≤ issuing store available`); backend retains `numeric(18,3)` decimal precision for API compatibility (BC-03) | client (whole number) + server (3-decimal compatibility) | `QuantityStepper` (`step=1`) + Zod integer check in UI; server 3-decimal rounding + quote/create check |
+| V-03 | Stepper never negative | client | Existing `QuantityStepper` |
+| V-04 | Farmer required, `Approved`, active, same FPC | server (+ client picker) | `IFarmerEligibilityPolicy` |
+| V-05 | Store required, active, same FPC | server | Load `stores` with tenant filter/status |
+| V-06 | Payment method required and one of shared enum, restricted to Wallet/Cash/Upi for this flow | client + server | Zod enum + service check/table check |
+| V-07 | Prices/GST/totals recomputed server-side; client mismatch ⇒ 422 | server | Quote/create |
+| V-08 | Wallet: grand total ≤ available (posted − active holds) | client + server | Balance endpoint + locked check |
+| V-09 | Holds excluded from available balance | server | `GetAvailableFarmerBalanceAsync` |
+| V-10 | Unit matches product unit; no mixing | server | Validate line unit equals `input_products.unit` normalised |
+| V-11 | Store stock re-checked under lock inside transaction | server | Stock advisory lock/`PostOutwardAsync` |
+| V-12 | Idempotent submit: one purchase/debit/outward per submit | server | Idempotency key + unique indexes + advisory lock |
+| V-13 | Cash/Upi no wallet debit; wallet no cash collection | server | Branch in workflow |
+| V-14 | Money numeric(18,2), unit price (18,4), quantity numeric(18,3); no float | schema + code | EF config + decimal arithmetic |
+| V-15 | Document numbers unique per FPC (and FY) | server/schema | `INumberSequenceService` + unique filtered indexes |
+| V-16 | Full & partial cancellations (`BC-05`): allowed **only within 24 hours** of `IssuedAtUtc` (server UTC clock), by **FpcAdmin** (`farmer_sale:cancel`), with required reason (`3..500` chars); repeated partial returns bounded by `line.Quantity − line.ReturnedQuantity`; only `Saleable` & non-expired returned qty restores `store_input_batches` and `inventory_stock_balances`; `Cancelled` orders cannot be cancelled again | client (eligibility UI) + server (authoritative 24h UTC window, permission, bounds, atomic reversal) | Status/time check + reversal advisory locks + atomic transaction |
+| V-17 | Non-Approved farmer surfaces as blocked field, not silent failure | client + server | Picker filter + service message |
+| V-18 | Wallet debit equals grand total exactly, never unit price | server | Snapshot/assert |
+| V-19 | UPI reference required when method = `Upi`; trimmed; ≤ 100/64 chars (match entity 100 max; UI message) | client + server | Zod + service |
+| V-20 | Remarks ≤ 500 chars | client + server | Zod + entity config |
+| V-21 | Store availability equals `inventory_stock_balances` **and** non-expired active `store_input_batches.remaining_quantity`; expired batches (`ExpiryDate < todayIst`) automatically excluded (`BC-02`) | server | Catalogue, quote & FEFO allocator |
+| V-22 | Farmer GST-inclusive selling price resolved store-wise (store override → FPC default); Margin % requires explicit `FpcAdmin`-confirmed `BenchmarkCostPrice > 0`; never auto-reuse supplier-link price (`BC-01`) | server (+ `FpcAdmin` manage UI) | `input_product_farmer_prices` + quote/create check |
+| V-23 | Products without active supplier links require `InputProduct.FarmerApprovalStatus == Approved` + store stock `> 0`; `Rejected`/`Revoked` blocks farmer sale immediately with audit trail (`BC-04`) | server (+ `FpcAdmin` approval UI) | Catalogue/quote check + `InputProductApprovalHistory` |
+| V-24 | Cash/UPI refunds (`BC-05` Q4.4): `RefundStatus` cannot be marked `RefundCompleted` without explicit refund amount, reference, UTC date, and processing `FpcAdmin` user ID | server (+ confirm refund UI) | Reversal & confirm-refund endpoint validation |
 
-Reused unchanged: `/farmers`, `/farmers/{id}/details`, `/stores`, `/catalog/commodities/paged`.
-
----
-
-## 15. Request and response DTO requirements
-
-**CreateFarmerPurchaseRequest**
-`farmerId`, `storeId`, `paymentMethod` (`FarmerWallet|Cash|Upi`), `upiReference?`, `remarks?`, `lines[{ inputProductId, quantity, unit }]`, `idempotencyKey`.
-Client never sends prices, tax or totals; if it does, they are ignored and a mismatch produces a 422.
-
-**QuoteRequest / QuoteResponse**
-`farmerId`, `storeId`, `lines[]` → `lines[{ productId, name, sku, category, pack, quantity, unit, unitRate, gstPercentage, gstAmount, lineTotal, availabilityStatus }]`, `subtotal`, `gstAmount`, `grandTotal`, `debitAmount`, `walletAvailable`, `walletSufficient`, `blockingIssues[]`.
-
-**FarmerPurchaseDetailDto**
-`id, transactionNumber, receiptNumber, status, paymentMethod, paymentStatus, transactionDateUtc, subtotal, gstAmount, grandTotal, grandTotalInWords, remarks, farmer{ id, memberCode, name, mobile, village, district, state }, store{ id, code, name, addressLines[] }, actor{ userId, displayName }, lines[]{...}, payment{ method, amount, reference, collectedAtUtc }, balances{ opening, movement, closing }`.
-
-**WalletContextDto**
-`farmerId, accountBalance, walletAvailable, activeHolds, outstanding, asOfUtc` — every field separately named so no screen can conflate them (D-02).
-
-**FarmerPurchaseListItemDto**
-`id, transactionNumber, receiptNumber, transactionDateUtc, farmerCode, farmerName, storeCode, storeName, grandTotal, paymentMethod, status`.
-
-**DocumentDto**
-Letterhead + title + `transactionNumber`, `receiptNumber`, `dateTime`, `status`, store block, farmer block, lines, totals, words, remarks, balances.
+Client validation does not replace server validation. Return RFC 7807 field errors and show inline where the existing forms pattern does.
 
 ---
 
-## 16. Database tables and relationships
+## 22. Future Dashboard database readiness (database only)
 
-### 16.1 Reused (built by earlier flows — do not duplicate)
+No Dashboard UI, widgets, charts or frontend components are planned or implemented here. The transactional tables must support future reporting reliably:
 
-| Table | Owner | Use here |
-|---|---|---|
-| `farmers`, `fpcs`, `stores`, `commodities` | existing | identity, letterhead, store, category |
-| `input_products`, `input_product_batches`, `input_product_suppliers`, `inventory_stock_balances`, `inventory_stock_ledger` | **Flow 03** | catalogue, batch, store stock, outward movement |
-| `party_ledger_entries`, `farmer_wallet_holds` | **Flow 01** | wallet debit, available balance |
-| `fpc_document_sequences` | Flow 01 | transaction + receipt numbering |
-| `idempotency_records`, `audit_logs` | existing | replay protection, audit |
-
-### 16.2 New tables
-
-| Table | Key columns | Constraints / indexes |
-|---|---|---|
-| `farmer_purchases` | `id, fpc_id, transaction_number, receipt_number, farmer_id, member_code_snapshot, farmer_name_snapshot, farmer_mobile_snapshot, farmer_address_snapshot, store_id, store_name_snapshot, store_address_snapshot, actor_user_id, transaction_date_utc, subtotal, gst_amount, grand_total, grand_total_in_words, payment_method, payment_status, status, remarks, idempotency_key` + audit | UQ `(fpc_id, transaction_number)`, UQ `(fpc_id, receipt_number)`; IX `(fpc_id, farmer_id, transaction_date_utc)`, `(fpc_id, store_id, status)`; FK farmer/store (Restrict); CHECK `grand_total >= 0` |
-| `farmer_purchase_lines` | `id, fpc_id, farmer_purchase_id, input_product_id, product_name_snapshot, sku_snapshot, category_snapshot, pack_snapshot, quantity, unit, unit_rate, gst_percentage, gst_amount, line_total, display_order` | FK purchase (Cascade); CHECK `quantity > 0`, `unit_rate > 0` |
-| `farmer_payments` | `id, fpc_id, farmer_purchase_id, method, amount, reference, collected_at_utc, collected_by_user_id` | UQ `(farmer_purchase_id)` for single-mode settlement; CHECK `amount >= 0` |
-
-`inventory_stock_ledger.reference_type = 'FarmerPurchase'`, `event_type = Outward`; `party_ledger_entries.reference_type = 'FarmerPurchase'`, `entry_type = Debit`.
-
-### 16.3 Relationships
-
-```
-farmers 1─n farmer_purchases n─1 stores
-farmer_purchases 1─n farmer_purchase_lines n─1 input_products
-farmer_purchases 1─1 farmer_payments
-farmer_purchases 1─n party_ledger_entries      (Debit)
-farmer_purchases 1─n inventory_stock_ledger           (Outward) → inventory_stock_balances
-input_product_batches 1─n inventory_stock_ledger      (batch, when tracked)
-```
-
-### 16.4 Integrity invariants to test
-
-1. `Σ farmer_purchase_lines.line_total = farmer_purchases.grand_total`.
-2. One `farmer_payments` row per purchase; its amount equals the grand total.
-3. Exactly one wallet debit per wallet-paid purchase (unique reference).
-4. Exactly one outward `inventory_stock_ledger` row per line per purchase.
-5. `inventory_stock_balances.on_hand_quantity` never negative after issue.
-6. `opening_balance − debit = closing_balance` exactly (the reference fails this by ₹6).
+- Every purchase has `fpc_id`, `farmer_id` (plus code/name snapshots), `store_id` (plus code/name snapshot), `transaction_date`, `issued_at_utc`, `status` (`Issued` / `PartiallyCancelled` / `Cancelled`), `payment_method`, `subtotal_amount`, `gst_amount`, `grand_total_amount`, `reversed_subtotal_amount`, `reversed_gst_amount`, `reversed_total_amount`, `has_unconfigured_tax_warning`, `supply_type`, and `created_at_utc`.
+- Every line has `fpc_id`, `farmer_purchase_id`, `input_product_id`, `commodity_id`, snapshots, `quantity`, `returned_quantity`, `unit`, `inclusive_unit_price`, base `unit_price`, taxable/GST/line total, GST component rates/amounts, plus normalized `farmer_purchase_line_batch_allocations` & `farmer_purchase_reversals`/`lines` for batch-level and return analytics.
+- `farmer_payments` stores collection method/amount/wallet snapshots, while `farmer_purchase_reversals` captures reversal vouchers, wallet reversal credits, and Cash/UPI refund confirmation metrics (`RefundStatus`, `RefundAmount`, `RefundedAtUtc`).
+- Future reporting needs: net sales (gross − reversed), return/damage rates, batch expiry attrition, margin realization, store-wise sales, and Cash/UPI pending vs completed refunds.
+- Indexes: existing/planned `(fpc_id, transaction_date, issued_at_utc)`, `(fpc_id, farmer_id, transaction_date)`, `(fpc_id, store_id, transaction_date)` on `farmer_purchases`, `(fpc_id, input_product_id)` on lines, `(fpc_id, store_id, input_product_id, expiry_date)` on `store_input_batches`, and `(fpc_id, refund_status, reversed_at_utc)` on `farmer_purchase_reversals`. Avoid extra summary tables, materialised views, reporting databases or denormalised copies unless real performance testing later justifies them.
+- All dashboard queries must remain tenant-scoped (`fpc_id` + RLS) and use transactional data; snapshots preserve historical accuracy after master-data changes.
 
 ---
 
-## 17. Database migration requirements
+## 23. Migration strategy
 
-One migration `AddFarmerPurchases`:
-1. Create `farmer_purchases`, `farmer_purchase_lines`, `farmer_payments`.
-2. Apply the standard RLS block (`ENABLE` + `FORCE` + `fpc_tenant_isolation_policy`) to all three, copying `20261208123301_AddMultiStoreTablesAndRls.cs`.
-3. Seed permissions `farmerSale:view|create` via `DbInitializer`'s role synchroniser.
-4. **No** product, price, stock or wallet tables here — they belong to Flows 01 and 03. If those migrations do not exist yet, Flow 04's migration **must not** create them; sequencing (§19.3) requires them first.
-5. `Down()` drops the three tables in reverse order.
-6. No existing table altered, no data backfill.
+Prerequisites are already migrated through `20261217091345_AddSupplierProcurementIdempotencyGuarantees`; do not recreate existing master/ledger tables.
 
----
+One cohesive migration `AddFarmerPurchases` (or modular companion migration if team prefers) executes during **Phase P4** after owner approval:
+1. First wire all 11 Flow 04 `DbSet`s into `IFpcDbContext`/`FpcDbContext` and finalize EF Fluent configurations + query filters (`FarmerPurchase`, `FarmerPurchaseLine`, `FarmerPayment`, `InputProductFarmerPrice`, `StoreInputBatch`, `StoreInputBatchLedger`, `FarmerPurchaseLineBatchAllocation`, `InputProductApprovalHistory`, `FarmerPurchaseReversal`, `FarmerPurchaseReversalLine`, `FarmerPurchaseReversalBatchAllocation`, plus additive `InputProduct` approval columns).
+2. Create core transaction tables (`farmer_purchases`, `farmer_purchase_lines`, `farmer_payments`) updated with `PartiallyCancelled` status check, expanded `payment_status` check, `InclusiveUnitPrice` + `ReturnedQuantity` line columns, and cumulative `Reversed*` header columns.
+3. Add `input_products` approval columns (`farmer_approval_status` default `'Pending'`, `farmer_approval_updated_at_utc`, `farmer_approval_updated_by_user_id`, `farmer_approval_reason`) with check constraint `('Pending', 'Approved', 'Rejected', 'Revoked')`, plus `input_product_approval_histories`.
+4. Create `input_product_farmer_prices`, `store_input_batches`, `store_input_batch_ledger`, `farmer_purchase_line_batch_allocations`, `farmer_purchase_reversals`, `farmer_purchase_reversal_lines`, and `farmer_purchase_reversal_batch_allocations` with full snake_case columns, `Restrict`/`Cascade` FKs, check constraints (`remaining_quantity = received_quantity - issued_quantity + returned_saleable_quantity`, `returned_quantity <= quantity`, `saleable + damaged = returned`), and FEFO/idempotency indexes.
+5. Add RLS block (`ENABLE` + `FORCE` + `fpc_tenant_isolation_policy` with standard `USING` and strict tenant `WITH CHECK`) on **all 11 new tenant-scoped tables** (matching `20261214112153_AddProduceProcurementAndFarmerFinance.cs`).
+6. Ensure all 5 `Permissions.FarmerSale.*` permissions are seeded idempotently via `DbInitializer`/auth workflows.
+7. `Down()` drops RLS policies on all 11 tables, drops tables and indexes in reverse dependency order, and removes additive `input_products` approval columns cleanly.
+8. Verify with `dotnet ef migrations script` and inspect SQL in non-production first. Note: No source files, migrations, or DB changes are made in this documentation task.
 
-## 18. Authentication, authorization and tenant isolation
-
-| Action | Permission | Roles | Tenant rule |
-|---|---|---|---|
-| Browse catalogue | `farmerSale:view` | FpcAdmin; TsfAdmin read-only | products/prices filtered by FPC |
-| View farmer wallet context | `farmerSale:view` | FpcAdmin | 404 for a foreign farmer |
-| Quote | `farmerSale:create` | FpcAdmin | farmer + store + products must all be in the active FPC |
-| Submit / issue | `farmerSale:create` | FpcAdmin | cross-tenant IDs ⇒ 404; RLS enforced |
-| History / document | `farmerSale:view` | FpcAdmin; TsfAdmin read-only | 404 for foreign ids |
-| Cancel (if built) | `farmerSale:cancel` | FpcAdmin | atomic reversal |
-
-Invariants: `TsfAdmin` never issues stock or moves money; every issue audited; wallet debit cannot cross tenants; permissions seeded in `Permissions.cs`, `DbInitializer`, `AuthHelpers`, `AuthService.Workflows`.
+Migration risks: DO NOT recreate `input_products`, `input_product_batches` (Flow 03 supplier pool), `inventory_stock_balances`, or `party_ledger_entries`. If any pre-existing `inventory_stock_balances` (`StockDomain = Input`) rows exist before migration without `store_input_batches` entries, run an explicit verified backfill or require initial batch assignment during Phase P4 rollout so `Σ store_input_batches.remaining_quantity == on_hand_quantity`. Ensure filtered unique idempotency indexes follow existing SQL guard patterns.
 
 ---
 
-## 19. Dependencies on other FPC features
-
-### 19.1 Dependency table
-
-| Dependency | Direction | Type | State | Blocks |
-|---|---|---|---|---|
-| Farmer master + status | prerequisite | existing | **ready** | F20–F22 |
-| Store master | prerequisite | existing | **ready** | F21 |
-| Input product catalogue (`input_products`, batches, supplier price) | prerequisite | missing — **Flow 03** | planned | F20, F21 |
-| Input stock by store (`inventory_stock_balances`, `inventory_stock_ledger`) | prerequisite | missing — **Flow 03** | planned | F21, F22 |
-| Wallet ledger + holds (`party_ledger_entries`, `farmer_wallet_holds`) | prerequisite | missing — **Flow 01** | planned | F21, F22 |
-| Money/GST/words engine | prerequisite | missing — Flow 01 | planned | F20–F22 |
-| Document numbering + shell | prerequisite | partial — Flow 01 | planned | F22 |
-| `PaymentMethod` enum | shared | missing | — | F01, F02, F04 |
-| Flow 01 Produce Purchase | independent | reverse-less | planned | — (shares wallet only) |
-| Flow 02 Buyer Buy Commodity | independent | — | planned | — |
-| Flow 03 Order Stock from Supplier | **supplies** catalogue + stock | forward | planned | **blocking** |
-| Flow 05 Supplier Management | consumer of supplier data only | — | planned | — |
-| Farmer ledger screens (F07/F08) | **consumer** of this flow's debits | reverse | planned | — |
-
-### 19.2 Diagram
-
-```
- existing: farmers · stores · FPC letterhead · permissions · idempotency · RLS
-                     │
-      ┌──────────────┴───────────────┐
-      ▼                              ▼
- M1 money/GST/words            M8 document sequences
-      │                              │
-      ▼                              ▼
- M7 wallet ledger  ◀──credit── F01 posting        M5 input stock ◀──inward── F19 receipt
-      │                                                │
-      └──────────────┬─────────────────────────────────┘
-                     ▼
-              F20 catalogue + cart  (uses Flow 03 catalogue + stock read)
-                     ▼
-              F21 review + submit ──atomic──▶ debit wallet · outward stock · payments
-                     ▼
-              F22 issue document + balances
-                     ▼
-              history ──▶ F07/F08 farmer ledger views show this debit
-```
-
-### 19.3 Recommended development sequence
-
-1. M1 money/GST/words · M8 sequences (Flow 01 phase).
-2. M7 wallet ledger + holds (Flow 01) — the **credit** path.
-3. Flow 03's catalogue + M5 input stock — the **inward** path.
-4. **Flow 04**: reuse 1–3, add the debit and outward paths, then F20 → F21 → F22 → history.
-5. Flow 05 (supplier) afterwards; it shares the ledger shape but not this flow's tables.
-
-**Why not first:** Flow 04 owns no master data; built early it would have to invent a catalogue, a wallet and a stock model that Flows 01/03 would then duplicate.
-
----
-
-## 20. Error and edge-case handling
-
-| # | Case | Expected behaviour |
-|---|---|---|
-| E-01 | Empty cart → checkout | CTA disabled with helper text |
-| E-02 | Quantity > store availability | inline error on the card; server 422 on submit |
-| E-03 | Stock disappears between review and submit | 409 with refreshed quantities, remains on review |
-| E-04 | Two operators issue the last unit concurrently | row lock; one succeeds; other gets 409 |
-| E-05 | Farmer not `Approved`/inactive | farmer field blocked with reason; server rejects |
-| E-06 | Wallet balance < debit | inline error, submit blocked, "insufficient wallet balance" with the exact numbers |
-| E-07 | Wallet balance changed between review and submit | server re-validates; 422 with new available balance |
-| E-08 | Double-click `Submit order` | one transaction (idempotent) |
-| E-09 | Network drop after commit | retry with the same key returns the same transaction + document |
-| E-10 | Store has no stock for a line | line status `Not available`; submit blocked |
-| E-11 | Product deactivated after being added | 422; line flagged |
-| E-12 | Cash/UPI selected with no reference | allowed (reference optional per §6.6/§6.7) unless OQ-F20-09 says otherwise |
-| E-13 | UPI selected but no reference captured where required | inline error |
-| E-14 | Unit mismatch | unit locked to product; server rejects |
-| E-15 | Amount mismatch client vs server | 422; review refreshed |
-| E-16 | Document download/print fails | error toast; modal stays open; no partial file |
-| E-17 | Document requested for a foreign id | 404 |
-| E-18 | Cancelled transaction reopened | read-only, no re-issue |
-| E-19 | Closing balance would be negative | impossible: debit ≤ available is enforced pre-posting |
-| E-20 | Farmer has active withdrawal holds | available excludes holds; message names holds explicitly (D-02) |
-
----
-
-## 21. Loading, empty, success and failure states
-
-| Surface | Loading | Empty | Success | Failure |
-|---|---|---|---|---|
-| Catalogue | skeleton cards | "No products match this search" + reset | — | retry banner; cart preserved |
-| Cart | — | "Your cart is empty" | — | — |
-| Review | wallet-context + quote skeleton | — | — | blocking issues listed per line |
-| Submit | button `isLoading`, inputs disabled | — | navigate to confirmation + toast | field errors + banner; stays on review |
-| Confirmation | document skeleton | — | balances shown from server | "document unavailable" + retry |
-| History | table skeleton | "No farmer purchases yet" + `New order` | — | `Alert tone="danger"` + retry |
-
----
-
-## 22. Testing strategy
+## 24. Testing strategy
 
 | Layer | Cases |
 |---|---|
-| Unit (FE) | line amount, subtotal, GST, grand total, stepper bounds, availability guard, payment-method switching (wallet↔cash/UPI), schema validation |
-| Component (FE) | `ProductCard`, `CartPanel`, `QuantityStepper`, `IssueLineTable`, `PaymentMethodSelector`, `WalletDeltaCards` |
-| Component (shared) | regression on F15's catalogue after adding the farmer audience parameter |
-| Integration (FE, MSW) | catalogue → cart → review → submit → confirmation; wallet-insufficient path; cash path; UPI path; history |
-| Unit (BE) | totals, GST, words, wallet available = balance − holds, status computation |
-| Integration (BE) | atomic issue: debit + outward events + stock decrement all present or all absent; cash ⇒ no ledger entry; wallet ⇒ exactly one; refund/reversal not in scope |
-| Persistence | snapshots immutable after a farmer/product rename; line totals = grand total; stock never negative |
-| Concurrency | two submits of the last unit; duplicate idempotency key |
-| Arithmetic regression | explicitly assert `opening − debit = closing` for the reference example (9,196 − 156 = 9,040) so the ₹6 defect cannot recur |
-| Security | cross-tenant farmer/store/product ⇒ 404; missing permission ⇒ 403; `TsfAdmin` cannot issue |
-| Regression | F15 catalogue/cart, F19 receipt, farmer directory, store screens |
+| FE unit | inclusive-to-taxable/GST extraction (`computeInclusiveLineTaxBreakdown`), integer stepper bounds (`BC-03`), availability guard, FEFO batch summary rendering, payment switching, Zod schemas (create, cancel/partial return with saleable+damaged inspection, confirm refund, pricing manual vs margin, product approval transitions) |
+| FE component | farmer catalogue card (`BC-01` GST-inclusive selling price, supplier hidden, FEFO batch/expiry shown), cart panel, review table status & FEFO split preview, payment choice, wallet cards, cancellation modal (`Full`/`Partial`), refund confirmation modal, `FpcAdmin` pricing & approval modals |
+| FE integration (MSW) | catalogue (`BC-04` `Pending`/`Approved`/`Rejected`/`Revoked` visibility + `BC-01` store fallback) → cart (`BC-03` whole numbers) → review → submit → receipt (`FIR-*`) → 24h partial return + refund confirmation + reversal voucher (`RV-*`); wallet insufficient; cash; UPI; idempotent retry |
+| BE unit | `ComputeLineTaxFromInclusivePrice` exact paisa reconciliation (no regression to exclusive `ComputeLineTax`); Margin % math + fallback (`store -> FPC default -> blocked`); FEFO sort order (expired excluded, earliest date first, null date last) & multi-batch split math (`U001: 40 + U002: 10 = 50`); `InputProductApprovalStatus` transitions; 24h UTC server cutoff (`CANCELLATION_WINDOW_EXPIRED`); partial return bounds (`returnQty <= qty - returnedQty`); saleable vs damaged stock eligibility; 3-decimal API compatibility (`BC-03`); `closing = opening - debit` (`9,196 - 156 = 9,040`) |
+| BE integration | create atomicity (store batches + `store_input_batch_ledger` + `StockPostingService.PostOutwardAsync` + `PartyLedgerService.PostDebitAsync` + headers/lines/allocations); `GoodsReceiptService` inward receipt populates `store_input_batches` (leaving Flow 03 PO math intact); full & multiple partial cancellations within 24h (`StockPostingService.PostReversalAsync` for saleable qty only + batch restoration + `FARMER_PURCHASE_REVERSAL` wallet credits using distinct `reversal.Id` + Cash/UPI `PendingRefund -> RefundCompleted`); failure-injection rollback; concurrent last-batch & simultaneous issue/cancel locks; cross-tenant 404 |
+| Persistence | snapshots immutable after later product/price/farmer/store edits; `Σ line_total = grand_total`; `Σ allocation.allocated_quantity = line.quantity`; `Σ store_batches.remaining_quantity == inventory_stock_balances.on_hand_quantity`; no negative stock/batches; Cash/UPI `RefundStatus` stays `PendingRefund` until explicitly confirmed |
+| Security | permission matrix across all 5 `farmer_sale:*` permissions: `FpcAdmin` full access; `TsfAdmin` strictly limited to `farmer_sale:view` (denied pricing edit, approval/revoke, issue, cancel, refund confirmation via `IsFpcAdminOnlyPermission`); anonymous 401; cross-tenant 404; RLS enabled+forced on all 11 new tables; zero supplier identity/cost serialization in farmer APIs |
+| Regression | Flow 01 produce purchase, Flow 02 buyer sales, Flow 03 supplier procurement (PO batch allocation & Goods Receipt untouched except additive `store_input_batches` creation), shared `ProductCard`/`ReadOnlyLineTable`/`TaxCalculationHelper.ComputeLineTax` outputs unchanged |
+| Authorization audit | Update `AuthorizationIntentAuditTests` expected counts from **209 endpoints / 187 permission-gated** to **225 endpoints / 203 permission-gated** for the 16 new actions in §10 |
+| Commands | `npm run test`, `npm run lint`, `npm run build` in frontend; `dotnet build`, `dotnet test tests/Fpc.Tests` in backend |
 
-Commands: `npm run test`, `npm run lint`, `npm run build`, `dotnet build`, `dotnet test tests/Fpc.Tests`.
-
----
-
-## 23. File-by-file proposed changes
-
-### 23.1 New — frontend
-`src/shared/components/{WalletDeltaCards,BalanceSourceNote}.tsx` · `src/shared/api/endpoints/farmerPurchases.endpoints.ts` · `src/features/farmer-purchases/**` (see §12.1) · `src/roles/fpc-admin/features/farmer-purchases/pages/{FarmerCataloguePage,FarmerPurchaseReviewPage,FarmerPurchaseConfirmationPage,FarmerPurchaseHistoryPage}.tsx`.
-
-### 23.2 Edited — frontend (additive only)
-`src/shared/components/index.ts` · `src/shared/api/endpoints/index.ts` · `src/app/api/tagTypes.ts` (+`FarmerSale`) · `src/shared/layout/navigation.config.ts` · `src/roles/fpc-admin/routing/index.tsx`.
-Shared components get **optional** props only (e.g. `ProductCard.showSupplier`, `ReadOnlyLineTable.statusColumn`) — no behavioural change for Flow 03.
-
-### 23.3 New — backend
-`src/Fpc.Domain/Entities/FarmerPurchaseEntities.cs` · `src/Fpc.Domain/Enums/FarmerPurchaseEnums.cs` (+ shared `PaymentMethod`) · `src/Fpc.Application/Features/FarmerPurchases/{IFarmerPurchaseService, IFarmerCatalogueQuery}.cs` + DTOs · `src/Fpc.Infrastructure/Features/FarmerPurchases/FarmerPurchaseService{,.Queries,.Workflows,.Document}.cs` · `src/Fpc.Infrastructure/Persistence/Configurations/FarmerPurchaseConfigurations.cs` · migration `AddFarmerPurchases` · `src/Fpc.Api/Controllers/V1/FarmerPurchasesController.cs` · tests.
-
-### 23.4 Edited — backend (additive only)
-`IFpcDbContext` + `FpcDbContext` (3 `DbSet`s) · `Permissions.cs` · `DbInitializer` / `AuthHelpers` / `AuthService.Workflows` (seeding) · `ServiceCollectionExtensions` (DI). No change to existing entities, controllers, DTOs or tables.
+Tests must be added during implementation; this planning task only defines them.
 
 ---
 
-## 24. Phased implementation sequence
+## 25. Manual UI test scenarios
+
+1. Open `/fpc/procurement/farmer-orders`; catalogue loads searchable products; category pills filter without losing cart.
+2. Add products, adjust stepper, verify cart totals; click `Clear all`; verify reset.
+3. Click `Proceed to Checkout` with an empty cart (disabled) and with lines (navigates with lines intact).
+4. Review: select an approved active farmer and active store; verify issue details show server balance; verify items table shows product, SKU, category, quantity, unit rate, amount and `Ready to issue`.
+5. Switch payment Wallet/Cash/UPI; verify wallet available hint; verify UPI reference required only for UPI; verify submit disabled while pending and on invalid state.
+6. Submit wallet payment: confirmation shows `FARMER ISSUE RECEIPT`, transaction/receipt numbers, farmer/store snapshots, amounts in words, wallet opening/debit/closing; closing = opening − debit; print and download (attempt) produce the same document; stock and history updated.
+7. Submit a cash payment and a UPI payment: no wallet debit appears in farmer ledger; payment row/reference recorded; stock decreases.
+8. Insufficient wallet balance: submit blocked with exact available amount; no stock or ledger change.
+9. Duplicate-click submit / retry after network error: one purchase only, same document returned.
+10. History: filter by farmer/store/date/payment/status (`Issued`, `PartiallyCancelled`, `Cancelled`) with pagination; open detail; verify original receipt (`FIR-*`) preserves multi-batch allocations and links to reversal vouchers.
+11. Multi-batch FEFO split (`BC-02`): seed Store A with U001 (40 bags, Jan 2027) and U002 (60 bags, Jun 2027); order 50 bags; verify catalogue shows 100 eligible bags, confirmation & `FIR-*` persist U001: 40 + U002: 10 against one line, and Store A remaining quantities become U001: 0, U002: 50. Verify expired batches are excluded.
+12. Selling price & margin (`BC-01`): configure both Manual fixed GST-inclusive price and Margin % (with FPC-confirmed benchmark cost), including store override & FPC default fallback; verify GST-inclusive total equals `qty * sellingPrice` cleanly, and verify no supplier identity/cost appears anywhere in farmer screens.
+13. Manual product approval (`BC-04`): verify an unlinked product with store stock `> 0` starts `Pending` (hidden from farmer catalogue), becomes visible only after `FpcAdmin` approves (`Approved`), is immediately hidden upon `Revoked`/`Rejected`, preserves approval audit log (`who/when/reason`), and preserves prior historical receipts.
+14. Full & partial cancellation within 24h (`BC-05`):
+    - Perform partial return on 50-bag order (e.g. return 15 bags: 12 Saleable, 3 Damaged); verify only 12 bags restore to store batch + stock balance, 3 damaged are recorded without adding to sellable stock, order becomes `PartiallyCancelled`, wallet credits (or Cash/UPI reversal shows `PendingRefund` until explicitly confirmed via Confirm Refund modal -> `RefundCompleted`), and separate `FARMER ISSUE REVERSAL VOUCHER` (`RV-*`) opens & prints while original `FIR-*` remains preserved.
+    - Attempt second partial return > remaining qty (blocked); perform valid second partial return within 24h; verify reversal past 24h UTC cutoff is rejected (`409 CANCELLATION_WINDOW_EXPIRED`).
+15. Cross-role: `TsfAdmin` can view catalogue/history/receipts/reversal vouchers/price/approval logs (`farmer_sale:view`) but cannot create orders, edit prices, approve/revoke products, cancel, or confirm refunds (`403`); `FpcAdmin` without `farmer_sale:*` cannot access route; verify `401`/`403`.
+16. Regression: Flow 01 Produce Purchase, Flow 02 Buyer Buy Commodity, and Flow 03 Supplier Purchase catalogue/cart/checkout/PO/GRN keep identical UI/UX & behavior.
+
+---
+
+## 26. Finalized decisions, architectural reconciliations, and outstanding owner approvals
+
+### 26.1 Finalized business and technical decisions (`BC-01`…`BC-05` — ALL RESOLVED in v9)
+
+All business clarifications and technical design decisions are finalized:
+
+| Area | Decision IDs | Finalized Specification Summary | Plan Section(s) |
+|---|---|---|---|
+| **BC-01** Selling Price & Margin | Q1.1 (`Option C`), Q1.2 (`Option B`), Q1.3 (`Option A`), Q1.4 (`GST-inclusive`) | Support both **Manual** fixed price and **Margin %** (over explicit `FpcAdmin`-confirmed internal benchmark cost; zero auto-reuse/exposure of supplier-link cost), store-wise overrides with FPC-wide default fallback, `FpcAdmin`-only (`farmer_sale:manage_pricing`), **GST-inclusive** price entry extracted cleanly via additive `ComputeLineTaxFromInclusivePrice`. | §7.3, §9, §10, §11, §13, §14 |
+| **BC-02** Store-Level Batch Tracking | Q2.1 (`Option B`), Q2.2 (`Option A`), Q2.3 (`Option A`) | Dedicated **store-batch projection/balance + ledger** (`store_input_batches`, `store_input_batch_ledger`, `farmer_purchase_line_batch_allocations`) keeping `input_product_batches` supplier-only; automatic **FEFO** excluding expired batches; automatic **multi-batch line split** (e.g. U001: 40 + U002: 10 = 50) persisted against one `FarmerPurchaseLine`; kept consistent with `inventory_stock_balances`. | §7.3, §8, §15, §16 |
+| **BC-03** Quantity Precision | `Option A` | Farmer-facing UI uses whole-number quantities only (`QuantityStepper` step=1); backend retains `numeric(18,3)` 3-decimal API compatibility. | §0.3, §2.2, §21 |
+| **BC-04** Manual Product Approval | Q3.1 (`Option B`), Q3.2 (`Option A`), Q3.3 (`Option A`), Q3.4 (`Option B`) | Four-status workflow **`Pending` / `Approved` / `Rejected` / `Revoked`** (`InputProductApprovalStatus`), **`FpcAdmin` only** (`farmer_sale:approve_product`), requires **both** valid approval and eligible non-expired store stock `> 0`, plus immutable approval audit history (`input_product_approval_histories`). Prior historical purchases remain intact if later revoked/rejected. | §2.2, §7.3, §9, §15, §16 |
+| **BC-05** Cancellation & Reversal | Q4.1 (`Full & Partial`), Q4.2 (`24h`), Q4.3 (`FpcAdmin`), Q4.4 (`Option B`), Q4.5 (`Option C`) | Both full-order cancellation and partial line returns allowed **strictly within 24 hours** of `IssuedAtUtc` (server UTC), **`FpcAdmin` only** (`farmer_sale:cancel`), required reason, saleable vs damaged inspection (only saleable non-expired units restore stock/batches via `PostReversalAsync`), compensating wallet credits (`FARMER_PURCHASE_REVERSAL`), detailed Cash/UPI refund tracking (`PendingRefund` → `RefundCompleted` only after explicit confirmation), and original receipt preserved alongside separate `RV-FY-NNNN` reversal voucher (`FARMER ISSUE REVERSAL VOUCHER`). | §7.3, §8, §10, §11, §14, §15, §16 |
+
+### 26.2 Architectural conflicts discovered and compatible resolutions
+
+Live inspection of `D:\Manoj_Space\projects\FPC`, `D:\Manoj_Space\projects\FPC Backend`, and `fpc_management_dev` identified five conflicts where naive integration would have broken existing Flows 01–03 or caused data bugs. Each is resolved cleanly in this v9 design:
+
+1. **Exclusive vs GST-Inclusive Shared Tax Helpers:** `TaxCalculationHelper.ComputeLineTax` and `src/shared/utils/tax.ts` (`computeLineTaxBreakdown`) compute GST *on top of* an exclusive base price. **Resolution:** Keep existing functions untouched for Flows 01–03; add additive `ComputeLineTaxFromInclusivePrice` / `computeInclusiveLineTaxBreakdown` so GST-inclusive farmer prices extract base taxable & CGST/SGST/IGST without paisa rounding drift.
+2. **`InputProductBatch` (`input_product_batches`) Is Supplier-Side, Not Store On-Hand:** `input_product_batches` has no `store_id` and is *decremented* on Goods Receipt (`GoodsReceiptService.cs:241-243`); `GoodsReceiptLine` saves only one `BatchNumber` and no `ExpiryDate`. **Resolution:** Leave `input_product_batches` unchanged for Flow 03; introduce `store_input_batches` + `store_input_batch_ledger`, populated additively inside `GoodsReceiptService.CreateReceiptAsync` (preserving per-allocation batch + expiry) and `POST /store-batches`.
+3. **Existing `ApprovalStatus` Enum Lacks `Pending` & `Revoked`:** `Common/ApprovalStatus` is `{ Draft, Submitted, Approved, Rejected, OnHold }`. **Resolution:** Introduce `InputProductApprovalStatus { Pending, Approved, Rejected, Revoked }` and `input_product_approval_histories` rather than altering the shared enum used by Farmer/Shareholder/Withdrawal/Voucher tables.
+4. **Unique Index Collision on Multiple Partial Returns:** `uq_party_ledger_entries_ref` `(fpc_id, reference_type, reference_id, entry_type)` and `uq_inventory_stock_ledger_ref` `(fpc_id, reference_type, reference_id, line_id, movement_type)` would treat a **second** partial return on the same purchase/line as an idempotent no-op if keyed by `purchase.Id` / `purchaseLine.Id`. **Resolution:** Every cancellation/partial return creates a unique `FarmerPurchaseReversal` (`Id`) and `FarmerPurchaseReversalLine` (`Id`), posting `PostCreditAsync` (`ReferenceId = reversal.Id`) and `PostReversalAsync` (`ReferenceId = reversal.Id`, `LineId = reversalLine.Id`) so every return posts independently and idempotently.
+5. **`FarmerPurchaseConfiguration` Check Constraints & Unimplemented `PostReversalAsync`:** Existing `FarmerPurchaseConfiguration` limits `status IN ('Issued', 'Cancelled')` (missing `PartiallyCancelled`) and hardcodes `payment_status = 'Recorded'`, while `IStockPostingService` has no `PostReversalAsync` despite `InventoryMovementType.Reversal` existing in `ProcurementEnums.cs`. **Resolution:** Update `FarmerPurchaseEnums`, `FarmerPurchaseConfiguration`, and `StockPostingService` before generating `AddFarmerPurchases`.
+
+### 26.3 Outstanding owner approvals (explicitly pending before Phase P2/P4 rollout)
+
+All core architecture & technical design decisions for `BC-01`…`BC-05` are finalized (§26.1–§26.2). The following two operational rollout rules remain **explicitly pending owner approval** (do not invent or assume defaults until approved):
+
+1. **Existing non-batch store stock backfill handling:** How any pre-existing `inventory_stock_balances` (`StockDomain = Input`) rows lacking `store_input_batches` entries in staging/production environments should be handled or seeded before Flow 04 activation (note: local `fpc_management_dev` currently has `0` rows).
+2. **Damaged-return refund amount rule:** On partial returns where inspection classifies returned goods as `Damaged` / unsaleable (excluded from sellable stock restoration), whether refund eligibility is full line amount, reduced/adjusted by FPC Admin, or disallowed for customer-damaged items.
+
+### 26.4 Technical risks
+
+- **Duplicate implementation risk:** Reusing `InputCatalogueService` directly would expose supplier identity/prices and pull supplier ordering batches (`input_product_batches`). Keep Flow 03 and Flow 04 catalogue read models strictly separated.
+- **DbContext wiring risk:** Ensure all 11 Flow 04 `DbSet`s, configurations, and tenant/soft-delete query filters are registered together in `IFpcDbContext`/`FpcDbContext` with zero pending-model drift.
+- **Seed/auth risk:** All 5 `farmer_sale:*` permissions must be wired in `Permissions.cs`, `Permissions.IsFpcAdminOnlyPermission`, `DbInitializer.cs`, `AuthHelpers.cs`, and `AuthService.Workflows.cs` (`TsfAdmin` gets `farmer_sale:view` only; zero write permissions).
+- **Concurrency & deadlock risk:** Always acquire sorted advisory locks in a single canonical order (`idem lock` → `purchase lifecycle lock` → `sorted InputProductId stock locks` → `store batch lock` → `wallet ledger lock`) across create, cancel, and goods-receipt inward hooks.
+- **Stock/batch drift risk:** Never update `inventory_stock_balances` or `store_input_batches` outside the transactional service helpers (`StockPostingService` + `StoreBatchService`/helper).
+- **Audit count risk:** `AuthorizationIntentAuditTests` will fail until updated from `209 / 187` to `225 / 203` once all 16 actions are registered cleanly.
+
+---
+
+## 27. Implementation phases (updated for finalized v9 design)
 
 | Phase | Scope | Exit criteria |
 |---|---|---|
-| P0 | Decisions: OQ-F20-01…OQ-F20-16 | recorded in §26 |
-| P1 | Confirm shared prerequisites exist (catalogue, stock, wallet ledger, money engine) | prerequisite migrations present |
-| P2 | Shared components: `WalletDeltaCards`, `BalanceSourceNote`; optional props on `ProductCard`/`ReadOnlyLineTable` | component tests; Flow 03 unaffected |
-| P3 | Backend: entities + configs + migration + RLS + permissions | migration applies; RLS verified |
-| P4 | Catalogue read for farmers (+ supplier-visibility policy) | F20 data loads |
-| P5 | Farmer purchase create/issue transaction + wallet debit + outward stock | atomicity and idempotency tests pass |
-| P6 | Quote endpoint (line statuses, totals, wallet sufficiency) | F21 can render truthfully |
-| P7 | Catalogue & cart screen | matches reference; cart preserved across filters |
-| P8 | Review Purchase screen (issue details, lines, debit, payment) | all validations and wallet guard work |
-| P9 | Confirmation document + balances + download/print | totals, words and balances consistent; ₹6 defect impossible |
-| P10 | History + navigation + permissions wiring | list/detail by farmer, store and period |
-| P11 | Regression + security + print verification | checklist complete |
+| **P0** | Finalize all business & technical design decisions (`BC-01`…`BC-05`, Q1.1–Q4.5) and reconcile against live FE/BE/DB architecture | **Complete in v9 (documentation & plan signed off)** |
+| **P1** | Confirm prerequisites exist | Already verified: Flow 01, Flow 02, Flow 03, shared engines, migrations `20261217091345` present |
+| **P2** | Domain/Application & Shared Math updates: extend `FarmerPurchaseEntities`, `FarmerPurchaseEnums`, `FarmerPurchaseContracts`; add BC-01/BC-02/BC-04/BC-05 entities; add `TaxCalculationHelper.ComputeLineTaxFromInclusivePrice` + `StockPostingService.PostReversalAsync`; wire all 11 `DbSet`s in `IFpcDbContext`/`FpcDbContext` | Backend solution builds cleanly (`dotnet build`) with zero model warnings |
+| **P3** | Shared frontend additions: `WalletDeltaCards`, `BalanceSourceNote`, additive `ProductCard` (`showSupplier=false`), `ReadOnlyLineTable` batch split/status props, `computeInclusiveLineTaxBreakdown` in `tax.ts`; Flow 01–03 regression unchanged | FE unit/component tests & `npm run build` pass |
+| **P4** | EF Migration `AddFarmerPurchases` + RLS (`ENABLE+FORCE` + policies on all 11 tables) + 5 permission constants/seeds (`IsFpcAdminOnlyPermission`) + DI registration + `AuthorizationIntentAuditTests` baseline update (`225 / 203`) | Migration SQL inspected & applied in local dev DB; RLS & auth audit tests pass |
+| **P5** | Backend store-batch intake hook (`GoodsReceiptService` additive inward projection + `POST/GET /store-batches`), `BC-01` pricing endpoints (`Get/Upsert`), and `BC-04` manual product approval & history endpoints | Store batches sync on PO receipt; manual pricing & approval transitions pass unit/integration tests |
+| **P6** | Backend farmer catalogue read model (`BC-01` store fallback pricing, `BC-02` FEFO non-expired store batch stock, `BC-04` eligibility, zero supplier leakage) + `POST /quote` endpoint (GST-inclusive + FEFO split preview) | Catalogue & quote APIs return exact server truth |
+| **P7** | Backend atomic Create (`FI`/`FIR` numbers, FEFO multi-batch split, `PostOutwardAsync`, wallet debit) & atomic 24h Full/Partial Cancellation + Refund Confirmation (`RV-*` voucher, saleable inspection, `PostReversalAsync`, `PostCreditAsync`, Cash/UPI `PendingRefund -> RefundCompleted`) | Concurrency, U001/U002 split, 24h window, reversal, and `9,196−156=9,040` regression tests pass |
+| **P8** | Backend purchase history/detail/document & reversal voucher endpoints + `FarmerPurchasesController` (`16` authorized actions) | Full controller security/tenant/RLS suite passes |
+| **P9** | Frontend feature module & state: `farmerPurchases.endpoints.ts`, `FarmerSale` tag, Zod schemas, `useFarmerCart`, `FarmerCataloguePage` (integer stepper, FEFO batch summary, zero supplier info) | Catalogue & persistent cart work |
+| **P10** | Frontend `FarmerPurchaseReviewPage` (`Issue details`, multi-batch FEFO preview, GST-inclusive breakdown, Payment choice Wallet/Cash/UPI, idempotency key) | Review validations & atomic submit pass |
+| **P11** | Frontend `FarmerPurchaseConfirmationPage` (`FARMER ISSUE RECEIPT`), `FarmerPurchaseHistoryPage`, `FarmerReversalVoucherPage` (`RV-*`), 24h Cancel/Partial-Return modal, Cash/UPI Refund Confirm modal, `FarmerPricingAndApprovalsPage`, routes/nav/permissions | All screens connected to real APIs; print/Save-as-PDF & management modals work |
+| **P12** | Full regression, RLS, security (`TsfAdmin` read-only vs `FpcAdmin`), live UI walkthrough, build/lint/test verification | Checklist complete; all builds & tests green |
 
----
+## 28. Acceptance criteria
 
-## 25. Acceptance criteria
-
-All 27 criteria from the document's §8, plus the cross-cutting ones this analysis adds.
+All original 27 criteria are preserved, plus verified implementation criteria.
 
 **Catalogue & cart**
-- [ ] All available input products are displayed
-- [ ] Search works
-- [ ] Category filters work
-- [ ] Prices, units, batch and expiry are displayed
-- [ ] Quantity can be increased and decreased
-- [ ] Cart maintains products and quantities
-- [ ] Cart calculates subtotal, GST and grand total
-- [ ] `Clear all` removes all products
+- [ ] Eligible input products for the FPC are displayed (store-wise or FPC-default GST-inclusive selling price configured per `BC-01`, non-expired store batch stock `> 0` per `BC-02`, and either active supplier link not rejected/revoked OR explicit `Approved` manual status per `BC-04`)
+- [ ] Unlinked products in `Pending`/`Rejected`/`Revoked` never appear merely because store stock `> 0` (`BC-04`)
+- [ ] Search works without clearing cart
+- [ ] Category filters work without clearing cart
+- [ ] Separate GST-inclusive farmer selling prices (`BC-01`), units, earliest FEFO batch and expiry (`BC-02`) are displayed; supplier identity and supplier-link cost are never exposed
+- [ ] Quantity can be increased and decreased using whole-number steps only in the farmer-facing UI (`BC-03`) within eligible store-batch availability, while backend preserves `numeric(18,3)` compatibility
+- [ ] Cart maintains products and quantities through navigation
+- [ ] Cart calculates subtotal, GST and grand total consistently
+- [ ] `Clear all` removes all products and resets quantities/totals
 
 **Identity, store, stock**
-- [ ] Transaction is associated with the correct farmer
-- [ ] Transaction is associated with the issuing FPC store
+- [ ] Transaction is associated with the correct approved active farmer
+- [ ] Transaction is associated with the issuing active FPC store
 - [ ] Issuing more than available store stock is prevented
 
 **Review, amounts, payment**
 - [ ] Review displays product, SKU, category and quantity
-- [ ] Each line amount is calculated correctly
-- [ ] The correct amount to debit is displayed
+- [ ] Each line amount is calculated correctly from server quote
+- [ ] Correct amount to debit is displayed
 - [ ] `Take from Wallet` is supported
 - [ ] `Cash` is supported
-- [ ] `UPI` is supported
+- [ ] `UPI` is supported with required reference
 - [ ] Invalid or unauthorized wallet debits are prevented
 
 **Submission, ledger, stock, document**
-- [ ] The transaction is created only after successful validation
-- [ ] Wallet ledger records opening balance, debit and closing balance (and **closing = opening − debit**)
-- [ ] The actual quantity issued from the store is recorded as outward movement
-- [ ] The farmer purchase/issue document is generated
-- [ ] The document displays farmer, FPC, store and product details
-- [ ] The document can be downloaded
-- [ ] The document can be printed
+- [ ] Transaction is created only after successful validation
+- [ ] Wallet ledger records opening, debit and closing balance with `closing = opening − debit`
+- [ ] Actual issued quantity is recorded as outward stock movement and deducted automatically using FEFO across eligible non-expired store batches (splitting one line into multiple batch allocations when required, e.g., 50 bags = U001: 40 + U002: 10, `BC-02`)
+- [ ] Farmer purchase/issue document (`FARMER ISSUE RECEIPT`, `FIR-*`) is generated from saved snapshots showing multi-batch allocations and expiry details (`BC-02`)
+- [ ] Document displays farmer, FPC, store, batch/lot & expiry splits, and product details
+- [ ] Document can be downloaded/printed via browser print/Save-as-PDF
 - [ ] Purchase and payment references are preserved
 - [ ] Duplicate purchases and duplicate wallet debits are prevented
 
-**Added by this analysis**
+**Cancellation, partial returns, refunds & reversal voucher (`BC-05`)**
+- [ ] Full-order cancellation and partial line-item returns are allowed only by `FpcAdmin` (`farmer_sale:cancel`) within a server-enforced 24-hour window from `IssuedAtUtc`, with required reason
+- [ ] Only returned quantities verified `Saleable` on non-expired batches restore `store_input_batches.remaining_quantity` and `inventory_stock_balances` (`StockPostingService.PostReversalAsync`)
+- [ ] Wallet orders post an atomic compensating credit (`PartyLedgerService.PostCreditAsync` keyed by `reversal.Id`); Cash/UPI orders track detailed refund lifecycle (`PendingRefund` → `RefundCompleted` only after explicit confirmation)
+- [ ] Original receipt (`FIR-*`) is preserved and a separate reversal voucher (`FARMER ISSUE REVERSAL VOUCHER`, `RV-*`) is generated from immutable reversal snapshots
+- [ ] Complete issue, approval (`input_product_approval_histories`), reversal, and refund audit trails are preserved and permission-gated
+
+**Added and verified by this analysis**
 - [ ] Stock and money move in one transaction — never one without the other
-- [ ] `Cash`/`UPI` create no wallet debit; `FarmerWallet` creates no cash collection
-- [ ] Balance labels distinguish account balance, wallet available, holds and outstanding (no interchangeable figures)
-- [ ] The document type/title is the approved farmer-facing one, not a supplier purchase order
-- [ ] The unlabelled `18 Dec 2026` date is either identified or not rendered
-- [ ] The FPC's supplier identity and purchase price are not exposed to the farmer unless approved
-- [ ] No second product, store, farmer or wallet table was created
+- [ ] Cash/UPI create no wallet debit; wallet creates no cash collection
+- [ ] Balance labels distinguish posted balance, available balance and active holds; server values only
+- [ ] Document title is the approved farmer-facing title (`FARMER ISSUE RECEIPT`), not a supplier purchase order
+- [ ] Unlabelled dates are not rendered
+- [ ] Supplier identity and purchase price are not exposed to the farmer
+- [ ] Every new table (`11` tenant-scoped tables) has `ENABLE + FORCE ROW LEVEL SECURITY`, unique/idempotency constraints, check constraints, and immutable snapshots
+- [ ] Every new endpoint has explicit authorization (`AuthenticatedOnly` + `RequirePermission`) and tenant checks
+- [ ] Existing UI/UX/functionality and Flows 01–03 are unchanged
+- [ ] `AuthorizationIntentAuditTests` updated to exact final counts (**225 endpoints / 203 permission-gated**)
+- [ ] Future dashboard can query transactional, batch, approval, and reversal data by FPC/farmer/store/product/date/status/payment without a reporting copy
 
 ---
 
-## 26. Open questions requiring clarification
+## Appendix A — Exact files inspected and reusable (quick index)
 
-> **Status: closed.** All questions were resolved during implementation. See the **Resolved decisions** table in the v6 addendum at the top. The table below is kept as the original record.
+**Frontend**
+- `src/app/api/baseApi.ts`, `baseQueryWithReauth.ts`, `tagTypes.ts`
+- `src/shared/api/endpoints/{farmers,stores,procurement,sales,supplierProcurement,businessPartners}.endpoints.ts`
+- `src/shared/components/{ProductCard,CartPanel,QuantityStepper,StockAvailabilityLabel,FilterPills,Pagination,ReadOnlyLineTable,TotalsCard,MoneyValue,AmountInWords,SegmentedChoice,EntitySelect,Select,StoreSummaryCard,StatusBadge,PageHeader,TabNav,Alert,Button,Card,Table,FormField,Input,Textarea,DatePicker,Badge}.tsx`
+- `src/shared/components/receipt/*`, `src/shared/components/print/PrintPortal.tsx`, `src/shared/hooks/{useReceiptPrint,usePaginationState,useDebouncedValue}.ts`
+- `src/shared/utils/{money,tax,units,date,financialYear}.ts`, `src/shared/forms/*`, `src/shared/guards/*`
+- `src/shared/layout/navigation.config.ts`, `src/roles/fpc-admin/routing/index.tsx`
+- `src/styles/components/supplier-procurement.css`, `src/styles/print-receipt.css`, `src/styles/print-document.css`, `src/styles/globals.css`
+- `src/features/supplier-procurement/**` (catalogue/cart/checkout/document patterns), `src/features/sales/**` (confirm/idempotency/document mapper pattern), `src/features/procurement/**` (farmer finance/SegmentedChoice/3-step pattern), `src/features/farmers/**`, `src/features/stores/**`, `src/features/fpc/hooks/useFpcLetterhead.ts`
+- `src/roles/fpc-admin/features/supplier-procurement/pages/*`, `src/roles/fpc-admin/features/business-partners/pages/*`
 
-| ID | Question | Default if unanswered | Affects |
-|---|---|---|---|
-| OQ-F20-01 | **Where is the farmer selected?** No screen in the flow shows farmer selection, yet every rule requires it. | Added to the review screen's `Issue details` | F20/F21 UX |
-| OQ-F20-02 | What is the **account balance** vs **wallet balance** vs **available credit**? The reference shows ₹18,000 / ₹8,000 / ₹9,196 interchangeably. | One ledger; `accountBalance` = posted net, `walletAvailable` = net − holds | F21, F22, F08 |
-| OQ-F20-03 | Is a farmer purchase on **credit** (unpaid balance) allowed, or must it always be settled by wallet/cash/UPI at issue? | Always settled at issue; no farmer receivables | F21, F22 |
-| OQ-F20-04 | May the farmer-facing catalogue show the **supplier name** and the FPC's **purchase price**? They are identical to Flow 03's. | Hide supplier; show a single selling price | F20 |
-| OQ-F20-05 | Farmer identifier: the document uses `F-001`, the system uses `MemberCode`. Which is displayed and stored as the snapshot? | `MemberCode` | F21, F22 |
-| OQ-F20-06 | Are **fractional quantities** permitted (the flow explicitly leaves this open)? | Whole units only for packaged goods; 3 decimals for kg/litre | F20, schema |
-| OQ-F20-07 | Which document is correct: `Purchase Order`, `Farmer Purchase`, `Sales Invoice` or `Stock Issue Receipt`? The reference title is a supplier PO. | `Farmer Issue Receipt` (farmer-facing), numbered separately from supplier POs | F22 |
-| OQ-F20-08 | **Stage model**: single atomic issue, or order (`Placed`, reserved) → issue (stock + debit)? | Single atomic issue with status `Issued` | F21, F22, schema |
-| OQ-F20-09 | Is UPI a **live gateway** or a manually recorded reference? Is the reference mandatory? | Manual recording; reference mandatory | F21 |
-| OQ-F20-10 | Does the FPC extend **credit** to farmers (outstanding dues) beyond wallet/cash/UPI? | No | F21, F22 |
-| OQ-F20-11 | GST on input sales: is the line total `amount + GST`, and is the sale taxed at the same rate the FPC paid? Every reference example is 0%. | Same tax configuration; total = amount + GST | F20, F22 |
-| OQ-F20-12 | What are `SAL-IN-2026-0003` and `SAL-IN-RCP-2026-0003`, and how do they relate to the transaction number? | One transaction number + one receipt number, both unique, no third reference | F22 |
-| OQ-F20-13 | Navigation placement: `Agri Business` module group (as the reference's `02` tab implies) or under `Business Operations`? | `Agri Business → Farmer order products` | routing, nav |
-| OQ-F20-14 | Is **cancellation** in scope? No action is shown. | Out of scope; no cancel button | F22, status model |
-| OQ-F20-15 | Must the documented 27 acceptance criteria include a **history screen** (listed in §12 but no screen supplied)? | Build a minimal history list | F20–F22 |
-| OQ-F20-16 | Who is the `Store Attendant` — the logged-in operator, or a per-store attendant master? | Logged-in operator (audit user) | F22 |
+**Backend**
+- `src/Fpc.Domain/Entities/{FarmerPurchaseEntities,SupplierProcurementEntities,FarmerFinanceEntities,SalesEntities,SharedFoundationEntities,Farmer,Store}.cs`
+- `src/Fpc.Domain/Enums/{FarmerPurchaseEnums,ProcurementEnums,SupplierProcurementEnums,SalesEnums}.cs`
+- `src/Fpc.Application/Features/FarmerPurchases/FarmerPurchaseContracts.cs`
+- `src/Fpc.Application/Common/{Models/ApiResponse,Models/PagedResult,Pagination/PaginationQuery,Pagination/QueryablePaginationExtensions,Dates/FinancialYearHelper,Money/AmountInWords,Security/Permissions,Security/AllowCrossTenantAttribute}.cs`
+- `src/Fpc.Application/Features/SharedEngines/{SharedEngineContracts,CommodityTaxContracts,TaxCalculationHelper}.cs`
+- `src/Fpc.Application/Features/SupplierProcurement/SupplierProcurementContractsAndDtos.cs`, `FarmerFinance/FarmerFinanceContractsAndDtos.cs`, `Stores/IStoreService.cs`, `Farmers/IFarmerService.cs`
+- `src/Fpc.Infrastructure/Features/SharedEngines/{SharedEngineServices,CommodityTaxService}.cs`
+- `src/Fpc.Infrastructure/Features/SupplierProcurement/{InputCatalogueService,PurchaseOrderService,GoodsReceiptService,InputStockAllocationHelper}.cs`
+- `src/Fpc.Infrastructure/Features/FarmerFinance/FarmerFinanceService.cs`, `Procurement/ProcurementService.cs`, `Sales/SalesOrderService.cs`
+- `src/Fpc.Infrastructure/Persistence/{FpcDbContext,Configurations/FarmerPurchaseConfigurations,Configurations/SupplierProcurementConfigurations,Configurations/FarmerFinanceConfigurations}.cs`, `DbInitializer.cs`
+- `src/Fpc.Infrastructure/Features/Auth/{AuthHelpers,AuthService.Workflows}.cs`
+- `src/Fpc.Api/Controllers/V1/{Farmers,Stores,FarmerFinance,SupplierProcurement,SalesOrders,Catalog}Controller.cs`, `BaseApiController.cs`
+- `src/Fpc.Api/Security/{AuthorizationIntent,AuthorizationIntentAudit,PermissionAuthorizationHandler,RequirePermissionAttribute,PolicyNames}.cs`, `Middleware/TenantResolutionMiddleware.cs`
+- `src/Fpc.Api/Extensions/ServiceCollectionExtensions.cs`
+- `src/Fpc.Infrastructure/Migrations/20261208123301_AddMultiStoreTablesAndRls.cs`, `20261214112153_AddProduceProcurementAndFarmerFinance.cs`, `20261216053020_AddSupplierProcurementAndInputStock.cs`, `20261217091345_AddSupplierProcurementIdempotencyGuarantees.cs`
+- `tests/Fpc.Tests/Security/AuthorizationIntentAuditTests.cs` (current asserted counts 209 / 187)
+
+**Database (read-only verification, `fpc_management_dev`)**
+- Existing tables verified via `information_schema`, `pg_indexes`, `pg_constraint` and `pg_policies`: `fpcs`, `farmers`, `stores`, `commodities`, `commodity_tax_configs`, `input_products`, `input_product_suppliers`, `input_product_batches`, `inventory_stock_balances`, `inventory_stock_ledger`, `party_ledger_entries`, `farmer_wallet_holds`, `fpc_document_sequences`, `idempotency_records`, `audit_logs`, `purchase_orders`, `purchase_order_lines`, `purchase_order_stock_allocations`, `goods_receipts`, `goods_receipt_lines`, `sales_orders`, `sales_order_lines`, `sales_product_skus`, `stock_reservations`, `buyer_payments`, `buyer_payment_allocations`, `purchase_vouchers`, `purchase_voucher_lines`, `purchase_settlements`, `withdrawal_requests`, `roles`, `users`, `user_fpc_memberships`.
+- No farmer-purchase tables; no `farmer_sale` permissions; latest migration applied as listed in §0.1.
+
+---
+
+## Appendix B — Original open questions and confirmed clarifications (historical record)
+
+- `OQ-F20-01`…`OQ-F20-16` are preserved in §0.3 (with `BC-01`–`BC-05` clarifications explicitly reflected on `OQ-F20-04`, `OQ-F20-06`, `OQ-F20-07`, `OQ-F20-08`, `OQ-F20-11`, `OQ-F20-12`, and `OQ-F20-14`).
+- All business and technical design decisions (`BC-01` Q1.1–Q1.4, `BC-02` Q2.1–Q2.3, `BC-03` Option A, `BC-04` Q3.1–Q3.4, `BC-05` Q4.1–Q4.5) are **finalized in v9 (§26.1–§26.2)**; only the two outstanding owner approvals (§26.3) remain pending before starting Phases P2–P12.

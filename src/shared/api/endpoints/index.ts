@@ -13,4 +13,5 @@ export * from './stores.endpoints';
 export * from './businessPartners.endpoints';
 export * from './sales.endpoints';
 export * from './supplierProcurement.endpoints';
+export * from './farmerPurchases.endpoints';
 

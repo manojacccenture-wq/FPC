@@ -79,6 +79,76 @@ export function computeLineTaxBreakdown(input: LineTaxInput): LineTaxResult {
   };
 }
 
+export function computeInclusiveLineTaxBreakdown(input: LineTaxInput): LineTaxResult {
+  const qty = Number.isFinite(input.quantity) ? input.quantity : 0;
+  const price = Number.isFinite(input.unitPrice) ? input.unitPrice : 0;
+  const lineTotalAmount = roundTaxAmount(qty * price);
+
+  if (input.taxConfigured === false) {
+    return {
+      taxableAmount: lineTotalAmount,
+      cgstRatePercent: 0,
+      cgstAmount: 0,
+      sgstRatePercent: 0,
+      sgstAmount: 0,
+      igstRatePercent: 0,
+      igstAmount: 0,
+      totalGstAmount: 0,
+      lineTotalAmount,
+    };
+  }
+
+  const cgstRatePercent =
+    input.supplyType === 'IntraState' ? roundTaxAmount(input.cgstRatePercent) : 0;
+  const sgstRatePercent =
+    input.supplyType === 'IntraState' ? roundTaxAmount(input.sgstRatePercent) : 0;
+  const igstRatePercent =
+    input.supplyType === 'InterState' ? roundTaxAmount(input.igstRatePercent) : 0;
+  const totalRate =
+    input.supplyType === 'IntraState'
+      ? roundTaxAmount(cgstRatePercent + sgstRatePercent)
+      : igstRatePercent;
+
+  if (totalRate <= 0) {
+    return {
+      taxableAmount: lineTotalAmount,
+      cgstRatePercent,
+      cgstAmount: 0,
+      sgstRatePercent,
+      sgstAmount: 0,
+      igstRatePercent,
+      igstAmount: 0,
+      totalGstAmount: 0,
+      lineTotalAmount,
+    };
+  }
+
+  const taxableAmount = roundTaxAmount(lineTotalAmount / (1 + totalRate / 100));
+  const totalGstAmount = roundTaxAmount(lineTotalAmount - taxableAmount);
+  let cgstAmount = 0;
+  let sgstAmount = 0;
+  let igstAmount = 0;
+
+  if (input.supplyType === 'IntraState') {
+    cgstAmount = roundTaxAmount((totalGstAmount * cgstRatePercent) / totalRate);
+    sgstAmount = roundTaxAmount(totalGstAmount - cgstAmount);
+  } else {
+    igstAmount = totalGstAmount;
+  }
+
+  return {
+    taxableAmount,
+    cgstRatePercent,
+    cgstAmount,
+    sgstRatePercent,
+    sgstAmount,
+    igstRatePercent,
+    igstAmount,
+    totalGstAmount,
+    lineTotalAmount,
+  };
+}
+
 export function formatGstComponentSummary(
   cgstRatePercent: number,
   sgstRatePercent: number,

@@ -1,7 +1,8 @@
 import { baseApi } from '../../../app/api/baseApi';
 import { TAG_TYPES } from '../../../app/api/tagTypes';
 import type { ApiResponse } from '../../fpc/api/fpcApi';
-import type { PagedResult } from '../../../shared/types/pagination.types';
+import type { PagedResult, PaginationParams } from '../../../shared/types/pagination.types';
+import { toSortQueryParams } from '../../../shared/api/utils/urlBuilder';
 import {
   BUSINESS_PARTNER_ENDPOINTS,
   BUYER_ENDPOINTS,
@@ -124,14 +125,12 @@ export const businessPartnersApi = baseApi.injectEndpoints({
     // Buyers
     getBuyers: builder.query<
       PagedResult<BuyerListItemDto>,
-      {
+      ({
         search?: string;
         status?: BusinessPartnerStatus | '';
         buyerType?: BuyerType | '';
         fpcId?: string;
-        pageNumber?: number;
-        pageSize?: number;
-      } | void
+      } & Partial<PaginationParams>) | void
     >({
       query: (params) => ({
         url: BUYER_ENDPOINTS.LIST,
@@ -143,6 +142,7 @@ export const businessPartnersApi = baseApi.injectEndpoints({
               fpcId: params.fpcId || undefined,
               pageNumber: params.pageNumber ?? 1,
               pageSize: params.pageSize ?? 10,
+              ...toSortQueryParams(params),
             }
           : undefined,
       }),
@@ -220,14 +220,12 @@ export const businessPartnersApi = baseApi.injectEndpoints({
     // Suppliers
     getSuppliers: builder.query<
       PagedResult<SupplierListItemDto>,
-      {
+      ({
         search?: string;
         status?: BusinessPartnerStatus | '';
         supplierCategory?: SupplierCategory | '';
         fpcId?: string;
-        pageNumber?: number;
-        pageSize?: number;
-      } | void
+      } & Partial<PaginationParams>) | void
     >({
       query: (params) => ({
         url: SUPPLIER_ENDPOINTS.LIST,
@@ -239,6 +237,7 @@ export const businessPartnersApi = baseApi.injectEndpoints({
               fpcId: params.fpcId || undefined,
               pageNumber: params.pageNumber ?? 1,
               pageSize: params.pageSize ?? 10,
+              ...toSortQueryParams(params),
             }
           : undefined,
       }),
