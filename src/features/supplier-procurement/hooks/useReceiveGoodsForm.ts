@@ -20,10 +20,15 @@ export function useReceiveGoodsForm({
     defaultValues: {
       deliveryChallanNumber: '',
       receivingOfficer: defaultReceivingOfficer ?? '',
+      inspectorName: defaultReceivingOfficer ?? '',
       inspectionNotes: '',
       lines: lines.map((line) => ({
         purchaseOrderLineId: line.lineId,
         receivingNow: 0,
+        acceptedQuantity: 0,
+        rejectedQuantity: 0,
+        damagedQuantity: 0,
+        rejectionReason: '',
       })),
     },
   });
@@ -35,7 +40,24 @@ export function useReceiveGoodsForm({
 
   const receiveAll = () => {
     for (let index = 0; index < lines.length; index += 1) {
-      form.setValue(`lines.${index}.receivingNow`, lines[index].remainingQuantity, {
+      const rem = lines[index].remainingQuantity;
+      form.setValue(`lines.${index}.receivingNow`, rem, {
+        shouldValidate: true,
+        shouldDirty: true,
+      });
+      form.setValue(`lines.${index}.acceptedQuantity`, rem, {
+        shouldValidate: true,
+        shouldDirty: true,
+      });
+      form.setValue(`lines.${index}.rejectedQuantity`, 0, {
+        shouldValidate: true,
+        shouldDirty: true,
+      });
+      form.setValue(`lines.${index}.damagedQuantity`, 0, {
+        shouldValidate: true,
+        shouldDirty: true,
+      });
+      form.setValue(`lines.${index}.rejectionReason`, '', {
         shouldValidate: true,
         shouldDirty: true,
       });
@@ -45,6 +67,22 @@ export function useReceiveGoodsForm({
   const clearAll = () => {
     for (let index = 0; index < lines.length; index += 1) {
       form.setValue(`lines.${index}.receivingNow`, 0, {
+        shouldValidate: true,
+        shouldDirty: true,
+      });
+      form.setValue(`lines.${index}.acceptedQuantity`, 0, {
+        shouldValidate: true,
+        shouldDirty: true,
+      });
+      form.setValue(`lines.${index}.rejectedQuantity`, 0, {
+        shouldValidate: true,
+        shouldDirty: true,
+      });
+      form.setValue(`lines.${index}.damagedQuantity`, 0, {
+        shouldValidate: true,
+        shouldDirty: true,
+      });
+      form.setValue(`lines.${index}.rejectionReason`, '', {
         shouldValidate: true,
         shouldDirty: true,
       });

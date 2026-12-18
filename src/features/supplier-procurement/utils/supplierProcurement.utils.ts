@@ -223,6 +223,45 @@ export function createIdempotencyKey(): string {
   return `idem-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+const IDEMPOTENCY_STORAGE_PREFIX = 'sp_idem:v1:';
+
+export function buildStablePayloadFingerprint(value: unknown): string {
+  return JSON.stringify(value);
+}
+
+export function getOrCreateScopedIdempotencyKey(
+  scope: string,
+  fingerprint: string
+): string {
+  if (typeof window === 'undefined') {
+    return createIdempotencyKey();
+  }
+  const storageKey = `${IDEMPOTENCY_STORAGE_PREFIX}${scope}`;
+  try {
+    const raw = window.sessionStorage.getItem(storageKey);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { fingerprint?: string; key?: string } | null;
+      if (parsed && parsed.fingerprint === fingerprint && typeof parsed.key === 'string' && parsed.key.length > 0) {
+        return parsed.key;
+      }
+    }
+    const nextKey = createIdempotencyKey();
+    window.sessionStorage.setItem(storageKey, JSON.stringify({ fingerprint, key: nextKey }));
+    return nextKey;
+  } catch {
+    return createIdempotencyKey();
+  }
+}
+
+export function clearScopedIdempotencyKey(scope: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.removeItem(`${IDEMPOTENCY_STORAGE_PREFIX}${scope}`);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function extractApiErrorMessage(error: unknown, fallback: string): string {
   const candidate = error as {
     data?: { message?: string; detail?: string; title?: string; errors?: Record<string, string[]> };

@@ -1,12 +1,14 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  Alert,
   Badge,
   Button,
   CartPanel,
   PageHeader,
   Pagination,
 } from '../../../../../shared/components';
+import { useHasPermission } from '../../../../../shared/guards/permissions';
 import { CatalogueFilters } from '../../../../../features/supplier-procurement/components/catalogue/CatalogueFilters';
 import { CatalogueGrid } from '../../../../../features/supplier-procurement/components/catalogue/CatalogueGrid';
 import { useCatalogueFilters } from '../../../../../features/supplier-procurement/hooks/useCatalogueFilters';
@@ -14,6 +16,7 @@ import { useCart } from '../../../../../features/supplier-procurement/hooks/useC
 import {
   useGetCatalogueQuery,
   useGetPurchaseOrderSummaryQuery,
+  useValidateCartQuery,
 } from '../../../../../features/supplier-procurement/api/purchaseOrdersApi';
 import {
   computeCartTotals,
@@ -23,8 +26,25 @@ import {
 
 export function PurchaseCataloguePage() {
   const navigate = useNavigate();
+  const canCreate = useHasPermission('supplier_procurement:create');
   const { filters, setSearch, setCategory, setPage } = useCatalogueFilters();
   const cart = useCart();
+
+  const [initialCartSnapshot] = useState(() =>
+    cart.items.map((item) => ({
+      productId: item.productId,
+      quantity: item.quantity,
+      supplierId: item.supplierId || null,
+    }))
+  );
+
+  useValidateCartQuery(
+    { items: initialCartSnapshot },
+    {
+      skip: !canCreate || initialCartSnapshot.length === 0,
+      refetchOnMountOrArgChange: true,
+    }
+  );
 
   const {
     data: cataloguePage,
@@ -122,14 +142,16 @@ export function PurchaseCataloguePage() {
         description="Procure high-quality seeds, fertilizers, and equipment from verified suppliers directly into FPC stores and warehouses."
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => navigate('/fpc/procurement/input-catalogue/manage')}
-            >
-              Manage Catalogue
-            </Button>
+            {canCreate && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => navigate('/fpc/procurement/input-catalogue/manage')}
+              >
+                Manage Catalogue
+              </Button>
+            )}
             <Button
               type="button"
               variant="outline"
@@ -173,7 +195,32 @@ export function PurchaseCataloguePage() {
         </p>
       </div>
 
-      <div className="sp-catalogue-layout">
+      {!canCreate && (
+        <Alert tone="info" variant="bordered">
+          Read-only view: you have permission to browse the input catalogue and purchase orders,
+          while catalogue edits and order creation require FPC Admin access.
+        </Alert>
+      )}
+
+      {cart.validationIssues.length > 0 && (
+        <Alert tone="warning" variant="bordered">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="space-y-1">
+              <p className="font-semibold">Cart items updated from server availability:</p>
+              <ul className="list-disc pl-4 text-xs">
+                {cart.validationIssues.map((issue) => (
+                  <li key={`${issue.productId}-${issue.code}`}>{issue.message}</li>
+                ))}
+              </ul>
+            </div>
+            <Button type="button" variant="outline" size="sm" onClick={cart.dismissIssues}>
+              Dismiss
+            </Button>
+          </div>
+        </Alert>
+      )}
+
+      <div className={canCreate ? 'sp-catalogue-layout' : 'sp-catalogue-layout sp-catalogue-layout--readonly'}>
         <div className="min-w-0 space-y-4">
           <CatalogueFilters
             search={filters.search}
@@ -197,6 +244,7 @@ export function PurchaseCataloguePage() {
             onAdd={(product) => cart.addProduct(product)}
             onIncrement={(productId) => cart.increment(productId)}
             onDecrement={(productId) => cart.decrement(productId)}
+            readOnly={!canCreate}
           />
 
           {cataloguePage && cataloguePage.totalPages > 1 && (
@@ -213,15 +261,17 @@ export function PurchaseCataloguePage() {
           )}
         </div>
 
-        <CartPanel
-          lines={cartLines}
-          totals={liveCartTotals}
-          onIncrement={(productId) => cart.increment(productId)}
-          onDecrement={(productId) => cart.decrement(productId)}
-          onRemove={(productId) => cart.remove(productId)}
-          onClear={cart.clear}
-          onCheckout={() => navigate('/fpc/procurement/input-catalogue/checkout')}
-        />
+        {canCreate && (
+          <CartPanel
+            lines={cartLines}
+            totals={liveCartTotals}
+            onIncrement={(productId) => cart.increment(productId)}
+            onDecrement={(productId) => cart.decrement(productId)}
+            onRemove={(productId) => cart.remove(productId)}
+            onClear={cart.clear}
+            onCheckout={() => navigate('/fpc/procurement/input-catalogue/checkout')}
+          />
+        )}
       </div>
     </div>
   );

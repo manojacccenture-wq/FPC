@@ -5,6 +5,7 @@ import {
   FormField,
   Input,
   Modal,
+  Select,
 } from '../../../../shared/components';
 import { useFpcForm } from '../../../../shared/forms/useFpcForm';
 import { useApiErrorHandler } from '../../../../shared/forms/useApiErrorHandler';
@@ -40,13 +41,31 @@ export function AddBatchModal({
   const [addBatch, { isLoading: isSubmitting }] =
     useAddInputProductBatchMutation();
 
+  const defaultSupplierId = useMemo(() => {
+    if (existingBatch?.supplierId) return existingBatch.supplierId;
+    const preferred = product.supplierLinks.find((l) => l.isPreferred);
+    return preferred?.supplierId ?? (product.supplierLinks.length === 1 ? product.supplierLinks[0].supplierId : '');
+  }, [existingBatch?.supplierId, product.supplierLinks]);
+
   const defaultValues = useMemo<AddBatchFormValues>(
     () => ({
+      supplierId: defaultSupplierId,
       batchNumber: existingBatch?.batchNumber ?? '',
       expiryDate: existingBatch?.expiryDate ?? '',
       availableQuantity: existingBatch?.availableQuantity ?? 0,
     }),
-    [existingBatch]
+    [defaultSupplierId, existingBatch]
+  );
+
+  const supplierOptions = useMemo(
+    () => [
+      { value: '', label: 'Shared / All Linked Suppliers' },
+      ...product.supplierLinks.map((link) => ({
+        value: link.supplierId,
+        label: `${link.supplierName} (${link.supplierCode})`,
+      })),
+    ],
+    [product.supplierLinks]
   );
 
   const {
@@ -64,6 +83,7 @@ export function AddBatchModal({
       await addBatch({
         productId: product.id,
         body: {
+          supplierId: values.supplierId?.trim() || null,
           batchNumber: values.batchNumber.trim(),
           expiryDate: values.expiryDate?.trim() || null,
           availableQuantity: values.availableQuantity,
@@ -93,6 +113,17 @@ export function AddBatchModal({
             {submitError}
           </Alert>
         )}
+
+        <FormField
+          label="Supplier (Optional)"
+          error={errors.supplierId?.message}
+        >
+          <Select
+            options={supplierOptions}
+            disabled={isSubmitting}
+            {...register('supplierId')}
+          />
+        </FormField>
 
         <FormField
           label="Batch Number"

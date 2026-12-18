@@ -17,6 +17,7 @@ export interface CatalogueGridProps {
   onAdd: (product: CatalogueItemDto) => void;
   onIncrement: (productId: string) => void;
   onDecrement: (productId: string) => void;
+  readOnly?: boolean;
 }
 
 export function CatalogueGrid({
@@ -30,6 +31,7 @@ export function CatalogueGrid({
   onAdd,
   onIncrement,
   onDecrement,
+  readOnly = false,
 }: CatalogueGridProps) {
   if (isError) {
     return (
@@ -84,6 +86,7 @@ export function CatalogueGrid({
             product.gstConfigured
           )}
           quantityInCart={quantities[product.productId] ?? 0}
+          disabled={readOnly}
           onAdd={() => onAdd(product)}
           onIncrement={() => onIncrement(product.productId)}
           onDecrement={() => onDecrement(product.productId)}

@@ -71,6 +71,10 @@ export interface InputProductBatchDto {
   batchNumber: string;
   expiryDate?: string | null;
   availableQuantity: number;
+  supplierId?: string | null;
+  supplierName?: string | null;
+  reservedQuantity?: number;
+  availableToOrderQuantity?: number;
 }
 
 export interface CatalogueProductDetailDto {
@@ -90,6 +94,7 @@ export interface CatalogueProductDetailDto {
   suppliers: InputProductSupplierDto[];
   batches: InputProductBatchDto[];
   storeAvailability: CatalogueStoreAvailabilityDto[];
+  totalAvailableToOrder?: number;
 }
 
 export interface InputProductDto {
@@ -160,6 +165,13 @@ export interface PurchaseOrderTaxPreviewLineDto {
   lineTotalAmount: number;
 }
 
+export interface TaxBlockingIssueDto {
+  code: string;
+  field: string;
+  message: string;
+  inputProductId?: string | null;
+}
+
 export interface PurchaseOrderTaxPreviewDto {
   supplyType: SupplyType;
   hasUnconfiguredTaxWarning: boolean;
@@ -168,6 +180,8 @@ export interface PurchaseOrderTaxPreviewDto {
   grandTotalAmount: number;
   grandTotalInWords: string;
   lines: PurchaseOrderTaxPreviewLineDto[];
+  canCreate?: boolean;
+  blockingIssues?: TaxBlockingIssueDto[];
 }
 
 export interface PurchaseOrderSupplierDto {
@@ -213,7 +227,11 @@ export interface PurchaseOrderLineDto {
   sgstAmount?: number;
   igstRatePercent?: number;
   igstAmount?: number;
+  acceptedQuantity?: number;
+  rejectedQuantity?: number;
 }
+
+export type ReceiptInspectionStatus = 'PendingInspection' | 'Completed' | 'PartiallyAccepted';
 
 export interface GoodsReceiptLineDto {
   id: string;
@@ -222,6 +240,10 @@ export interface GoodsReceiptLineDto {
   receivedQuantity: number;
   unit: string;
   batchNumber?: string | null;
+  acceptedQuantity?: number;
+  rejectedQuantity?: number;
+  damagedQuantity?: number;
+  rejectionReason?: string | null;
 }
 
 export interface GoodsReceiptDto {
@@ -232,6 +254,10 @@ export interface GoodsReceiptDto {
   receivedAtUtc: string;
   receivedByUserId?: string | null;
   lines: GoodsReceiptLineDto[];
+  inspectionStatus?: ReceiptInspectionStatus;
+  inspectedAtUtc?: string | null;
+  inspectedByUserId?: string | null;
+  inspectorName?: string | null;
 }
 
 export interface PurchaseOrderDetailDto {
@@ -253,6 +279,12 @@ export interface PurchaseOrderDetailDto {
   receipts: GoodsReceiptDto[];
   createdAtUtc: string;
   createdByUserId?: string | null;
+  supplyType?: SupplyType | null;
+  supplierStateCode?: number | null;
+  placeOfSupplyStateCode?: number | null;
+  cancelledAtUtc?: string | null;
+  cancelledByUserId?: string | null;
+  cancellationReason?: string | null;
 }
 
 export interface PurchaseOrderListItemDto {
@@ -330,6 +362,10 @@ export interface PurchaseOrderReceivableDto {
 export interface CreateGoodsReceiptLineRequest {
   purchaseOrderLineId: string;
   receivingNow: number;
+  acceptedQuantity?: number;
+  rejectedQuantity?: number;
+  damagedQuantity?: number;
+  rejectionReason?: string | null;
 }
 
 export interface CreateGoodsReceiptRequest {
@@ -338,6 +374,8 @@ export interface CreateGoodsReceiptRequest {
   inspectionNotes?: string | null;
   lines: CreateGoodsReceiptLineRequest[];
   idempotencyKey?: string | null;
+  inspectorName?: string | null;
+  inspectionStatus?: ReceiptInspectionStatus | null;
 }
 
 export interface GoodsReceiptResultLineDto {
@@ -348,6 +386,10 @@ export interface GoodsReceiptResultLineDto {
   receivedNow: number;
   newReceived: number;
   remaining: number;
+  acceptedNow?: number;
+  rejectedNow?: number;
+  damagedNow?: number;
+  rejectionReason?: string | null;
 }
 
 export interface GoodsReceiptResultDto {
@@ -358,6 +400,67 @@ export interface GoodsReceiptResultDto {
   lines: GoodsReceiptResultLineDto[];
   stockUpdated: boolean;
   inventoryEventCount: number;
+  inspectionStatus?: ReceiptInspectionStatus;
+}
+
+export interface EligibleSuppliersRequest {
+  productIds: string[];
+}
+
+export interface EligibleSupplierLineDto {
+  inputProductId: string;
+  supplierSku: string;
+  unitPrice: number;
+  isPreferred: boolean;
+}
+
+export interface EligibleSupplierDto {
+  supplierId: string;
+  supplierCode: string;
+  supplierName: string;
+  gstin: string;
+  state: string;
+  preferredLineCount: number;
+  lines: EligibleSupplierLineDto[];
+}
+
+export interface EligibleSupplierListDto {
+  suppliers: EligibleSupplierDto[];
+}
+
+export interface CancelPurchaseOrderRequest {
+  reason: string;
+}
+
+export interface ValidateCartLineRequest {
+  productId: string;
+  quantity: number;
+  supplierId?: string | null;
+}
+
+export interface ValidateCartRequest {
+  items: ValidateCartLineRequest[];
+}
+
+export interface CartValidationIssueDto {
+  code: string;
+  message: string;
+  productId: string;
+}
+
+export interface ValidatedCartItemDto {
+  productId: string;
+  product?: CatalogueItemDto | null;
+  requestedQuantity: number;
+  clampedQuantity: number;
+  isValid: boolean;
+  issueCode?: string | null;
+  issueMessage?: string | null;
+}
+
+export interface CartValidationResultDto {
+  items: ValidatedCartItemDto[];
+  issues: CartValidationIssueDto[];
 }
 
 export interface CartItemState {
@@ -436,4 +539,5 @@ export interface AddInputProductBatchRequest {
   batchNumber: string;
   expiryDate?: string | null;
   availableQuantity: number;
+  supplierId?: string | null;
 }

@@ -49,6 +49,7 @@ export const linkSupplierSchema = z.object({
 export type LinkSupplierFormValues = z.infer<typeof linkSupplierSchema>;
 
 export const addBatchSchema = z.object({
+  supplierId: z.string().trim().optional().or(z.literal('')),
   batchNumber: z
     .string()
     .trim()

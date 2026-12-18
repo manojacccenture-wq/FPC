@@ -9,11 +9,18 @@ import {
 import { PurchaseOrderTable } from './components/orders/PurchaseOrderTable';
 import cartReducer, {
   addCartItem,
+  applyValidatedCart,
   clearCart,
   decrementCartItem,
   incrementCartItem,
   setCartItemQuantity,
 } from './store/cartSlice';
+import {
+  clearScopedCart,
+  readScopedCart,
+  writeScopedCart,
+} from './store/cartPersistence';
+import { hasAnyPermission } from '../../shared/guards/permissions';
 import type {
   CartItemState,
   PurchaseOrderDocumentDto,
@@ -27,9 +34,12 @@ import {
   linkSupplierSchema,
 } from './schemas/inputCatalogue.schema';
 import {
+  buildStablePayloadFingerprint,
+  clearScopedIdempotencyKey,
   computeCartTotals,
   formatGstPercent,
   formatUnitQuantity,
+  getOrCreateScopedIdempotencyKey,
   purchaseOrderStatusLabel,
 } from './utils/supplierProcurement.utils';
 import { mapPurchaseOrderDocumentToReceipt } from './utils/purchaseOrderReceiptModel';
@@ -257,22 +267,82 @@ describe('supplier procurement schemas and receipt model', () => {
     expect(valid.success).toBe(true);
   });
 
-  it('validates goods receipt challan and positive quantity', () => {
+  it('validates goods receipt challan, quality inspection totals, and rejection reason', () => {
     expect(
       goodsReceiptSchema.safeParse({
         deliveryChallanNumber: 'DC-53767',
         receivingOfficer: 'Bijay Kumar Mohanty',
+        inspectorName: 'QA Inspector',
         inspectionNotes: '',
-        lines: [{ purchaseOrderLineId: 'l1', receivingNow: 3 }],
+        lines: [
+          {
+            purchaseOrderLineId: 'l1',
+            receivingNow: 5,
+            acceptedQuantity: 4,
+            rejectedQuantity: 1,
+            damagedQuantity: 1,
+            rejectionReason: 'Torn bag',
+          },
+        ],
       }).success
     ).toBe(true);
+
+    // Rejected > 0 without rejectionReason fails
+    expect(
+      goodsReceiptSchema.safeParse({
+        deliveryChallanNumber: 'DC-53767',
+        receivingOfficer: 'Bijay',
+        inspectorName: '',
+        inspectionNotes: '',
+        lines: [
+          {
+            purchaseOrderLineId: 'l1',
+            receivingNow: 5,
+            acceptedQuantity: 4,
+            rejectedQuantity: 1,
+            damagedQuantity: 0,
+            rejectionReason: '',
+          },
+        ],
+      }).success
+    ).toBe(false);
+
+    // Accepted + Rejected != ReceivingNow fails
+    expect(
+      goodsReceiptSchema.safeParse({
+        deliveryChallanNumber: 'DC-53767',
+        receivingOfficer: '',
+        inspectorName: '',
+        inspectionNotes: '',
+        lines: [
+          {
+            purchaseOrderLineId: 'l1',
+            receivingNow: 5,
+            acceptedQuantity: 3,
+            rejectedQuantity: 1,
+            damagedQuantity: 0,
+            rejectionReason: 'Damaged',
+          },
+        ],
+      }).success
+    ).toBe(false);
 
     expect(
       goodsReceiptSchema.safeParse({
         deliveryChallanNumber: '',
         receivingOfficer: '',
+        inspectorName: '',
         inspectionNotes: '',
-        lines: [{ purchaseOrderLineId: 'l1', receivingNow: 0 }],
+        lines: [
+          {
+            purchaseOrderLineId: 'l1',
+            receivingNow: 0,
+            acceptedQuantity: 0,
+            rejectedQuantity: 0,
+            damagedQuantity: 0,
+            rejectionReason: '',
+          },
+        ],
       }).success
     ).toBe(false);
   });
@@ -539,5 +609,164 @@ describe('centralized GST tax utilities and schema', () => {
     expect(cartTotals.subtotalAmount).toBe(300);
     expect(cartTotals.totalGstAmount).toBe(6);
     expect(cartTotals.grandTotalAmount).toBe(306);
+  });
+
+  it('persists cart scoped per FPC and user, clears on logout/FPC switch, and applies server revalidation', () => {
+    clearScopedCart();
+    const item = makeItem({ productId: 'prod-1', quantity: 3, unitPrice: 40 });
+    writeScopedCart('fpc-1', 'user-1', [item]);
+
+    expect(readScopedCart('fpc-1', 'user-1')).toHaveLength(1);
+    expect(readScopedCart('fpc-2', 'user-1')).toHaveLength(0);
+    expect(readScopedCart('fpc-1', 'user-2')).toHaveLength(0);
+
+    const store = configureStore({
+      reducer: { cart: cartReducer },
+    });
+
+    store.dispatch({
+      type: 'auth/setCredentials',
+      payload: { user: { userId: 'user-1', activeFpcId: 'fpc-1' } },
+    });
+    expect(store.getState().cart.items).toHaveLength(1);
+
+    // Server validation refreshes unitPrice to 55 and clamps qty 3 -> 2
+    store.dispatch(
+      applyValidatedCart({
+        items: [
+          {
+            productId: 'prod-1',
+            requestedQuantity: 3,
+            clampedQuantity: 2,
+            isValid: true,
+            issueCode: 'QUANTITY_ADJUSTED',
+            issueMessage: 'Adjusted',
+            product: {
+              productId: 'prod-1',
+              name: 'Paddy Seed',
+              category: 'Seeds',
+              packDescription: '10 kg Bag',
+              sku: 'INP-2026-0001',
+              unit: 'kg',
+              unitPrice: 55,
+              gstPercentage: 5,
+              gstConfigured: true,
+              availableQuantity: 2,
+              availabilityLabel: 'Available from catalogue batches',
+              supplierId: 'sup-1',
+              supplierCode: 'SUP-001',
+              supplierName: 'Agro Co',
+              supplierSku: 'SSKU-1',
+              isActive: true,
+            },
+          },
+        ],
+        issues: [{ code: 'QUANTITY_ADJUSTED', message: 'Adjusted', productId: 'prod-1' }],
+      })
+    );
+    expect(store.getState().cart.items[0].quantity).toBe(2);
+    expect(store.getState().cart.items[0].unitPrice).toBe(55);
+    expect(store.getState().cart.validationIssues).toHaveLength(1);
+
+    store.dispatch({ type: 'auth/loggedOut' });
+    expect(store.getState().cart.items).toHaveLength(0);
+    clearScopedCart();
+  });
+
+  it('reuses idempotency key for identical payload fingerprint and rotates on change', () => {
+    const scope = 'test-checkout-scope';
+    clearScopedIdempotencyKey(scope);
+    const fp1 = buildStablePayloadFingerprint({ supplierId: 'sup-1', qty: 5 });
+    const fp2 = buildStablePayloadFingerprint({ supplierId: 'sup-1', qty: 6 });
+
+    const k1 = getOrCreateScopedIdempotencyKey(scope, fp1);
+    const k1Again = getOrCreateScopedIdempotencyKey(scope, fp1);
+    const k2 = getOrCreateScopedIdempotencyKey(scope, fp2);
+
+    expect(k1Again).toBe(k1);
+    expect(k2).not.toBe(k1);
+    clearScopedIdempotencyKey(scope);
+  });
+
+  it('evaluates permission guard helpers accurately for TsfAdmin read-only vs FpcAdmin write', () => {
+    const tsfUser = {
+      userId: 'u-tsf',
+      email: 'tsf@example.com',
+      fullName: 'TSF User',
+      isTwoFactorEnabled: false,
+      activeFpcId: 'fpc-1',
+      activeFpcName: 'Test FPC',
+      activeRoleCode: 'TsfAdmin',
+      permissions: ['tsf_admin:all', 'supplier_procurement:view'],
+      memberships: [],
+    };
+    const fpcUser = {
+      ...tsfUser,
+      userId: 'u-fpc',
+      activeRoleCode: 'FpcAdmin',
+      permissions: [
+        'supplier_procurement:view',
+        'supplier_procurement:create',
+        'supplier_procurement:receive',
+      ],
+    };
+
+    expect(hasAnyPermission(tsfUser, ['supplier_procurement:view'])).toBe(true);
+    expect(hasAnyPermission(tsfUser, ['supplier_procurement:create'])).toBe(false);
+    expect(hasAnyPermission(fpcUser, ['supplier_procurement:create'])).toBe(true);
+    expect(hasAnyPermission(fpcUser, ['supplier_procurement:receive'])).toBe(true);
+  });
+
+  it('renders Cancel button only for cancellable PO statuses when permitted', () => {
+    const onView = vi.fn();
+    const onReceive = vi.fn();
+    const onCancel = vi.fn();
+    const orders: PurchaseOrderListItemDto[] = [
+      {
+        id: 'po-pend',
+        poNumber: 'PO-1',
+        orderDate: '2026-12-11',
+        supplierCode: 'SUP-001',
+        supplierName: 'Agro',
+        storeCode: 'STR-01',
+        storeName: 'Store 1',
+        storeLocation: 'Odisha',
+        grandTotalAmount: 100,
+        expectedDeliveryDate: '2026-12-18',
+        status: 'PendingDelivery',
+        hasOutstanding: true,
+      },
+      {
+        id: 'po-recv',
+        poNumber: 'PO-2',
+        orderDate: '2026-12-11',
+        supplierCode: 'SUP-001',
+        supplierName: 'Agro',
+        storeCode: 'STR-01',
+        storeName: 'Store 1',
+        storeLocation: 'Odisha',
+        grandTotalAmount: 100,
+        expectedDeliveryDate: '2026-12-18',
+        status: 'Received',
+        hasOutstanding: false,
+      },
+    ];
+
+    render(
+      <PurchaseOrderTable
+        orders={orders}
+        isLoading={false}
+        onView={onView}
+        onReceive={onReceive}
+        onCancel={onCancel}
+        canReceive
+        canCancel
+      />
+    );
+
+    const cancelButtons = screen.getAllByRole('button', { name: 'Cancel' });
+    expect(cancelButtons).toHaveLength(1);
+    fireEvent.click(cancelButtons[0]);
+    expect(onCancel).toHaveBeenCalledWith(orders[0]);
   });
 });

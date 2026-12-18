@@ -57,6 +57,12 @@ function buildDestinationParty(doc: PurchaseOrderDocumentDto): ReceiptPartyModel
 
 function buildNotes(doc: PurchaseOrderDocumentDto): ReceiptNoteModel[] {
   const notes: ReceiptNoteModel[] = [];
+  if (doc.order.status === 'Cancelled' && doc.order.cancellationReason) {
+    notes.push({
+      title: 'Cancellation Reason',
+      lines: [doc.order.cancellationReason],
+    });
+  }
   if (doc.order.remarks) {
     notes.push({
       title: 'Remarks / Instructions',

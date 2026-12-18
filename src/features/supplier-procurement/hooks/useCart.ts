@@ -4,6 +4,7 @@ import {
   addCartItem,
   clearCart,
   decrementCartItem,
+  dismissCartValidationIssues,
   incrementCartItem,
   removeCartItem,
   setCartItemQuantity,
@@ -14,6 +15,9 @@ import { computeCartTotals } from '../utils/supplierProcurement.utils';
 export function useCart() {
   const dispatch = useAppDispatch();
   const items = useAppSelector((state) => state.supplierProcurementCart.items);
+  const validationIssues = useAppSelector(
+    (state) => state.supplierProcurementCart.validationIssues ?? []
+  );
 
   const totals = useMemo(() => computeCartTotals(items), [items]);
 
@@ -45,6 +49,7 @@ export function useCart() {
   return {
     items,
     totals,
+    validationIssues,
     addProduct,
     setQuantity: (productId: string, quantity: number) =>
       dispatch(setCartItemQuantity({ productId, quantity })),
@@ -52,6 +57,7 @@ export function useCart() {
     decrement: (productId: string) => dispatch(decrementCartItem(productId)),
     remove: (productId: string) => dispatch(removeCartItem(productId)),
     clear: () => dispatch(clearCart()),
+    dismissIssues: () => dispatch(dismissCartValidationIssues()),
   };
 }
 

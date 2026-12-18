@@ -11,44 +11,74 @@ import {
   PageHeader,
   StoreSummaryCard,
   SupplierSummaryCard,
+  Textarea,
   TotalsCard,
 } from '../../../../../shared/components';
 import { formatDateToISO } from '../../../../../shared/utils/date';
+import { useAppSelector } from '../../../../../app/store/hooks';
 import {
   useGetEligibleWarehousesQuery,
 } from '../../../../../features/procurement/api/procurementApi';
 import {
   useGetSupplierByIdQuery,
-  useGetSuppliersQuery,
 } from '../../../../../features/business-partners/api/businessPartnersApi';
 import { useGetStoreByIdQuery } from '../../../../../features/stores/api/storesApi';
 import { CheckoutProductsTable } from '../../../../../features/supplier-procurement/components/checkout/CheckoutProductsTable';
 import {
   useCreatePurchaseOrderMutation,
+  useGetEligibleSuppliersQuery,
   useGetNextPoNumberQuery,
   usePreviewPurchaseOrderTaxQuery,
+  useValidateCartQuery,
 } from '../../../../../features/supplier-procurement/api/purchaseOrdersApi';
 import { useCart } from '../../../../../features/supplier-procurement/hooks/useCart';
 import { usePurchaseOrderForm } from '../../../../../features/supplier-procurement/hooks/usePurchaseOrderForm';
 import { amountToIndianWords } from '../../../../../features/supplier-procurement/utils/numberToIndianWords';
 import {
-  createIdempotencyKey,
+  buildStablePayloadFingerprint,
+  clearScopedIdempotencyKey,
   extractApiErrorMessage,
+  getOrCreateScopedIdempotencyKey,
   getTodayIso,
 } from '../../../../../features/supplier-procurement/utils/supplierProcurement.utils';
 
 export function PurchaseOrderCheckoutPage() {
   const navigate = useNavigate();
   const cart = useCart();
-  const [idempotencyKey] = useState(() => createIdempotencyKey());
+  const activeFpcId = useAppSelector((state) => state.auth.activeFpcId ?? 'anon');
+  const currentUserId = useAppSelector((state) => state.auth.currentUser?.userId ?? 'anon');
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  const { data: suppliersData, isLoading: isSuppliersLoading } = useGetSuppliersQuery({
-    status: 'Active',
-    pageNumber: 1,
-    pageSize: 100,
-  });
-  const suppliers = suppliersData?.items ?? [];
+  const [initialCartSnapshot] = useState(() =>
+    cart.items.map((item) => ({
+      productId: item.productId,
+      quantity: item.quantity,
+      supplierId: item.supplierId || null,
+    }))
+  );
+
+  useValidateCartQuery(
+    { items: initialCartSnapshot },
+    {
+      skip: initialCartSnapshot.length === 0,
+      refetchOnMountOrArgChange: true,
+    }
+  );
+
+  const sortedCartProductIds = useMemo(
+    () => Array.from(new Set(cart.items.map((item) => item.productId))).sort(),
+    [cart.items]
+  );
+
+  const { data: eligibleSuppliersData, isLoading: isSuppliersLoading } =
+    useGetEligibleSuppliersQuery(
+      { productIds: sortedCartProductIds },
+      { skip: sortedCartProductIds.length === 0, refetchOnMountOrArgChange: true }
+    );
+  const eligibleSuppliers = useMemo(
+    () => eligibleSuppliersData?.suppliers ?? [],
+    [eligibleSuppliersData]
+  );
 
   const { data: warehouses = [], isLoading: isWarehousesLoading } =
     useGetEligibleWarehousesQuery();
@@ -69,13 +99,59 @@ export function PurchaseOrderCheckoutPage() {
   const watchedSupplierId = watch('supplierId');
   const watchedStoreId = watch('storeId');
   const watchedOrderDate = watch('orderDate');
+  const watchedExpectedDeliveryDate = watch('expectedDeliveryDate');
+  const watchedRemarks = watch('remarks');
 
-  const effectiveSupplierId =
-    watchedSupplierId || cart.items[0]?.supplierId || suppliers[0]?.id || '';
+  const effectiveSupplierId = useMemo(() => {
+    if (
+      watchedSupplierId &&
+      eligibleSuppliers.some((s) => s.supplierId === watchedSupplierId)
+    ) {
+      return watchedSupplierId;
+    }
+    const cartSupplierId = cart.items[0]?.supplierId;
+    if (
+      cartSupplierId &&
+      eligibleSuppliers.some((s) => s.supplierId === cartSupplierId)
+    ) {
+      return cartSupplierId;
+    }
+    return eligibleSuppliers[0]?.supplierId ?? '';
+  }, [cart.items, eligibleSuppliers, watchedSupplierId]);
+
   const effectiveStoreId = watchedStoreId || warehouses[0]?.id || '';
   const orderDateIso = formatDateToISO(watchedOrderDate) || getTodayIso();
 
-  const selectedSupplier = suppliers.find((supplier) => supplier.id === effectiveSupplierId);
+  const checkoutIdempotencyScope = `po:${activeFpcId}:${currentUserId}`;
+  const checkoutFingerprint = useMemo(
+    () =>
+      buildStablePayloadFingerprint({
+        supplierId: effectiveSupplierId,
+        storeId: effectiveStoreId,
+        orderDate: orderDateIso,
+        expectedDeliveryDate: formatDateToISO(watchedExpectedDeliveryDate) || '',
+        remarks: (watchedRemarks ?? '').trim(),
+        lines: cart.items
+          .map((item) => ({
+            productId: item.productId,
+            quantity: item.quantity,
+            unit: item.unit,
+          }))
+          .sort((a, b) => a.productId.localeCompare(b.productId)),
+      }),
+    [
+      cart.items,
+      effectiveStoreId,
+      effectiveSupplierId,
+      orderDateIso,
+      watchedExpectedDeliveryDate,
+      watchedRemarks,
+    ]
+  );
+
+  const selectedSupplier = eligibleSuppliers.find(
+    (supplier) => supplier.supplierId === effectiveSupplierId
+  );
   const { data: supplierProfile } = useGetSupplierByIdQuery(effectiveSupplierId, {
     skip: !effectiveSupplierId,
   });
@@ -151,14 +227,19 @@ export function PurchaseOrderCheckoutPage() {
     taxPreview?.hasUnconfiguredTaxWarning ??
     checkoutLines.some((line) => !line.gstConfigured);
 
+  const blockingIssues = taxPreview?.blockingIssues ?? [];
+  const hasBlockingTaxIssue =
+    blockingIssues.length > 0 || (taxPreview ? taxPreview.canCreate === false : false);
+  const hasNoEligibleSupplier =
+    !isSuppliersLoading && cart.items.length > 0 && eligibleSuppliers.length === 0;
+
   const [createPurchaseOrder, { isLoading: isCreating }] = useCreatePurchaseOrderMutation();
 
   const supplierName =
-    supplierProfile?.partner.businessName ?? selectedSupplier?.businessName ?? '';
+    supplierProfile?.partner.businessName ?? selectedSupplier?.supplierName ?? '';
   const supplierCode =
     supplierProfile?.supplierCode ?? selectedSupplier?.supplierCode ?? '';
-  const supplierCategory =
-    supplierProfile?.supplierCategory ?? selectedSupplier?.supplierCategory ?? null;
+  const supplierCategory = supplierProfile?.supplierCategory ?? null;
   const supplierPartner = supplierProfile?.partner;
   const supplierAddress = supplierPartner
     ? [
@@ -169,11 +250,8 @@ export function PurchaseOrderCheckoutPage() {
       ]
         .filter((part) => Boolean(part && part.trim()))
         .join(', ')
-    : [selectedSupplier?.district, selectedSupplier?.state]
-        .filter((part) => Boolean(part && part.trim()))
-        .join(', ');
-  const supplierPhone =
-    supplierPartner?.maskedMobileNumber ?? selectedSupplier?.maskedMobileNumber ?? '';
+    : selectedSupplier?.state ?? '';
+  const supplierPhone = supplierPartner?.maskedMobileNumber ?? '';
 
   const storeName = storeDetails?.storeName ?? selectedWarehouse?.storeName ?? '';
   const storeCode = storeDetails?.storeCode ?? selectedWarehouse?.storeCode ?? '';
@@ -218,6 +296,11 @@ export function PurchaseOrderCheckoutPage() {
       return;
     }
 
+    const stableIdempotencyKey = getOrCreateScopedIdempotencyKey(
+      checkoutIdempotencyScope,
+      checkoutFingerprint
+    );
+
     try {
       const created = await createPurchaseOrder({
         supplierId: effectiveSupplierId,
@@ -230,9 +313,10 @@ export function PurchaseOrderCheckoutPage() {
           quantity: item.quantity,
           unit: item.unit,
         })),
-        idempotencyKey,
+        idempotencyKey: stableIdempotencyKey,
       }).unwrap();
 
+      clearScopedIdempotencyKey(checkoutIdempotencyScope);
       cart.clear();
       navigate(`/fpc/procurement/purchase-orders/${created.id}?created=1`);
     } catch (error) {
@@ -289,35 +373,38 @@ export function PurchaseOrderCheckoutPage() {
               statusLabel={effectiveSupplierId ? 'Verified Supplier Selected' : null}
               description="Select the registered input supplier from your Supplier Master. All tax, contact and credit terms will be linked to the order."
             >
-              <EntitySelect
-                id="checkout-supplier"
-                value={effectiveSupplierId}
-                options={suppliers.map((supplier) => ({
-                  value: supplier.id,
-                  label: `${supplier.businessName} (${supplier.supplierCode})`,
-                }))}
-                onChange={(nextSupplierId) => {
-                  setValue('supplierId', nextSupplierId, { shouldValidate: true, shouldDirty: true });
-                  clearErrors('supplierId');
-                }}
-                placeholder={isSuppliersLoading ? 'Loading suppliers...' : 'Select supplier'}
-                disabled={isSuppliersLoading}
-                error={errors.supplierId?.message}
-              />
+              {hasNoEligibleSupplier ? (
+                <Alert tone="warning" variant="bordered">
+                  No active supplier currently offers all products in your cart together. Update
+                  supplier links in Manage Catalogue or split items into separate purchase orders.
+                </Alert>
+              ) : (
+                <EntitySelect
+                  id="checkout-supplier"
+                  value={effectiveSupplierId}
+                  options={eligibleSuppliers.map((supplier) => ({
+                    value: supplier.supplierId,
+                    label: `${supplier.supplierName} (${supplier.supplierCode})`,
+                  }))}
+                  onChange={(nextSupplierId) => {
+                    setValue('supplierId', nextSupplierId, { shouldValidate: true, shouldDirty: true });
+                    clearErrors('supplierId');
+                  }}
+                  placeholder={isSuppliersLoading ? 'Finding eligible suppliers...' : 'Select supplier'}
+                  disabled={isSuppliersLoading}
+                  error={errors.supplierId?.message}
+                />
+              )}
               {effectiveSupplierId && (
                 <SupplierSummaryCard
                   code={supplierCode}
                   name={supplierName}
                   category={supplierCategory}
-                  contactPerson={
-                    supplierPartner?.contactPerson ?? selectedSupplier?.contactPerson ?? ''
-                  }
+                  contactPerson={supplierPartner?.contactPerson ?? ''}
                   phone={supplierPhone}
                   gstin={supplierPartner?.gstin ?? selectedSupplier?.gstin ?? ''}
                   address={supplierAddress}
-                  paymentTermsDays={
-                    supplierProfile?.paymentTermsDays ?? selectedSupplier?.paymentTermsDays ?? null
-                  }
+                  paymentTermsDays={supplierProfile?.paymentTermsDays ?? null}
                   onChange={() => {
                     const element = document.getElementById('checkout-supplier');
                     element?.focus();
@@ -409,7 +496,18 @@ export function PurchaseOrderCheckoutPage() {
                   )}
                 />
               </div>
-              <input type="hidden" {...register('remarks')} />
+              <Textarea
+                id="checkout-remarks"
+                label="Remarks / Instructions (Optional)"
+                placeholder="Delivery bay instructions, weighment or quality expectations..."
+                rows={2}
+                maxLength={500}
+                showCount
+                value={watchedRemarks ?? ''}
+                error={errors.remarks?.message}
+                containerClassName="sp-checkout-remarks"
+                {...register('remarks')}
+              />
             </NumberedSectionCard>
 
             <NumberedSectionCard
@@ -417,11 +515,29 @@ export function PurchaseOrderCheckoutPage() {
               title="Ordered Products & Tax Summary"
               rightText={`${cart.items.length} Products${taxPreview ? ` · ${taxPreview.supplyType === 'InterState' ? 'Inter-State (IGST)' : 'Intra-State (CGST + SGST)'}` : ''}`}
             >
-              {hasUnconfiguredTax && (
-                <Alert tone="warning" variant="bordered">
-                  One or more products do not have an active GST configuration for the selected
-                  order date. Those lines will be recorded with 0% GST until configured by TSF Admin.
+              {blockingIssues.length > 0 ? (
+                <Alert tone="danger" variant="bordered">
+                  <div className="space-y-1">
+                    <p className="font-semibold">
+                      Purchase order cannot be created until the following GST configuration or
+                      place-of-supply issues are resolved:
+                    </p>
+                    <ul className="list-disc pl-4 text-xs">
+                      {blockingIssues.map((issue) => (
+                        <li key={`${issue.code}-${issue.inputProductId ?? issue.field}`}>
+                          {issue.message}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 </Alert>
+              ) : (
+                hasUnconfiguredTax && (
+                  <Alert tone="warning" variant="bordered">
+                    One or more products do not have an active GST configuration for the selected
+                    order date. Contact TSF Admin to configure GST rates before placing the order.
+                  </Alert>
+                )
               )}
               <CheckoutProductsTable lines={checkoutLines} />
               <TotalsCard
@@ -448,6 +564,7 @@ export function PurchaseOrderCheckoutPage() {
                   size="sm"
                   loading={isCreating}
                   loadingText="Placing Purchase Order..."
+                  disabled={hasNoEligibleSupplier || hasBlockingTaxIssue}
                   leftIcon={<Building2 className="h-3.5 w-3.5" />}
                 >
                   Confirm &amp; Place Purchase Order

@@ -1,11 +1,69 @@
 # Farmer Order Products — Implementation Plan (Flow 04)
 
 **Feature ID:** F20–F22
-**Status:** Plan only — not implemented. No source, API, schema or migration was changed.
+**Status:** In progress — backend domain, contracts, EF configurations and DbSets created. Service, controller, permissions wiring, migration, tests and the frontend are not done. No build or migration has been run yet. See the v6 addendum below for the recorded decisions.
 **Sources:** `Feature Documentation.docx` — Flow 04 "Farmer Order Products – Farmer Purchases Products from FPC" (§1–§12, three screens); the document's transcription of the three reference screens; source verification of `D:\Manoj_Space\projects\FPC` and `D:\Manoj_Space\projects\FPC Backend`.
 **Companions:** `00-overall-feature-architecture.md` (§12 addendum), `01-reusable-forms-and-components.md` (§11 addendum), `03-cross-feature-reusable-components-matrix.md`, `farmer-order-products-checklist.md`.
 
 > **Audit correction (v5).** Wallet postings go to the shared `party_ledger_entries` (`party_type = Farmer`) and stock movements to the shared `inventory_stock_ledger` / `inventory_stock_balances` (`stock_domain = Input`), replacing the earlier `farmer_ledger_entries` / `inventory_events` / `input_stock_balances` names. `PaymentMethod` is the shared four-member enum. No requirement or rule changed.
+
+---
+
+## v6 addendum — decisions recorded during implementation
+
+This addendum is authoritative where it differs from the earlier sections. Earlier sections are kept as the original analysis.
+
+### Resolved decisions (OQ-F20-01…16)
+
+| OQ | Resolution |
+|---|---|
+| OQ-F20-01 | Farmer is selected on the review screen inside `Issue details`. |
+| OQ-F20-02 | One ledger. `accountBalance` = posted net. `walletAvailable` = posted net − active holds. Values come from the existing `GET /api/v1/farmer-finance/farmers/{farmerId}/balance` endpoint. |
+| OQ-F20-03 | Always settled at issue. No farmer receivables. |
+| OQ-F20-04 | The farmer catalogue shows no supplier identity. Price = preferred supplier link price, else the lowest positive active `InputProductSupplier.UnitPrice`. Margin / selling-price policy is still open. |
+| OQ-F20-05 | `MemberCode` is shown and snapshotted. |
+| OQ-F20-06 | Backend accepts decimals rounded to 3 places. UI keeps the existing integer `QuantityStepper`. Fractional entry stays open. |
+| OQ-F20-07 | Document title defaults to `FARMER ISSUE RECEIPT`. |
+| OQ-F20-08 | Single atomic issue. Submit creates the purchase, payment, wallet debit (when applicable), outward stock, numbers and audit together. |
+| OQ-F20-09 | UPI is a manually recorded reference and is required when the method is `Upi`. Cash reference is optional / none. |
+| OQ-F20-10 | No farmer credit. |
+| OQ-F20-11 | Reuse `ICommodityTaxService` and `TaxCalculationHelper`. Origin = FPC; destination = issuing store with FPC fallback. Unconfigured tax falls back to 0% with a warning. |
+| OQ-F20-12 | One transaction number and one receipt number, both unique. No third reference. |
+| OQ-F20-13 | Navigation: under the existing **Business Operations** group, route `/fpc/procurement/farmer-orders`. |
+| OQ-F20-14 | Cancellation is not built. |
+| OQ-F20-15 | Build a history list. |
+| OQ-F20-16 | Store attendant = the logged-in operator (audit user). |
+
+### Other decisions
+
+- **Status enum:** `FarmerPurchaseStatus { Issued, Cancelled }`. `Draft` and `Placed` are not used.
+- **Payment method:** reuse the shared `PaymentMethod` enum. The farmer flow allows `FarmerWallet`, `Cash` and `Upi` only.
+- **Reused services:** `IStockPostingService`, `IPartyLedgerService`, `INumberSequenceService`, `ICommodityTaxService`, `IFarmerEligibilityPolicy`, `AmountInWords`, `TaxCalculationHelper`, `InputStockAllocationHelper.AcquireSortedProductLocksAsync`.
+- **Availability:** sum of active FPC store on-hand quantity from `InventoryStockBalances` (`StockDomain.Input`, matching product unit). Quote and submit check store-specific on-hand.
+- **Wallet lock:** acquire the ledger advisory lock and the withdrawal lock `hashtextextended('farmer-wallet:{fpcId:N}:{farmerId:N}', 0)` before the balance check and posting.
+- **Numbering:** transaction prefix `FI`, doc type `FARMER_PURCHASE`; receipt prefix `FIR`, doc type `FARMER_PURCHASE_RECEIPT`; FY via `FinancialYearHelper`.
+- **Ledger references:** `party_ledger_entries.reference_type = 'FARMER_PURCHASE'`, entry type `Debit`. `inventory_stock_ledger.reference_type = 'FARMER_PURCHASE'`, outward movement.
+- **Payment row:** one per purchase. Reference = transaction number for wallet, trimmed UPI reference for UPI, null for cash. Wallet snapshot stores opening, debit and closing (closing = opening − debit).
+- **Default payment method:** `Cash`.
+- **Idempotency:** the client key is regenerated when the cart, farmer, store, payment method or remarks change. An unchanged retry replays the same key.
+- **Permissions:** `farmer_sale:view` and `farmer_sale:create`. `FpcAdmin` gets both. `TsfAdmin` gets view only. `farmer_sale:create` is added to `IsFpcAdminOnlyPermission`.
+- **Endpoints (6):** `GET /api/v1/farmer-purchases/catalogue`, `POST /quote`, `POST /` (create), `GET /` (list), `GET /{id}`, `GET /{id}/document`. This replaces the 9-endpoint table in §14.
+- **Document download:** browser print and Save-as-PDF on the client. No server PDF endpoint.
+- **New tables:** only `farmer_purchases`, `farmer_purchase_lines`, `farmer_payments`.
+
+### Current work state
+
+Done — backend only:
+- `src/Fpc.Domain/Enums/FarmerPurchaseEnums.cs`
+- `src/Fpc.Domain/Entities/FarmerPurchaseEntities.cs`
+- `src/Fpc.Application/Features/FarmerPurchases/FarmerPurchaseContracts.cs`
+- `src/Fpc.Infrastructure/Persistence/Configurations/FarmerPurchaseConfigurations.cs`
+- `DbSet`s added to `IFpcDbContext` and `FpcDbContext`
+
+Not done:
+- Backend: `FarmerPurchaseService`, `FarmerPurchasesController`, permissions wiring, DI registration, migration + RLS, tests, `AuthorizationIntentAuditTests` counts (expected 215 endpoints / 193 permissions after the 6 new endpoints).
+- Frontend: not started. Planned folders are `src/features/farmer-purchases/**`, pages under `src/roles/fpc-admin/features/farmer-purchases/pages/`, routes at `/fpc/procurement/farmer-orders` with `PermissionGuard`, shared `WalletDeltaCards` and `BalanceSourceNote`, plus the additive edits listed in §23.
+- Build, migration generation and tests have not been run.
 
 > **Reference-image limitation.** The three Flow 04 screenshots were **not attached to this task**. Everything in §4 comes from the document's own screen-by-screen transcription (§3.1–§5.7) and its §9 discrepancy list. Nothing here claims a visual check of those images; anything the document marked "not visible" is repeated as unknown rather than guessed.
 
@@ -565,6 +623,8 @@ Any failure rolls back everything: no half-issued stock, no orphan debit (BR-18)
 
 ## 14. API endpoint specifications
 
+> **Superseded by the v6 addendum.** The final API has 6 endpoints: `GET /catalogue`, `POST /quote`, `POST /`, `GET /`, `GET /{id}`, `GET /{id}/document` under `/api/v1/farmer-purchases`. Wallet balance reuses `/api/v1/farmer-finance/farmers/{farmerId}/balance`. There is no server PDF endpoint and no cancel endpoint. The table below is kept as the original analysis.
+
 | # | Method & path | Purpose | Notes |
 |---|---|---|---|
 | 1 | `GET /api/v1/input-catalogue` | Farmer-facing catalogue | shared read model with Flow 03 (`search`, `category`, `storeId`, paging); **do not duplicate** Flow 03's catalogue handler |
@@ -877,6 +937,8 @@ All 27 criteria from the document's §8, plus the cross-cutting ones this analys
 ---
 
 ## 26. Open questions requiring clarification
+
+> **Status: closed.** All questions were resolved during implementation. See the **Resolved decisions** table in the v6 addendum at the top. The table below is kept as the original record.
 
 | ID | Question | Default if unanswered | Affects |
 |---|---|---|---|

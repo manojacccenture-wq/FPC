@@ -5,12 +5,16 @@ import type { PagedResult } from '../../../shared/types/pagination.types';
 import { SUPPLIER_PROCUREMENT_ENDPOINTS } from '../../../shared/api/endpoints/supplierProcurement.endpoints';
 import type {
   AddInputProductBatchRequest,
+  CancelPurchaseOrderRequest,
+  CartValidationResultDto,
   CatalogueFilterParams,
   CatalogueItemDto,
   CatalogueProductDetailDto,
   CreateGoodsReceiptRequest,
   CreateInputProductRequest,
   CreatePurchaseOrderRequest,
+  EligibleSupplierListDto,
+  EligibleSuppliersRequest,
   GoodsReceiptDto,
   GoodsReceiptResultDto,
   InputProductBatchDto,
@@ -27,6 +31,7 @@ import type {
   PurchaseOrderSummaryDto,
   PurchaseOrderTaxPreviewDto,
   UpdateInputProductRequest,
+  ValidateCartRequest,
 } from '../types/supplierProcurement.types';
 
 export const purchaseOrdersApi = baseApi.injectEndpoints({
@@ -68,12 +73,32 @@ export const purchaseOrdersApi = baseApi.injectEndpoints({
       ],
     }),
 
+    validateCart: builder.query<CartValidationResultDto, ValidateCartRequest>({
+      query: (body) => ({
+        url: SUPPLIER_PROCUREMENT_ENDPOINTS.VALIDATE_CART,
+        method: 'POST',
+        body,
+      }),
+      transformResponse: (res: ApiResponse<CartValidationResultDto>) => res.data,
+      keepUnusedDataFor: 0,
+    }),
+
     getNextPoNumber: builder.query<NextPoNumberDto, { orderDate?: string } | void>({
       query: (params) => ({
         url: SUPPLIER_PROCUREMENT_ENDPOINTS.NEXT_PO_NUMBER,
         params: params?.orderDate ? { orderDate: params.orderDate } : undefined,
       }),
       transformResponse: (res: ApiResponse<NextPoNumberDto>) => res.data,
+    }),
+
+    getEligibleSuppliers: builder.query<EligibleSupplierListDto, EligibleSuppliersRequest>({
+      query: (body) => ({
+        url: SUPPLIER_PROCUREMENT_ENDPOINTS.ELIGIBLE_SUPPLIERS,
+        method: 'POST',
+        body,
+      }),
+      transformResponse: (res: ApiResponse<EligibleSupplierListDto>) => res.data,
+      keepUnusedDataFor: 0,
     }),
 
     previewPurchaseOrderTax: builder.query<
@@ -96,13 +121,36 @@ export const purchaseOrdersApi = baseApi.injectEndpoints({
         body,
       }),
       transformResponse: (res: ApiResponse<PurchaseOrderDetailDto>) => res.data,
-      invalidatesTags: (res) =>
-        res
-          ? [
-              { type: TAG_TYPES.PurchaseOrder, id: res.id },
-              { type: TAG_TYPES.PurchaseOrder, id: 'LIST' },
-            ]
-          : [{ type: TAG_TYPES.PurchaseOrder, id: 'LIST' }],
+      invalidatesTags: (res, _err, arg) => [
+        ...(res ? [{ type: TAG_TYPES.PurchaseOrder, id: res.id }] : []),
+        { type: TAG_TYPES.PurchaseOrder, id: 'LIST' },
+        { type: TAG_TYPES.PurchaseOrder, id: 'SUMMARY' },
+        TAG_TYPES.Stock,
+        { type: TAG_TYPES.Catalog, id: 'INPUT_CATALOGUE' },
+        ...(arg?.lines ?? []).map((line) => ({
+          type: TAG_TYPES.Catalog,
+          id: `INPUT-${line.inputProductId}`,
+        })),
+      ],
+    }),
+
+    cancelPurchaseOrder: builder.mutation<
+      PurchaseOrderDetailDto,
+      { id: string; body: CancelPurchaseOrderRequest }
+    >({
+      query: ({ id, body }) => ({
+        url: SUPPLIER_PROCUREMENT_ENDPOINTS.PURCHASE_ORDER_CANCEL(id),
+        method: 'POST',
+        body,
+      }),
+      transformResponse: (res: ApiResponse<PurchaseOrderDetailDto>) => res.data,
+      invalidatesTags: (_res, _err, { id }) => [
+        { type: TAG_TYPES.PurchaseOrder, id },
+        { type: TAG_TYPES.PurchaseOrder, id: 'LIST' },
+        { type: TAG_TYPES.PurchaseOrder, id: 'SUMMARY' },
+        TAG_TYPES.Stock,
+        { type: TAG_TYPES.Catalog, id: 'INPUT_CATALOGUE' },
+      ],
     }),
 
     getPurchaseOrders: builder.query<
@@ -304,9 +352,12 @@ export const purchaseOrdersApi = baseApi.injectEndpoints({
 export const {
   useGetCatalogueQuery,
   useGetCatalogueProductQuery,
+  useValidateCartQuery,
   useGetNextPoNumberQuery,
+  useGetEligibleSuppliersQuery,
   usePreviewPurchaseOrderTaxQuery,
   useCreatePurchaseOrderMutation,
+  useCancelPurchaseOrderMutation,
   useGetPurchaseOrdersQuery,
   useGetPurchaseOrderSummaryQuery,
   useGetPurchaseOrderByIdQuery,

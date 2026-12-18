@@ -808,6 +808,52 @@
   100% { background-position: -200% 0; }
 }
 
+.sp-catalogue-layout--readonly {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.sp-orders-supplier-filter {
+  min-width: 220px;
+}
+
+.sp-checkout-remarks {
+  margin-top: 0.75rem;
+}
+
+.sp-receive-inspection-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  border: 1px solid var(--color-default, #e1e8e6);
+  border-radius: 0.75rem;
+  padding: 0.875rem;
+  background: #fafcfb;
+}
+
+.sp-receive-inspection-row {
+  display: grid;
+  grid-template-columns: minmax(160px, 1.4fr) repeat(3, minmax(90px, 0.75fr)) minmax(180px, 1.5fr);
+  gap: 0.625rem;
+  align-items: start;
+}
+
+.sp-receipt-history-card {
+  padding: 1rem 1.125rem;
+}
+
+.sp-receipt-history-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.sp-receipt-history-line {
+  line-height: 1.4;
+}
+
 @media (max-width: 1180px) {
   .sp-catalogue-layout {
     grid-template-columns: minmax(0, 1fr);
@@ -826,6 +872,7 @@
   .sp-checkout-grid-2,
   .sp-totals-grid,
   .sp-receive-entity-strip,
+  .sp-receive-inspection-row,
   .sp-entity-card__fields--two-col {
     grid-template-columns: minmax(0, 1fr);
   }

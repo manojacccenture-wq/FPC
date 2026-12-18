@@ -1,6 +1,7 @@
 import { Navigate, type RouteObject } from 'react-router-dom';
 import { FpcAdminLayout } from '../layout/FpcAdminLayout';
 import { RoleGuard } from '../../../shared/guards/RoleGuard';
+import { PermissionGuard } from '../../../shared/guards/PermissionGuard';
 import { RouteErrorBoundary } from '../../../shared/components/RouteErrorBoundary';
 import { lazyWithRetry } from '../../../shared/utils/lazyWithRetry';
 
@@ -321,41 +322,56 @@ export const fpcAdminRoutes: RouteObject = {
     {
       path: 'procurement/input-catalogue',
       element: (
-        <RoleGuard allowedRoles={['FpcAdmin']} fallbackUrl="/fpc/dashboard">
+        <PermissionGuard
+          requiredPermissions={['supplier_procurement:view']}
+          fallbackUrl="/fpc/dashboard"
+        >
           <PurchaseCataloguePage />
-        </RoleGuard>
+        </PermissionGuard>
       ),
     },
     {
       path: 'procurement/input-catalogue/manage',
       element: (
-        <RoleGuard allowedRoles={['FpcAdmin']} fallbackUrl="/fpc/dashboard">
+        <PermissionGuard
+          requiredPermissions={['supplier_procurement:create']}
+          fallbackUrl="/fpc/procurement/input-catalogue"
+        >
           <ManageInputCataloguePage />
-        </RoleGuard>
+        </PermissionGuard>
       ),
     },
     {
       path: 'procurement/input-catalogue/checkout',
       element: (
-        <RoleGuard allowedRoles={['FpcAdmin']} fallbackUrl="/fpc/dashboard">
+        <PermissionGuard
+          requiredPermissions={['supplier_procurement:create']}
+          fallbackUrl="/fpc/procurement/input-catalogue"
+        >
           <PurchaseOrderCheckoutPage />
-        </RoleGuard>
+        </PermissionGuard>
       ),
     },
     {
       path: 'procurement/purchase-orders',
       element: (
-        <RoleGuard allowedRoles={['FpcAdmin']} fallbackUrl="/fpc/dashboard">
+        <PermissionGuard
+          requiredPermissions={['supplier_procurement:view']}
+          fallbackUrl="/fpc/dashboard"
+        >
           <PurchaseOrdersPage />
-        </RoleGuard>
+        </PermissionGuard>
       ),
     },
     {
       path: 'procurement/purchase-orders/:poId',
       element: (
-        <RoleGuard allowedRoles={['FpcAdmin']} fallbackUrl="/fpc/dashboard">
+        <PermissionGuard
+          requiredPermissions={['supplier_procurement:view']}
+          fallbackUrl="/fpc/dashboard"
+        >
           <PurchaseOrderDocumentPage />
-        </RoleGuard>
+        </PermissionGuard>
       ),
     },
     {

@@ -12,7 +12,10 @@ export interface PurchaseOrderTableProps {
   error?: string | null;
   onView: (order: PurchaseOrderListItemDto) => void;
   onReceive: (order: PurchaseOrderListItemDto) => void;
+  onCancel?: (order: PurchaseOrderListItemDto) => void;
   onCreate?: () => void;
+  canReceive?: boolean;
+  canCancel?: boolean;
 }
 
 export function PurchaseOrderTable({
@@ -21,7 +24,10 @@ export function PurchaseOrderTable({
   error,
   onView,
   onReceive,
+  onCancel,
   onCreate,
+  canReceive = true,
+  canCancel = false,
 }: PurchaseOrderTableProps) {
   const columns: TableColumn<PurchaseOrderListItemDto>[] = [
     {
@@ -84,18 +90,33 @@ export function PurchaseOrderTable({
       header: 'ACTIONS',
       align: 'right',
       cell: (order) => {
-        const canReceive =
+        const allowReceive =
+          canReceive &&
           order.status !== 'Received' &&
           order.status !== 'Cancelled' &&
           order.hasOutstanding;
+        const allowCancel =
+          canCancel &&
+          Boolean(onCancel) &&
+          (order.status === 'PendingDelivery' || order.status === 'PartiallyReceived');
         return (
           <div className="sp-table-actions">
             <Button type="button" variant="outline" size="sm" onClick={() => onView(order)}>
               View
             </Button>
-            {canReceive && (
+            {allowReceive && (
               <Button type="button" variant="primary" size="sm" onClick={() => onReceive(order)}>
                 Receive
+              </Button>
+            )}
+            {allowCancel && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => onCancel?.(order)}
+              >
+                Cancel
               </Button>
             )}
           </div>
