@@ -1,13 +1,17 @@
 import React from 'react';
 import { Alert, Button, Input, Modal, Select } from '../../../../shared/components';
-import type { FarmerDto } from '../../../../shared/api/endpoints/farmers.endpoints';
+import {
+  FarmerLookupSelect,
+  type FarmerLookupResultItem,
+} from '../../../farmers/components/lookup/FarmerLookupSelect';
+import type { EntityLookupOption } from '../../../../shared/types/entityLookup.types';
 import type { FarmerSurveySummaryDto } from '../../api/farmerSurveysApi';
 import { CREATE_SURVEY_KIND_OPTIONS } from '../../constants/surveySections';
 import type { CreateSurveyDraftModalState } from '../../types/surveyDirectory.types';
 
 export interface CreateSurveyDraftModalProps {
   modalState: CreateSurveyDraftModalState;
-  farmers: readonly FarmerDto[];
+  initialFarmerFallback?: EntityLookupOption<FarmerLookupResultItem> | null;
   approvedForSelectedFarmer: readonly FarmerSurveySummaryDto[];
   hasPrefillPreview: boolean;
   isCreating: boolean;
@@ -22,7 +26,7 @@ export interface CreateSurveyDraftModalProps {
 
 export const CreateSurveyDraftModal: React.FC<CreateSurveyDraftModalProps> = ({
   modalState,
-  farmers,
+  initialFarmerFallback = null,
   approvedForSelectedFarmer,
   hasPrefillPreview,
   isCreating,
@@ -51,18 +55,14 @@ export const CreateSurveyDraftModal: React.FC<CreateSurveyDraftModalProps> = ({
     }
   >
     <div className="space-y-4">
-      <Select
+      <FarmerLookupSelect
+        variant="directory"
         label="Select Farmer"
         required
         value={modalState.selectedFarmerId}
-        onChange={(e) => onSelectFarmer(e.target.value)}
-        options={[
-          { value: '', label: 'Select a registered farmer' },
-          ...farmers.map((f) => ({
-            value: f.id,
-            label: `${f.fullName} (${f.memberCode}) · ${f.village}`,
-          })),
-        ]}
+        selectedOptionFallback={initialFarmerFallback}
+        onChange={(farmerId) => onSelectFarmer(farmerId)}
+        placeholder="Select a registered farmer"
       />
       <Select
         label="Survey Kind"

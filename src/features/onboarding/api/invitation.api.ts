@@ -8,6 +8,7 @@ import type {
   FpcBusinessActivitiesFormData,
 } from '../types';
 import { offlineDb } from '../../../shared/offline/db';
+import { isDemoModeActive } from '../../home-tour/demo/demoMode';
 
 export interface DraftIdentifier {
   tokenOrId?: string | null;
@@ -32,6 +33,7 @@ export interface AllOnboardingDrafts {
  * as the primary persistent database.
  */
 async function persistDexieDraft(token: string, step: number, data: unknown): Promise<void> {
+  if (isDemoModeActive()) return;
   try {
     if (typeof window !== 'undefined' && window.indexedDB) {
       await offlineDb.formDrafts.put({
@@ -57,6 +59,9 @@ class InvitationApi {
    */
   public resolveDraftKey(identifier?: DraftIdentifierInput | null): string {
     if (!identifier) return '';
+    if (isDemoModeActive()) {
+      return typeof identifier === 'string' ? identifier.trim() : identifier.tokenOrId?.trim() || '';
+    }
     if (typeof window === 'undefined') {
       return typeof identifier === 'string' ? identifier : identifier.tokenOrId || '';
     }
@@ -139,6 +144,9 @@ class InvitationApi {
    */
   public getAllDrafts(identifier: DraftIdentifierInput): AllOnboardingDrafts {
     const token = this.resolveDraftKey(identifier);
+    if (isDemoModeActive()) {
+      return { step1: null, step2: null, step3: null, step4: null, step5: null, step6: null, step7: null };
+    }
     if (!token) {
       return {
         step1: null,
@@ -175,6 +183,7 @@ class InvitationApi {
    * Reads stored Step 1 details synchronously for zero useEffect render.
    */
   public getStepOneData(identifier: DraftIdentifierInput): Partial<FpcBasicDetailsFormData> | null {
+    if (isDemoModeActive()) return null;
     const token = this.resolveDraftKey(identifier);
     try {
       const raw = localStorage.getItem(`fpc_step1_${token}`);
@@ -194,11 +203,13 @@ class InvitationApi {
   ): Promise<{ success: boolean; nextStep: number; message: string }> {
     await new Promise((resolve) => setTimeout(resolve, 350));
 
-    try {
-      localStorage.setItem(`fpc_step1_${token}`, JSON.stringify(details));
-      persistDexieDraft(token, 1, details);
-    } catch {
-      // Storage unavailable
+    if (!isDemoModeActive()) {
+      try {
+        localStorage.setItem(`fpc_step1_${token}`, JSON.stringify(details));
+        persistDexieDraft(token, 1, details);
+      } catch {
+        // Storage unavailable
+      }
     }
 
     return {
@@ -212,6 +223,7 @@ class InvitationApi {
    * Reads stored Step 2 details synchronously for zero useEffect render.
    */
   public getStepTwoData(identifier: DraftIdentifierInput): Partial<FpcLegalRegistrationFormData> | null {
+    if (isDemoModeActive()) return null;
     const token = this.resolveDraftKey(identifier);
     try {
       const raw = localStorage.getItem(`fpc_step2_${token}`);
@@ -230,11 +242,13 @@ class InvitationApi {
   ): Promise<{ success: boolean; nextStep: number; message: string }> {
     await new Promise((resolve) => setTimeout(resolve, 350));
 
-    try {
-      localStorage.setItem(`fpc_step2_${token}`, JSON.stringify(details));
-      persistDexieDraft(token, 2, details);
-    } catch {
-      // Storage unavailable
+    if (!isDemoModeActive()) {
+      try {
+        localStorage.setItem(`fpc_step2_${token}`, JSON.stringify(details));
+        persistDexieDraft(token, 2, details);
+      } catch {
+        // Storage unavailable
+      }
     }
 
     return {
@@ -248,6 +262,7 @@ class InvitationApi {
    * Reads stored Step 3 details synchronously for zero useEffect render.
    */
   public getStepThreeData(identifier: DraftIdentifierInput): Partial<FpcFinancialInformationFormData> | null {
+    if (isDemoModeActive()) return null;
     const token = this.resolveDraftKey(identifier);
     try {
       const raw = localStorage.getItem(`fpc_step3_${token}`);
@@ -266,11 +281,13 @@ class InvitationApi {
   ): Promise<{ success: boolean; nextStep: number; message: string }> {
     await new Promise((resolve) => setTimeout(resolve, 350));
 
-    try {
-      localStorage.setItem(`fpc_step3_${token}`, JSON.stringify(details));
-      persistDexieDraft(token, 3, details);
-    } catch {
-      // Storage unavailable
+    if (!isDemoModeActive()) {
+      try {
+        localStorage.setItem(`fpc_step3_${token}`, JSON.stringify(details));
+        persistDexieDraft(token, 3, details);
+      } catch {
+        // Storage unavailable
+      }
     }
 
     return {
@@ -284,6 +301,7 @@ class InvitationApi {
    * Reads stored Step 4 details synchronously for zero useEffect render.
    */
   public getStepFourData(identifier: DraftIdentifierInput): Partial<FpcBoardOfDirectorsFormData> | null {
+    if (isDemoModeActive()) return null;
     const token = this.resolveDraftKey(identifier);
     try {
       const raw = localStorage.getItem(`fpc_step4_${token}`);
@@ -302,11 +320,13 @@ class InvitationApi {
   ): Promise<{ success: boolean; nextStep: number; message: string }> {
     await new Promise((resolve) => setTimeout(resolve, 350));
 
-    try {
-      localStorage.setItem(`fpc_step4_${token}`, JSON.stringify(details));
-      persistDexieDraft(token, 4, details);
-    } catch {
-      // Storage unavailable
+    if (!isDemoModeActive()) {
+      try {
+        localStorage.setItem(`fpc_step4_${token}`, JSON.stringify(details));
+        persistDexieDraft(token, 4, details);
+      } catch {
+        // Storage unavailable
+      }
     }
 
     return {
@@ -320,6 +340,7 @@ class InvitationApi {
    * Reads stored Step 5 details synchronously for zero useEffect render.
    */
   public getStepFiveData(identifier: DraftIdentifierInput): Partial<FpcLogoDocumentsFormData> | null {
+    if (isDemoModeActive()) return null;
     const token = this.resolveDraftKey(identifier);
     try {
       const raw = localStorage.getItem(`fpc_step5_${token}`);
@@ -338,11 +359,13 @@ class InvitationApi {
   ): Promise<{ success: boolean; nextStep: number; message: string }> {
     await new Promise((resolve) => setTimeout(resolve, 350));
 
-    try {
-      localStorage.setItem(`fpc_step5_${token}`, JSON.stringify(details));
-      persistDexieDraft(token, 5, details);
-    } catch {
-      // Storage unavailable
+    if (!isDemoModeActive()) {
+      try {
+        localStorage.setItem(`fpc_step5_${token}`, JSON.stringify(details));
+        persistDexieDraft(token, 5, details);
+      } catch {
+        // Storage unavailable
+      }
     }
 
     return {
@@ -356,6 +379,7 @@ class InvitationApi {
    * Reads stored Step 6 details synchronously for zero useEffect render.
    */
   public getStepSixData(identifier: DraftIdentifierInput): Partial<FpcAddressLocationFormData> | null {
+    if (isDemoModeActive()) return null;
     const token = this.resolveDraftKey(identifier);
     try {
       const raw = localStorage.getItem(`fpc_step6_${token}`);
@@ -374,11 +398,13 @@ class InvitationApi {
   ): Promise<{ success: boolean; nextStep: number; message: string }> {
     await new Promise((resolve) => setTimeout(resolve, 350));
 
-    try {
-      localStorage.setItem(`fpc_step6_${token}`, JSON.stringify(details));
-      persistDexieDraft(token, 6, details);
-    } catch {
-      // Storage unavailable
+    if (!isDemoModeActive()) {
+      try {
+        localStorage.setItem(`fpc_step6_${token}`, JSON.stringify(details));
+        persistDexieDraft(token, 6, details);
+      } catch {
+        // Storage unavailable
+      }
     }
 
     return {
@@ -392,6 +418,7 @@ class InvitationApi {
    * Reads stored Step 7 details synchronously for zero useEffect render.
    */
   public getStepSevenData(identifier: DraftIdentifierInput): Partial<FpcBusinessActivitiesFormData> | null {
+    if (isDemoModeActive()) return null;
     const token = this.resolveDraftKey(identifier);
     try {
       const raw = localStorage.getItem(`fpc_step7_${token}`);
@@ -410,11 +437,13 @@ class InvitationApi {
   ): Promise<{ success: boolean; nextStep: number; message: string }> {
     await new Promise((resolve) => setTimeout(resolve, 350));
 
-    try {
-      localStorage.setItem(`fpc_step7_${token}`, JSON.stringify(details));
-      persistDexieDraft(token, 7, details);
-    } catch {
-      // Storage unavailable
+    if (!isDemoModeActive()) {
+      try {
+        localStorage.setItem(`fpc_step7_${token}`, JSON.stringify(details));
+        persistDexieDraft(token, 7, details);
+      } catch {
+        // Storage unavailable
+      }
     }
 
     return {
@@ -432,10 +461,12 @@ class InvitationApi {
   ): Promise<{ success: boolean; message: string }> {
     await new Promise((resolve) => setTimeout(resolve, 500));
 
-    try {
-      localStorage.setItem(`fpc_completed_${token}`, 'true');
-    } catch {
-      // Storage unavailable
+    if (!isDemoModeActive()) {
+      try {
+        localStorage.setItem(`fpc_completed_${token}`, 'true');
+      } catch {
+        // Storage unavailable
+      }
     }
 
     return {
@@ -462,7 +493,7 @@ class InvitationApi {
       step7: null,
     };
 
-    if (typeof window === 'undefined' || !window.indexedDB) {
+    if (isDemoModeActive() || typeof window === 'undefined' || !window.indexedDB) {
       return result;
     }
 
@@ -602,7 +633,7 @@ class InvitationApi {
     identifier: DraftIdentifierInput,
     step: number
   ): Promise<Partial<T> | null> {
-    if (typeof window === 'undefined' || !window.indexedDB) {
+    if (isDemoModeActive() || typeof window === 'undefined' || !window.indexedDB) {
       return null;
     }
 
@@ -636,6 +667,7 @@ class InvitationApi {
    * Cleans up local draft storage upon successful registration completion to protect sensitive information.
    */
   public async clearOnboardingDraft(token: string): Promise<void> {
+    if (isDemoModeActive()) return;
     try {
       for (let step = 1; step <= 7; step++) {
         localStorage.removeItem(`fpc_step${step}_${token}`);

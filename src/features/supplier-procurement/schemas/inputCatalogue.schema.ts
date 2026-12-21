@@ -28,6 +28,9 @@ export const inputProductSchema = z.object({
     .min(1, 'Pack description is required.')
     .max(150, 'Pack description cannot exceed 150 characters.'),
   isActive: z.boolean(),
+  isBatchTracked: z.boolean(),
+  isExpiryTracked: z.boolean(),
+  isManufacturingDateTracked: z.boolean(),
 });
 
 export type InputProductFormValues = z.infer<typeof inputProductSchema>;
@@ -47,18 +50,3 @@ export const linkSupplierSchema = z.object({
 });
 
 export type LinkSupplierFormValues = z.infer<typeof linkSupplierSchema>;
-
-export const addBatchSchema = z.object({
-  supplierId: z.string().trim().optional().or(z.literal('')),
-  batchNumber: z
-    .string()
-    .trim()
-    .min(1, 'Batch number is required.')
-    .max(80, 'Batch number cannot exceed 80 characters.'),
-  expiryDate: z.string().trim().optional().or(z.literal('')),
-  availableQuantity: z
-    .number({ error: 'Available quantity must be a valid number.' })
-    .min(0, 'Available quantity cannot be negative.'),
-});
-
-export type AddBatchFormValues = z.infer<typeof addBatchSchema>;

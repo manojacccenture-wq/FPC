@@ -1,5 +1,10 @@
 import { Card, FormField, Input, Select, Textarea } from '../../../../shared/components';
-import type { SalesBuyerOptionDto, SalesOrderHeaderState } from '../../types/sales.types';
+import {
+  BuyerLookupSelect,
+  type BuyerLookupResultItem,
+} from '../../../business-partners/components/lookup/BuyerLookupSelect';
+import type { EntityLookupOption } from '../../../../shared/types/entityLookup.types';
+import type { SalesOrderHeaderState } from '../../types/sales.types';
 
 interface WarehouseOption {
   id: string;
@@ -9,7 +14,7 @@ interface WarehouseOption {
 
 interface SalesOrderDetailsCardProps {
   header: SalesOrderHeaderState;
-  buyers: SalesBuyerOptionDto[];
+  selectedBuyerFallback?: EntityLookupOption<BuyerLookupResultItem> | null;
   warehouses: WarehouseOption[];
   minDate: string;
   maxDate: string;
@@ -17,16 +22,18 @@ interface SalesOrderDetailsCardProps {
     key: K,
     value: SalesOrderHeaderState[K]
   ) => void;
+  onBuyerSelect: (buyerId: string, buyer: BuyerLookupResultItem | null) => void;
   onGodownSelect: (nextStoreId: string) => void;
 }
 
 export function SalesOrderDetailsCard({
   header,
-  buyers,
+  selectedBuyerFallback = null,
   warehouses,
   minDate,
   maxDate,
   onChange,
+  onBuyerSelect,
   onGodownSelect,
 }: SalesOrderDetailsCardProps) {
   return (
@@ -34,16 +41,12 @@ export function SalesOrderDetailsCard({
       <h2 className="text-base font-semibold text-primary">Sales order details</h2>
       <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
         <FormField label="Buyer" required>
-          <Select
+          <BuyerLookupSelect
+            variant="sales"
             value={header.buyerId}
-            onChange={(e) => onChange('buyerId', e.target.value)}
-            options={[
-              { value: '', label: 'Select registered buyer...' },
-              ...buyers.map((b) => ({
-                value: b.buyerId,
-                label: b.label,
-              })),
-            ]}
+            selectedOptionFallback={selectedBuyerFallback}
+            onChange={onBuyerSelect}
+            placeholder="Select registered buyer..."
           />
         </FormField>
 

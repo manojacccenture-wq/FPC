@@ -60,6 +60,9 @@ export function InputProductFormModal({
       unit: product?.unit ?? 'bag',
       packDescription: product?.packDescription ?? '',
       isActive: product?.isActive ?? true,
+      isBatchTracked: product?.isBatchTracked ?? true,
+      isExpiryTracked: product?.isExpiryTracked ?? false,
+      isManufacturingDateTracked: product?.isManufacturingDateTracked ?? false,
     }),
     [product]
   );
@@ -126,6 +129,9 @@ export function InputProductFormModal({
             unit: values.unit,
             packDescription: values.packDescription.trim(),
             isActive: values.isActive,
+            isBatchTracked: values.isBatchTracked,
+            isExpiryTracked: values.isExpiryTracked,
+            isManufacturingDateTracked: values.isManufacturingDateTracked,
           },
         }).unwrap();
         onSaved?.(`Updated input product "${values.name.trim()}".`);
@@ -136,6 +142,9 @@ export function InputProductFormModal({
           category: values.category,
           unit: values.unit,
           packDescription: values.packDescription.trim(),
+          isBatchTracked: values.isBatchTracked,
+          isExpiryTracked: values.isExpiryTracked,
+          isManufacturingDateTracked: values.isManufacturingDateTracked,
         }).unwrap();
         onSaved?.(`Created input product "${values.name.trim()}".`);
       }
@@ -224,6 +233,44 @@ export function InputProductFormModal({
             {...register('packDescription')}
           />
         </FormField>
+
+        <div className="rounded-lg border border-default p-3 space-y-2">
+          <div>
+            <p className="text-xs font-semibold text-primary">
+              Goods Receipt Tracking Configuration
+            </p>
+            <p className="text-[11px] text-secondary">
+              Controls which batch and date fields are required when receiving this product from suppliers.
+            </p>
+          </div>
+          <label className="flex items-center gap-2 text-sm text-primary cursor-pointer">
+            <input
+              type="checkbox"
+              className="h-4 w-4 rounded border-default"
+              disabled={isSubmitting}
+              {...register('isBatchTracked')}
+            />
+            <span>Track batch numbers on goods receipt</span>
+          </label>
+          <label className="flex items-center gap-2 text-sm text-primary cursor-pointer">
+            <input
+              type="checkbox"
+              className="h-4 w-4 rounded border-default"
+              disabled={isSubmitting}
+              {...register('isExpiryTracked')}
+            />
+            <span>Track expiry date on goods receipt</span>
+          </label>
+          <label className="flex items-center gap-2 text-sm text-primary cursor-pointer">
+            <input
+              type="checkbox"
+              className="h-4 w-4 rounded border-default"
+              disabled={isSubmitting}
+              {...register('isManufacturingDateTracked')}
+            />
+            <span>Track manufacturing date on goods receipt</span>
+          </label>
+        </div>
 
         {isEditing && (
           <label className="flex items-center gap-2 text-sm text-primary cursor-pointer">

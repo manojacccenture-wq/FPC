@@ -50,7 +50,7 @@ export const farmerPurchasesApi = baseApi.injectEndpoints({
           : undefined,
       }),
       transformResponse: (res: ApiResponse<PagedResult<FarmerCatalogueItemDto>>) => res.data,
-      keepUnusedDataFor: 0,
+      keepUnusedDataFor: 30,
       providesTags: (result) =>
         result
           ? [
@@ -88,9 +88,9 @@ export const farmerPurchasesApi = baseApi.injectEndpoints({
         ...(res ? [{ type: TAG_TYPES.FarmerSale, id: res.id } as const] : []),
         { type: TAG_TYPES.FarmerSale, id: 'LIST' },
         { type: TAG_TYPES.FarmerSale, id: 'CATALOGUE' },
+        { type: TAG_TYPES.FarmerSale, id: 'STORE_BATCHES' },
         TAG_TYPES.Stock,
         { type: TAG_TYPES.Farmer, id: 'FINANCE' },
-        { type: TAG_TYPES.FarmerLedger, id: 'LIST' },
         { type: TAG_TYPES.Catalog, id: 'INPUT_CATALOGUE' },
         ...(arg?.lines ?? []).map((line) => ({
           type: TAG_TYPES.FarmerSale,
@@ -156,9 +156,9 @@ export const farmerPurchasesApi = baseApi.injectEndpoints({
         { type: TAG_TYPES.FarmerSale, id },
         { type: TAG_TYPES.FarmerSale, id: 'LIST' },
         { type: TAG_TYPES.FarmerSale, id: 'CATALOGUE' },
+        { type: TAG_TYPES.FarmerSale, id: 'STORE_BATCHES' },
         TAG_TYPES.Stock,
         { type: TAG_TYPES.Farmer, id: 'FINANCE' },
-        { type: TAG_TYPES.FarmerLedger, id: 'LIST' },
         { type: TAG_TYPES.Catalog, id: 'INPUT_CATALOGUE' },
       ],
     }),

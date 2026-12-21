@@ -5,7 +5,6 @@ import type { PagedResult, PaginationParams } from '../../../shared/types/pagina
 import { toSortQueryParams } from '../../../shared/api/utils/urlBuilder';
 import { SUPPLIER_PROCUREMENT_ENDPOINTS } from '../../../shared/api/endpoints/supplierProcurement.endpoints';
 import type {
-  AddInputProductBatchRequest,
   CancelPurchaseOrderRequest,
   CartValidationResultDto,
   CatalogueFilterParams,
@@ -14,11 +13,11 @@ import type {
   CreateGoodsReceiptRequest,
   CreateInputProductRequest,
   CreatePurchaseOrderRequest,
+  EligibleSupplierDto,
   EligibleSupplierListDto,
   EligibleSuppliersRequest,
   GoodsReceiptDto,
   GoodsReceiptResultDto,
-  InputProductBatchDto,
   InputProductDto,
   InputProductSupplierDto,
   LinkInputProductSupplierRequest,
@@ -53,7 +52,7 @@ export const purchaseOrdersApi = baseApi.injectEndpoints({
           : undefined,
       }),
       transformResponse: (res: ApiResponse<PagedResult<CatalogueItemDto>>) => res.data,
-      keepUnusedDataFor: 0,
+      keepUnusedDataFor: 30,
       providesTags: (result) =>
         result
           ? [
@@ -69,7 +68,7 @@ export const purchaseOrdersApi = baseApi.injectEndpoints({
     getCatalogueProduct: builder.query<CatalogueProductDetailDto, string>({
       query: (productId) => SUPPLIER_PROCUREMENT_ENDPOINTS.CATALOGUE_PRODUCT(productId),
       transformResponse: (res: ApiResponse<CatalogueProductDetailDto>) => res.data,
-      keepUnusedDataFor: 0,
+      keepUnusedDataFor: 30,
       providesTags: (_res, _err, productId) => [
         { type: TAG_TYPES.Catalog, id: `INPUT-${productId}` },
       ],
@@ -100,6 +99,24 @@ export const purchaseOrdersApi = baseApi.injectEndpoints({
         body,
       }),
       transformResponse: (res: ApiResponse<EligibleSupplierListDto>) => res.data,
+      keepUnusedDataFor: 0,
+    }),
+
+    getEligibleSuppliersLookup: builder.query<
+      PagedResult<EligibleSupplierDto>,
+      { productIds: string[]; search?: string; pageNumber?: number; pageSize?: number }
+    >({
+      query: (body) => ({
+        url: SUPPLIER_PROCUREMENT_ENDPOINTS.ELIGIBLE_SUPPLIERS_LOOKUP,
+        method: 'POST',
+        body: {
+          productIds: body.productIds,
+          search: body.search || undefined,
+          pageNumber: body.pageNumber ?? 1,
+          pageSize: body.pageSize ?? 20,
+        },
+      }),
+      transformResponse: (res: ApiResponse<PagedResult<EligibleSupplierDto>>) => res.data,
       keepUnusedDataFor: 0,
     }),
 
@@ -238,6 +255,8 @@ export const purchaseOrdersApi = baseApi.injectEndpoints({
         { type: TAG_TYPES.PurchaseReceipt, id },
         TAG_TYPES.Stock,
         { type: TAG_TYPES.Catalog, id: 'INPUT_CATALOGUE' },
+        { type: TAG_TYPES.FarmerSale, id: 'CATALOGUE' },
+        { type: TAG_TYPES.FarmerSale, id: 'STORE_BATCHES' },
       ],
     }),
 
@@ -264,7 +283,7 @@ export const purchaseOrdersApi = baseApi.injectEndpoints({
           : undefined,
       }),
       transformResponse: (res: ApiResponse<PagedResult<InputProductDto>>) => res.data,
-      keepUnusedDataFor: 0,
+      keepUnusedDataFor: 30,
       providesTags: [{ type: TAG_TYPES.Catalog, id: 'INPUT_CATALOGUE' }],
     }),
 
@@ -313,36 +332,9 @@ export const purchaseOrdersApi = baseApi.injectEndpoints({
       ],
     }),
 
-    addInputProductBatch: builder.mutation<
-      InputProductBatchDto,
-      { productId: string; body: AddInputProductBatchRequest }
-    >({
-      query: ({ productId, body }) => ({
-        url: SUPPLIER_PROCUREMENT_ENDPOINTS.INPUT_PRODUCT_BATCHES(productId),
-        method: 'POST',
-        body,
-      }),
-      transformResponse: (res: ApiResponse<InputProductBatchDto>) => res.data,
-      invalidatesTags: [
-        { type: TAG_TYPES.Catalog, id: 'INPUT_CATALOGUE' },
-        { type: TAG_TYPES.PurchaseOrder, id: 'LIST' },
-      ],
-    }),
-
     removeInputProductSupplier: builder.mutation<void, { productId: string; linkId: string }>({
       query: ({ productId, linkId }) => ({
         url: SUPPLIER_PROCUREMENT_ENDPOINTS.INPUT_PRODUCT_SUPPLIER_BY_ID(productId, linkId),
-        method: 'DELETE',
-      }),
-      invalidatesTags: [
-        { type: TAG_TYPES.Catalog, id: 'INPUT_CATALOGUE' },
-        { type: TAG_TYPES.PurchaseOrder, id: 'LIST' },
-      ],
-    }),
-
-    removeInputProductBatch: builder.mutation<void, { productId: string; batchId: string }>({
-      query: ({ productId, batchId }) => ({
-        url: SUPPLIER_PROCUREMENT_ENDPOINTS.INPUT_PRODUCT_BATCH_BY_ID(productId, batchId),
         method: 'DELETE',
       }),
       invalidatesTags: [
@@ -359,6 +351,8 @@ export const {
   useValidateCartQuery,
   useGetNextPoNumberQuery,
   useGetEligibleSuppliersQuery,
+  useGetEligibleSuppliersLookupQuery,
+  useLazyGetEligibleSuppliersLookupQuery,
   usePreviewPurchaseOrderTaxQuery,
   useCreatePurchaseOrderMutation,
   useCancelPurchaseOrderMutation,
@@ -373,7 +367,5 @@ export const {
   useCreateInputProductMutation,
   useUpdateInputProductMutation,
   useLinkInputProductSupplierMutation,
-  useAddInputProductBatchMutation,
   useRemoveInputProductSupplierMutation,
-  useRemoveInputProductBatchMutation,
 } = purchaseOrdersApi;

@@ -77,7 +77,7 @@ export const SurveysPage: React.FC = () => {
 
   const {
     modalState,
-    farmers,
+    initialFarmerFallback,
     approvedForSelectedFarmer,
     prefillPreview,
     isCreating,
@@ -136,6 +136,7 @@ export const SurveysPage: React.FC = () => {
         <Button
           variant="primary"
           size="md"
+          data-tour="surveys-add-btn"
           leadingIcon={<Plus className="w-4 h-4" />}
           onClick={openCreateModal}
         >
@@ -149,7 +150,8 @@ export const SurveysPage: React.FC = () => {
         </Alert>
       )}
 
-      <SurveysTableCard
+      <div data-tour="surveys-table">
+        <SurveysTableCard
         filters={filters}
         onSearchChange={(search) => {
           setFilters((prev) => ({ ...prev, search }));
@@ -185,6 +187,7 @@ export const SurveysPage: React.FC = () => {
         onCreateAmendment={handleCreateAmendment}
         onDeleteDraft={(survey: FarmerSurveySummaryDto) => setDeleteTarget(survey)}
       />
+      </div>
 
       {compareVisible && compareResult && (
         <SurveyComparisonCard
@@ -198,7 +201,7 @@ export const SurveysPage: React.FC = () => {
 
       <CreateSurveyDraftModal
         modalState={modalState}
-        farmers={farmers}
+        initialFarmerFallback={initialFarmerFallback}
         approvedForSelectedFarmer={approvedForSelectedFarmer}
         hasPrefillPreview={Boolean(prefillPreview)}
         isCreating={isCreating}

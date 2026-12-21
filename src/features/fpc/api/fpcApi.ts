@@ -259,7 +259,7 @@ export const fpcApi = baseApi.injectEndpoints({
         url: FPC_ENDPOINTS.BY_ID(id),
         method: 'DELETE',
       }),
-      invalidatesTags: [TAG_TYPES.Fpc],
+      invalidatesTags: (_result, error) => (error ? [] : [TAG_TYPES.Fpc]),
     }),
 
     saveFpcDraft: builder.mutation<ApiResponse<FpcDetailsDto>, SaveFpcRegistrationDraftRequest>({
@@ -268,7 +268,8 @@ export const fpcApi = baseApi.injectEndpoints({
         method: 'PATCH',
         body,
       }),
-      invalidatesTags: (_result, _error, { id }) => [{ type: TAG_TYPES.Fpc, id }, TAG_TYPES.Fpc],
+      invalidatesTags: (result, error, { id }) =>
+        error || result?.success === false ? [] : [{ type: TAG_TYPES.Fpc, id }, TAG_TYPES.Fpc],
     }),
 
     submitFpcRegistration: builder.mutation<ApiResponse<FpcDetailsDto>, SubmitFpcRegistrationRequest>({
@@ -277,7 +278,8 @@ export const fpcApi = baseApi.injectEndpoints({
         method: 'POST',
         body,
       }),
-      invalidatesTags: (_result, _error, { id }) => [{ type: TAG_TYPES.Fpc, id }, TAG_TYPES.Fpc],
+      invalidatesTags: (result, error, { id }) =>
+        error || result?.success === false ? [] : [{ type: TAG_TYPES.Fpc, id }, TAG_TYPES.Fpc],
     }),
 
     approveFpc: builder.mutation<ApiResponse<FpcDetailsDto>, ApproveFpcRequest>({
@@ -286,7 +288,8 @@ export const fpcApi = baseApi.injectEndpoints({
         method: 'POST',
         body,
       }),
-      invalidatesTags: (_result, _error, { id }) => [{ type: TAG_TYPES.Fpc, id }, TAG_TYPES.Fpc],
+      invalidatesTags: (result, error, { id }) =>
+        error || result?.success === false ? [] : [{ type: TAG_TYPES.Fpc, id }, TAG_TYPES.Fpc],
     }),
 
     rejectFpc: builder.mutation<ApiResponse<FpcDetailsDto>, RejectFpcRequest>({
@@ -295,7 +298,8 @@ export const fpcApi = baseApi.injectEndpoints({
         method: 'POST',
         body,
       }),
-      invalidatesTags: (_result, _error, { id }) => [{ type: TAG_TYPES.Fpc, id }, TAG_TYPES.Fpc],
+      invalidatesTags: (result, error, { id }) =>
+        error || result?.success === false ? [] : [{ type: TAG_TYPES.Fpc, id }, TAG_TYPES.Fpc],
     }),
 
     uploadFpcDocument: builder.mutation<ApiResponse<UploadedFpcDocumentDto>, UploadFpcDocumentRequest>({
@@ -305,11 +309,10 @@ export const fpcApi = baseApi.injectEndpoints({
         body: formData,
         headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
       }),
-      invalidatesTags: (_result, _error, { fpcId }) => [
-        { type: TAG_TYPES.Fpc, id: fpcId },
-        TAG_TYPES.Fpc,
-        'Auth',
-      ],
+      invalidatesTags: (result, error, { fpcId }) =>
+        error || result?.success === false
+          ? []
+          : [{ type: TAG_TYPES.Fpc, id: fpcId }, TAG_TYPES.Fpc, 'Auth'],
     }),
 
     getFpcDocumentHistory: builder.query<
@@ -337,10 +340,8 @@ export const fpcApi = baseApi.injectEndpoints({
         body: formData,
         headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
       }),
-      invalidatesTags: (_result, _error, { fpcId }) => [
-        { type: TAG_TYPES.Fpc, id: fpcId },
-        TAG_TYPES.Fpc,
-      ],
+      invalidatesTags: (result, error, { fpcId }) =>
+        error || result?.success === false ? [] : [{ type: TAG_TYPES.Fpc, id: fpcId }, TAG_TYPES.Fpc],
     }),
 
     deleteFpcDocumentVersion: builder.mutation<
@@ -352,10 +353,8 @@ export const fpcApi = baseApi.injectEndpoints({
         method: 'DELETE',
         body: { reason },
       }),
-      invalidatesTags: (_result, _error, { fpcId }) => [
-        { type: TAG_TYPES.Fpc, id: fpcId },
-        TAG_TYPES.Fpc,
-      ],
+      invalidatesTags: (result, error, { fpcId }) =>
+        error || result?.success === false ? [] : [{ type: TAG_TYPES.Fpc, id: fpcId }, TAG_TYPES.Fpc],
     }),
 
     getFpcSharePolicy: builder.query<FpcSharePolicyDto, string>({
@@ -374,7 +373,8 @@ export const fpcApi = baseApi.injectEndpoints({
         body: { faceValuePerShare, maxSharesPerShareholder },
       }),
       transformResponse: (response: ApiResponse<FpcSharePolicyDto>) => response.data,
-      invalidatesTags: (_res, _err, { fpcId }) => [{ type: TAG_TYPES.Fpc, id: fpcId }, TAG_TYPES.Shareholder],
+      invalidatesTags: (_res, error, { fpcId }) =>
+        error ? [] : [{ type: TAG_TYPES.Fpc, id: fpcId }, TAG_TYPES.Shareholder],
     }),
   }),
   overrideExisting: false,

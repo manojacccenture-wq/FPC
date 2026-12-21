@@ -58,6 +58,8 @@ export interface FpcRegistrationFormProps {
   onFinalSubmit?: () => Promise<void> | void;
   onBackToLogin?: () => void;
   isSubmitting?: boolean;
+  /** True while an individual step draft save/upload request is in flight. */
+  isSaving?: boolean;
   // Readonly mode props
   fpcDetails?: FpcDetailsDto | null;
 }
@@ -85,6 +87,7 @@ export const FpcRegistrationForm = forwardRef<FpcRegistrationFormHandle, FpcRegi
   onFinalSubmit,
   onBackToLogin,
   isSubmitting = false,
+  isSaving = false,
   fpcDetails,
 }, ref) => {
   const isReadOnly = mode === 'readonly';
@@ -140,6 +143,7 @@ export const FpcRegistrationForm = forwardRef<FpcRegistrationFormHandle, FpcRegi
           onNextStep={() => onStepChange(2)}
           stepErrors={errorsByStep?.[1]}
           validationTarget={validationTarget}
+          isSaving={isSaving}
         />
       );
 
@@ -155,6 +159,7 @@ export const FpcRegistrationForm = forwardRef<FpcRegistrationFormHandle, FpcRegi
           onNextStep={() => onStepChange(3)}
           stepErrors={errorsByStep?.[2]}
           validationTarget={validationTarget}
+          isSaving={isSaving}
         />
       );
 
@@ -169,6 +174,7 @@ export const FpcRegistrationForm = forwardRef<FpcRegistrationFormHandle, FpcRegi
           onNextStep={() => onStepChange(4)}
           stepErrors={errorsByStep?.[3]}
           validationTarget={validationTarget}
+          isSaving={isSaving}
         />
       );
 
@@ -186,6 +192,7 @@ export const FpcRegistrationForm = forwardRef<FpcRegistrationFormHandle, FpcRegi
           invitationToken={invitation?.token}
           stepErrors={errorsByStep?.[4]}
           validationTarget={validationTarget}
+          isSaving={isSaving}
         />
       );
 
@@ -203,6 +210,7 @@ export const FpcRegistrationForm = forwardRef<FpcRegistrationFormHandle, FpcRegi
           storedDocuments={fpcDetails?.documents}
           stepErrors={errorsByStep?.[5]}
           validationTarget={validationTarget}
+          isSaving={isSaving}
         />
       );
 
@@ -221,6 +229,7 @@ export const FpcRegistrationForm = forwardRef<FpcRegistrationFormHandle, FpcRegi
           storedDocuments={fpcDetails?.documents}
           stepErrors={errorsByStep?.[6]}
           validationTarget={validationTarget}
+          isSaving={isSaving}
         />
       );
 
@@ -235,6 +244,7 @@ export const FpcRegistrationForm = forwardRef<FpcRegistrationFormHandle, FpcRegi
           onNextStep={() => onStepChange(8)}
           stepErrors={errorsByStep?.[7]}
           validationTarget={validationTarget}
+          isSaving={isSaving}
         />
       );
 
@@ -270,6 +280,7 @@ export const FpcRegistrationForm = forwardRef<FpcRegistrationFormHandle, FpcRegi
           onNextStep={() => onStepChange(2)}
           stepErrors={errorsByStep?.[1]}
           validationTarget={validationTarget}
+          isSaving={isSaving}
         />
       );
   }

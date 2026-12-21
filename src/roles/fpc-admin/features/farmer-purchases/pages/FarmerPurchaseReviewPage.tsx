@@ -9,7 +9,6 @@ import {
   TotalsCard,
 } from '../../../../../shared/components';
 import { useHasPermission } from '../../../../../shared/guards/permissions';
-import { useGetEligibleFarmersQuery } from '../../../../../features/procurement/api/procurementApi';
 import { useGetStoresQuery } from '../../../../../features/stores/api/storesApi';
 import { useFarmerCart } from '../../../../../features/farmer-purchases/hooks/useFarmerCart';
 import { useFarmerPurchaseReview } from '../../../../../features/farmer-purchases/hooks/useFarmerPurchaseReview';
@@ -34,7 +33,6 @@ export function FarmerPurchaseReviewPage() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [createFarmerPurchase, { isLoading: isCreating }] = useCreateFarmerPurchaseMutation();
 
-  const { data: eligibleFarmers = [] } = useGetEligibleFarmersQuery();
   const { data: storesPage } = useGetStoresQuery({
     pageNumber: 1,
     pageSize: 100,
@@ -84,15 +82,6 @@ export function FarmerPurchaseReviewPage() {
   const defaultStoreId = storeOptions[0]?.id ?? '';
   const review = useFarmerPurchaseReview(lines, cartFingerprintPart, defaultStoreId);
   const { form, updateForm, quote, effectiveStoreId } = review;
-
-  const farmerOptions = useMemo(
-    () =>
-      eligibleFarmers.map((farmer) => ({
-        id: farmer.id,
-        label: `${farmer.fullName} (${farmer.memberCode})${farmer.village ? ` · ${farmer.village}` : ''}`,
-      })),
-    [eligibleFarmers]
-  );
 
   const handleSubmit = async () => {
     if (!canCreate) return;
@@ -188,7 +177,6 @@ export function FarmerPurchaseReviewPage() {
           <IssueDetailsCard
             farmerId={form.farmerId}
             storeId={effectiveStoreId}
-            farmers={farmerOptions}
             stores={storeOptions}
             onFarmerChange={(farmerId) => updateForm({ farmerId })}
             onStoreChange={(storeId) => updateForm({ storeId })}

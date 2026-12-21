@@ -11,6 +11,8 @@ export interface SelectOption {
   value: string | number;
   label: string;
   disabled?: boolean;
+  description?: string;
+  badge?: string;
 }
 
 export interface SelectProps extends Omit<React.SelectHTMLAttributes<HTMLSelectElement>, 'size'> {
@@ -27,6 +29,7 @@ export interface SelectProps extends Omit<React.SelectHTMLAttributes<HTMLSelectE
   searchValue?: string;
   onSearchChange?: (value: string) => void;
   searchPlaceholder?: string;
+  searchHint?: string;
   onLoadMore?: () => void;
   hasMore?: boolean;
   isLoading?: boolean;
@@ -34,6 +37,13 @@ export interface SelectProps extends Omit<React.SelectHTMLAttributes<HTMLSelectE
   loadError?: string | null;
   onRetry?: () => void;
   emptyMessage?: string;
+  selectedOptionFallback?: SelectOption | null;
+  showLoadMoreButton?: boolean;
+  loadMoreLabel?: string;
+  allowSearchArrowNav?: boolean;
+  onOpenChange?: (isOpen: boolean) => void;
+  allowClear?: boolean;
+  clearLabel?: string;
 }
 
 const normalizeSelectError = (error: string | boolean | undefined): string | undefined =>
@@ -81,6 +91,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(({
   searchValue,
   onSearchChange,
   searchPlaceholder = 'Search...',
+  searchHint,
   onLoadMore,
   hasMore = false,
   isLoading = false,
@@ -88,6 +99,13 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(({
   loadError = null,
   onRetry,
   emptyMessage = 'No options available',
+  selectedOptionFallback = null,
+  showLoadMoreButton = false,
+  loadMoreLabel = 'Load more results',
+  allowSearchArrowNav = false,
+  onOpenChange,
+  allowClear = false,
+  clearLabel = 'Clear selection',
   value,
   defaultValue,
   onChange,
@@ -133,10 +151,21 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(({
 
   const selectedValue = isControlled ? value : internalValue;
 
-  // Find currently selected option
+  // Find currently selected option, falling back to cached/prefilled option when absent from current page
   const selectedOption = useMemo(() => {
-    return effectiveOptions.find(opt => String(opt.value) === String(selectedValue));
-  }, [effectiveOptions, selectedValue]);
+    const matched = effectiveOptions.find(opt => String(opt.value) === String(selectedValue));
+    if (matched) return matched;
+    if (
+      selectedOptionFallback &&
+      selectedValue !== '' &&
+      selectedValue !== null &&
+      selectedValue !== undefined &&
+      String(selectedOptionFallback.value) === String(selectedValue)
+    ) {
+      return selectedOptionFallback;
+    }
+    return undefined;
+  }, [effectiveOptions, selectedOptionFallback, selectedValue]);
 
   // Dropdown open/close, coordinates & keyboard navigation state
   const [isOpen, setIsOpen] = useState(false);
@@ -180,22 +209,30 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(({
     });
   }, []);
 
+  const isOpenRef = useRef(false);
+  isOpenRef.current = isOpen;
+
+  const setOpenState = useCallback((next: boolean) => {
+    if (isOpenRef.current === next) return;
+    isOpenRef.current = next;
+    setIsOpen(next);
+    onOpenChange?.(next);
+  }, [onOpenChange]);
+
   const toggleDropdown = useCallback(() => {
     if (disabled) return;
-    setIsOpen((prev) => {
-      const next = !prev;
-      if (next) {
-        updatePosition();
-        const curIdx = effectiveOptions.findIndex(opt => String(opt.value) === String(selectedValue));
-        const initIdx = curIdx >= 0 ? curIdx : 0;
-        setHighlightedIndex(initIdx);
-        requestAnimationFrame(() => {
-          optionRefs.current[initIdx]?.scrollIntoView({ block: 'nearest' });
-        });
-      }
-      return next;
-    });
-  }, [disabled, effectiveOptions, selectedValue, updatePosition]);
+    const next = !isOpenRef.current;
+    if (next) {
+      updatePosition();
+      const curIdx = effectiveOptions.findIndex(opt => String(opt.value) === String(selectedValue));
+      const initIdx = curIdx >= 0 ? curIdx : 0;
+      setHighlightedIndex(initIdx);
+      requestAnimationFrame(() => {
+        optionRefs.current[initIdx]?.scrollIntoView({ block: 'nearest' });
+      });
+    }
+    setOpenState(next);
+  }, [disabled, effectiveOptions, selectedValue, setOpenState, updatePosition]);
 
   // Callback ref on the listbox container for strictly local wheel & touch isolation (Zero useEffect)
   const listboxRefCallback = useCallback((node: HTMLDivElement | null) => {
@@ -292,7 +329,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(({
       const clickedListbox = listboxNodeRef.current?.contains(target);
 
       if (!clickedTrigger && !clickedListbox) {
-        setIsOpen(false);
+        setOpenState(false);
         if (onBlur && nativeSelectRef.current) {
           const blurEvent = new FocusEvent('blur', { bubbles: false });
           nativeSelectRef.current.dispatchEvent(blurEvent);
@@ -306,7 +343,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(({
       const rect = triggerRef.current.getBoundingClientRect();
       // If trigger has scrolled out of view, close dropdown
       if (rect.bottom < 0 || rect.top > window.innerHeight) {
-        setIsOpen(false);
+        setOpenState(false);
         return;
       }
       updatePosition();
@@ -321,7 +358,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(({
       window.removeEventListener('resize', handleScrollOrResize);
       window.removeEventListener('scroll', handleScrollOrResize, true);
     };
-  }, [isOpen, onBlur, updatePosition]);
+  }, [isOpen, onBlur, setOpenState, updatePosition]);
 
   // Handle option selection
   const handleSelect = (optValue: string | number) => {
@@ -330,7 +367,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(({
     if (!isControlled) {
       setInternalValue(optValue);
     }
-    setIsOpen(false);
+    setOpenState(false);
 
     const native = nativeSelectRef.current;
     if (native) {
@@ -364,7 +401,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(({
 
     if (e.key === 'Escape') {
       e.preventDefault();
-      setIsOpen(false);
+      setOpenState(false);
       triggerRef.current?.focus();
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
@@ -397,7 +434,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(({
         }
       }
     } else if (e.key === 'Tab') {
-      setIsOpen(false);
+      setOpenState(false);
     }
   };
 
@@ -425,6 +462,15 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(({
             {placeholder}
           </option>
         )}
+        {allowClear && (
+          <option value="">{clearLabel}</option>
+        )}
+        {selectedOptionFallback &&
+          !effectiveOptions.some((opt) => String(opt.value) === String(selectedOptionFallback.value)) && (
+            <option value={selectedOptionFallback.value} disabled={selectedOptionFallback.disabled}>
+              {selectedOptionFallback.label}
+            </option>
+          )}
         {effectiveOptions.map((opt) => (
           <option key={opt.value} value={opt.value} disabled={opt.disabled}>
             {opt.label}
@@ -517,17 +563,40 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(({
                 onKeyDown={(e) => {
                   if (e.key === 'Escape') {
                     e.stopPropagation();
-                    setIsOpen(false);
+                    setOpenState(false);
                     triggerRef.current?.focus();
                   } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                     e.stopPropagation();
+                    if (allowSearchArrowNav) {
+                      handleKeyDown(e);
+                    }
+                  } else if (allowSearchArrowNav && e.key === 'Enter' && highlightedIndex >= 0 && highlightedIndex < effectiveOptions.length) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const opt = effectiveOptions[highlightedIndex];
+                    if (opt && !opt.disabled) {
+                      handleSelect(opt.value);
+                    }
                   }
                 }}
                 placeholder={searchPlaceholder}
                 aria-label={searchPlaceholder}
                 className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs text-primary placeholder:text-neutral-400 focus:border-brand focus:bg-white focus:outline-none"
               />
+              {searchHint && (
+                <p className="entity-lookup-hint">{searchHint}</p>
+              )}
             </div>
+          )}
+
+          {allowClear && selectedValue !== '' && selectedValue !== null && selectedValue !== undefined && (
+            <button
+              type="button"
+              onClick={() => handleSelect('')}
+              className="entity-lookup-clear-btn"
+            >
+              {clearLabel}
+            </button>
           )}
 
           {isLoading && effectiveOptions.length === 0 ? (
@@ -565,7 +634,21 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(({
                     opt.disabled && "text-neutral-400 bg-transparent cursor-not-allowed opacity-50"
                   )}
                 >
-                  <span className="truncate">{opt.label}</span>
+                  {opt.description || opt.badge ? (
+                    <span className="entity-lookup-option-body">
+                      <span className="entity-lookup-option-title-row">
+                        <span className="truncate">{opt.label}</span>
+                        {opt.badge && (
+                          <span className="entity-lookup-option-badge">{opt.badge}</span>
+                        )}
+                      </span>
+                      {opt.description && (
+                        <span className="entity-lookup-option-description">{opt.description}</span>
+                      )}
+                    </span>
+                  ) : (
+                    <span className="truncate">{opt.label}</span>
+                  )}
                 </button>
               );
             })
@@ -575,6 +658,16 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(({
             <div className="px-4 py-2 text-xs text-neutral-500 text-center font-medium">
               Loading more...
             </div>
+          )}
+
+          {showLoadMoreButton && onLoadMore && hasMore && !isLoading && !isLoadingMore && !loadError && (
+            <button
+              type="button"
+              onClick={onLoadMore}
+              className="entity-lookup-load-more-btn"
+            >
+              {loadMoreLabel}
+            </button>
           )}
 
           {loadError && (

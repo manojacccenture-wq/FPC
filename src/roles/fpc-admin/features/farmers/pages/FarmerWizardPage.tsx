@@ -414,6 +414,7 @@ const FarmerWizardForm: React.FC<FarmerWizardFormProps> = ({
             />
           }
         >
+          <div data-tour="farmer-wizard-content">
           <FarmerRegistrationForm
             currentStep={currentStep}
             onStepChange={handleStepNavigate}
@@ -449,6 +450,7 @@ const FarmerWizardForm: React.FC<FarmerWizardFormProps> = ({
             sectionFocus={sectionFocus}
             onSectionFocusHandled={() => setSectionFocus(null)}
           />
+          </div>
         </WizardSectionCard>
       </div>
     </ValidationModeProvider>

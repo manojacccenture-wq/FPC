@@ -5,17 +5,15 @@ import { FormField } from '../../../shared/components/FormField';
 import { Input } from '../../../shared/components/Input';
 import { Select } from '../../../shared/components/Select';
 import { Alert } from '../../../shared/components/Alert';
-import { formatIndianCurrency, roundMoney } from '../../../shared/utils/money';
+import { hasAtMostDecimals } from '../../../shared/utils/money';
 import {
   formatRateUnit,
   toNormalizedKg,
   type QuantityUnit,
 } from '../../../shared/utils/units';
 import type { CatalogCommodityDto } from '../../onboarding/api/businessCatalogApi';
-import type {
-  CommodityTaxOptionDto,
-  EligibleWarehouseOptionDto,
-} from '../types/procurement.types';
+import { purchaseLineSchema } from '../schemas/producePurchase.schema';
+import type { EligibleWarehouseOptionDto } from '../types/procurement.types';
 
 export interface DraftPurchaseLine {
   clientId: string;
@@ -26,8 +24,6 @@ export interface DraftPurchaseLine {
   enteredQuantity: number;
   enteredUnit: QuantityUnit;
   unitRate: number;
-  gstRatePercent: number;
-  gstRateConfigured: boolean;
 }
 
 interface PurchaseLineModalProps {
@@ -35,9 +31,9 @@ interface PurchaseLineModalProps {
   onClose: () => void;
   onSave: (line: DraftPurchaseLine) => void;
   initialLine?: DraftPurchaseLine | null;
+  existingLines: ReadonlyArray<DraftPurchaseLine>;
   commodities: CatalogCommodityDto[];
   warehouses: EligibleWarehouseOptionDto[];
-  taxConfigs: CommodityTaxOptionDto[];
 }
 
 export function PurchaseLineModal({
@@ -45,9 +41,9 @@ export function PurchaseLineModal({
   onClose,
   onSave,
   initialLine,
+  existingLines,
   commodities,
   warehouses,
-  taxConfigs,
 }: PurchaseLineModalProps) {
   const [commodityId, setCommodityId] = useState(initialLine?.commodityId ?? '');
   const [storeId, setStoreId] = useState(initialLine?.storeId ?? (warehouses[0]?.id ?? ''));
@@ -59,16 +55,8 @@ export function PurchaseLineModal({
   const [error, setError] = useState<string | null>(null);
 
   const selectedCommodity = commodities.find((c) => c.id === commodityId);
-  const taxConfig = taxConfigs.find((t) => t.commodityId === commodityId);
-  const gstRatePercent = taxConfig?.isConfigured ? taxConfig.gstRatePercent : 0;
-  const gstRateConfigured = Boolean(taxConfig?.isConfigured);
-
-  const qtyNum = Number(enteredQuantity) || 0;
-  const rateNum = Number(unitRate) || 0;
-  const normalizedKg = toNormalizedKg(qtyNum, enteredUnit);
-  const taxableAmount = roundMoney(qtyNum * rateNum);
-  const gstAmount = roundMoney((taxableAmount * gstRatePercent) / 100);
-  const lineTotal = roundMoney(taxableAmount + gstAmount);
+  const qtyNum = Number(enteredQuantity);
+  const normalizedKg = Number.isFinite(qtyNum) && qtyNum > 0 ? toNormalizedKg(qtyNum, enteredUnit) : 0;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -83,26 +71,52 @@ export function PurchaseLineModal({
       setError('Please select a receiving warehouse godown.');
       return;
     }
-    if (qtyNum <= 0) {
-      setError('Quantity must be greater than zero.');
+
+    const trimmedQty = enteredQuantity.trim();
+    if (!trimmedQty || !hasAtMostDecimals(trimmedQty, 3)) {
+      setError('Quantity must be a valid positive number with at most 3 decimal places.');
       return;
     }
-    if (rateNum <= 0) {
-      setError('Unit rate must be greater than zero.');
+    const trimmedRate = unitRate.trim();
+    if (!trimmedRate || !hasAtMostDecimals(trimmedRate, 4)) {
+      setError('Unit rate must be a valid positive number with at most 4 decimal places.');
+      return;
+    }
+
+    const parsed = purchaseLineSchema.safeParse({
+      commodityId,
+      storeId: warehouse.id,
+      enteredQuantity: Number(trimmedQty),
+      enteredUnit,
+      unitRate: Number(trimmedRate),
+    });
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? 'Please check the entered produce line values.');
+      return;
+    }
+
+    const isDuplicate = existingLines.some(
+      (line) =>
+        line.clientId !== initialLine?.clientId &&
+        line.commodityId === parsed.data.commodityId &&
+        line.storeId === parsed.data.storeId
+    );
+    if (isDuplicate) {
+      setError(
+        'This commodity and receiving godown combination is already added. Edit the existing line instead.'
+      );
       return;
     }
 
     onSave({
       clientId: initialLine?.clientId ?? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      commodityId,
+      commodityId: parsed.data.commodityId,
       commodityName: selectedCommodity.displayName || selectedCommodity.exactName,
       storeId: warehouse.id,
       storeLabel: `${warehouse.storeName} · ${warehouse.storeCode}`,
-      enteredQuantity: qtyNum,
-      enteredUnit,
-      unitRate: rateNum,
-      gstRatePercent,
-      gstRateConfigured,
+      enteredQuantity: parsed.data.enteredQuantity,
+      enteredUnit: parsed.data.enteredUnit,
+      unitRate: parsed.data.unitRate,
     });
     onClose();
   };
@@ -146,7 +160,7 @@ export function PurchaseLineModal({
             />
           </FormField>
 
-          <FormField label="Quantity" required>
+          <FormField label="Quantity" required helperText="Up to 3 decimal places">
             <Input
               type="number"
               min="0.001"
@@ -171,6 +185,7 @@ export function PurchaseLineModal({
           <FormField
             label={`Unit rate (₹ / ${formatRateUnit(enteredUnit)})`}
             required
+            helperText="Up to 4 decimal places"
           >
             <Input
               type="number"
@@ -189,23 +204,9 @@ export function PurchaseLineModal({
                 {normalizedKg.toLocaleString('en-IN', { maximumFractionDigits: 3 })} kg
               </span>
             </div>
-            <div className="mt-1 flex items-center justify-between text-slate-600">
-              <span>GST ({gstRatePercent}%)</span>
-              <span className="font-medium text-slate-900">
-                {formatIndianCurrency(gstAmount)}
-              </span>
-            </div>
-            {commodityId && !gstRateConfigured && (
-              <p className="mt-1 text-xs text-amber-700">
-                No GST rate configured — 0% fallback applied.
-              </p>
-            )}
-            <div className="mt-2 flex items-center justify-between border-t border-slate-200 pt-2">
-              <span className="font-medium text-slate-700">Line total</span>
-              <span className="text-base font-semibold text-[#115E3B]">
-                {formatIndianCurrency(lineTotal)}
-              </span>
-            </div>
+            <p className="mt-2 text-xs text-slate-500">
+              Taxable amount, CGST/SGST/IGST, and totals are calculated by the server after adding this item to the entry table.
+            </p>
           </div>
         </div>
 

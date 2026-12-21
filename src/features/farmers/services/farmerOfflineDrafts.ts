@@ -1,4 +1,5 @@
 import { offlineDb } from '../../../shared/offline/db';
+import { isDemoModeActive } from '../../home-tour/demo/demoMode';
 
 const FORBIDDEN_OFFLINE_PII_KEYS = new Set([
   'aadhaarNumber',
@@ -39,6 +40,7 @@ export async function saveSafeOfflineFormDraft(
   formKey: string,
   payload: Record<string, unknown>
 ): Promise<void> {
+  if (isDemoModeActive()) return;
   try {
     await offlineDb.initialize();
     const sanitized = stripPiiForOfflineStorage(payload);
@@ -60,6 +62,7 @@ export async function loadSafeOfflineFormDraft(
   userId: string,
   formKey: string
 ): Promise<Record<string, unknown> | null> {
+  if (isDemoModeActive()) return null;
   try {
     await offlineDb.initialize();
     const entry = await offlineDb.formDrafts.get(`${fpcId}:${userId}:${formKey}`);
@@ -79,6 +82,7 @@ export async function clearSafeOfflineFormDraft(
   userId: string,
   formKey: string
 ): Promise<void> {
+  if (isDemoModeActive()) return;
   try {
     await offlineDb.initialize();
     await offlineDb.formDrafts.delete(`${fpcId}:${userId}:${formKey}`);

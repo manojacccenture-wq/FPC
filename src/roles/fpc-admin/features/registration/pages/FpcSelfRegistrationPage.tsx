@@ -14,6 +14,7 @@ import {
 } from '../../../../../features/onboarding/utils/fpcFormMapper';
 import { OnboardingStepper } from '../../../../../features/onboarding/components/OnboardingStepper';
 import { ValidationErrorSummary } from '../../../../../features/onboarding/components/ValidationErrorSummary';
+import { RegistrationErrorAlert } from '../../../../../features/onboarding/components/RegistrationErrorAlert';
 import {
   FpcRegistrationForm,
   type FpcRegistrationFormHandle,
@@ -24,13 +25,18 @@ import {
   validateCompleteRegistration,
   type RegistrationPendingFiles,
 } from '../../../../../features/onboarding/services/registrationValidationService';
+import {
+  formatRegistrationError,
+  type FormattedRegistrationError,
+} from '../../../../../features/onboarding/utils/registrationErrors';
 import type { StepValidationError, ValidationTarget } from '../../../../../features/onboarding/types';
 import { Button, Alert } from '../../../../../shared/components';
 import { UploadQueueList } from '../../../../../shared/components/UploadQueueList';
 import { ValidationModeToggle } from '../../../../../shared/components/ValidationModeToggle';
 import { usePageLoading } from '../../../../../shared/loading';
 import { createUploadItemId, useUploadQueue } from '../../../../../shared/hooks/useUploadQueue';
-import { resolveErrorMessage, ValidationModeProvider } from '../../../../../shared/forms';
+import { emitGlobalNotification } from '../../../../../shared/notifications/NotificationProvider';
+import { ValidationModeProvider } from '../../../../../shared/forms';
 import { selectValidationEnabled } from '../../../../../shared/slices/demoValidationSlice';
 import { VALIDATION_TOGGLE_ENABLED } from '../../../../../shared/config/env';
 import type { LogoDocumentsFileMap } from '../../../../../features/onboarding/components/FpcLogoDocumentsForm';
@@ -68,22 +74,33 @@ export const FpcSelfRegistrationPage: React.FC = () => {
   const { showPageLoading, withPageLoading } = usePageLoading();
   const uploadQueue = useUploadQueue();
   const saveAndExitInFlightRef = useRef(false);
+  const draftSaveInFlightRef = useRef(false);
   const finalSubmitInFlightRef = useRef(false);
+  const errorAlertRef = useRef<HTMLDivElement>(null);
   const uploadedStep4CacheRef = useRef(new WeakMap<File, UploadedPhotoRef>());
   const uploadedStep5CacheRef = useRef(new WeakMap<File, StepFiveUploadResult>());
   const step5IdempotencyCacheRef = useRef(new WeakMap<File, string>());
   const uploadedStep6PhotoCacheRef = useRef(new WeakMap<File, UploadedPhotoRef>());
 
-  const stepParam = Number(searchParams.get('step'));
+  const rawStepParam = searchParams.get('step');
+  const stepParam = Number(rawStepParam);
   const isValidStepParam = stepParam >= 1 && stepParam <= 8;
 
   const [activeStepOverride, setActiveStepOverride] = useState<number | null>(
     isValidStepParam ? stepParam : null
   );
+  const [lastUrlStep, setLastUrlStep] = useState<string | null>(rawStepParam);
+
+  // Follow external URL step changes (for example tour navigation) while allowing
+  // local step changes to render synchronously without waiting for router transitions.
+  if (rawStepParam !== lastUrlStep) {
+    setLastUrlStep(rawStepParam);
+    setActiveStepOverride(isValidStepParam ? stepParam : null);
+  }
 
   const completedStepsCount = fpcDetails?.completedStepsCount ?? 0;
 
-  // Active step priority: user override > URL search param > (completedStepsCount + 1) > 1
+  // Active step priority: local navigation override > URL search param > (completedStepsCount + 1) > 1
   const currentStep =
     activeStepOverride ??
     (isValidStepParam
@@ -107,10 +124,38 @@ export const FpcSelfRegistrationPage: React.FC = () => {
   const [unsavedStepDrafts, setUnsavedStepDrafts] = useState<Partial<RegistrationStepDrafts>>({});
   const [pendingFiles, setPendingFiles] = useState<RegistrationPendingFiles>({});
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [apiError, setApiError] = useState<FormattedRegistrationError | null>(null);
+  const [serverStepErrors, setServerStepErrors] = useState<StepValidationError[]>([]);
   const [submissionErrors, setSubmissionErrors] = useState<StepValidationError[]>([]);
   const [validationTarget, setValidationTarget] = useState<ValidationTarget | null>(null);
   const [savedLastModified, setSavedLastModified] = useState<string | null>(null);
+
+  const showRegistrationError = (
+    formatted: FormattedRegistrationError,
+    options: { notifyToast?: boolean } = {}
+  ) => {
+    setStatusMessage(null);
+    setApiError(formatted);
+    if ((options.notifyToast ?? formatted.shouldNotifyToast) && formatted.message) {
+      emitGlobalNotification(formatted.message, 'danger', formatted.title);
+    }
+    requestAnimationFrame(() => {
+      errorAlertRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+  };
+
+  const showLocalError = (message: string, title = 'Unable to Save Registration') => {
+    showRegistrationError(
+      {
+        title,
+        message,
+        category: 'business_rule',
+        status: null,
+        shouldNotifyToast: true,
+      },
+      { notifyToast: true }
+    );
+  };
 
   const currentLastModified = savedLastModified ?? fpcDetails?.lastModifiedAtUtc ?? undefined;
 
@@ -225,12 +270,36 @@ export const FpcSelfRegistrationPage: React.FC = () => {
     goToStep(targetStep);
   };
 
+  const effectiveErrorsByStep = useMemo(() => {
+    if (serverStepErrors.length === 0) return validationSummary.errorsByStep;
+    const merged: Record<number, StepValidationError[]> = { ...validationSummary.errorsByStep };
+    const grouped = new Map<number, StepValidationError[]>();
+    for (const err of serverStepErrors) {
+      const list = grouped.get(err.step) ?? [];
+      list.push(err);
+      grouped.set(err.step, list);
+    }
+    for (const [step, errs] of grouped.entries()) {
+      merged[step] = errs;
+    }
+    return merged;
+  }, [validationSummary.errorsByStep, serverStepErrors]);
+
   const navigateToValidationError = (err: StepValidationError) => {
     if (currentStep !== err.step) {
       captureActiveStepToMemory();
     }
     setValidationTarget({ nonce: Date.now() + Math.random(), error: err });
-    setErrorMessage(`Step ${err.step} (${err.stepTitle}): ${err.message}`);
+    showRegistrationError(
+      {
+        title: 'Validation Failed',
+        message: `Step ${err.step} (${err.stepTitle}): ${err.message}`,
+        category: 'validation',
+        status: 400,
+        shouldNotifyToast: false,
+      },
+      { notifyToast: false }
+    );
     goToStep(err.step);
   };
 
@@ -248,8 +317,10 @@ export const FpcSelfRegistrationPage: React.FC = () => {
     fpcDetails?.statusLabel === 'Active';
 
   const persistDraft = async (updatedDrafts: RegistrationStepDrafts, completedStepNumber: number): Promise<boolean> => {
-    if (!activeFpcId) return false;
-    setErrorMessage(null);
+    if (!activeFpcId || draftSaveInFlightRef.current) return false;
+    draftSaveInFlightRef.current = true;
+    setApiError(null);
+    setServerStepErrors((prev) => prev.filter((e) => e.step !== completedStepNumber));
     try {
       const response = await withPageLoading(
         () =>
@@ -262,7 +333,14 @@ export const FpcSelfRegistrationPage: React.FC = () => {
         { message: `Saving step ${completedStepNumber} of 8…` }
       );
 
-      if (response?.data?.lastModifiedAtUtc) {
+      if (!response || response.success === false) {
+        const failure = new Error(
+          response?.message || 'The server did not confirm that your registration step was saved.'
+        );
+        throw failure;
+      }
+
+      if (response.data?.lastModifiedAtUtc) {
         setSavedLastModified(response.data.lastModifiedAtUtc);
       }
       setStatusMessage(`Step ${completedStepNumber} progress saved successfully.`);
@@ -270,9 +348,24 @@ export const FpcSelfRegistrationPage: React.FC = () => {
       return true;
     } catch (err: unknown) {
       console.error('Failed to save draft to server', err);
-      const serverMsg = resolveErrorMessage(err, 'Failed to save progress to server.');
-      setErrorMessage(`Error saving Step ${completedStepNumber}: ${serverMsg}`);
+      // Lock the user on the current step even when the URL has no ?step= query parameter.
+      setActiveStepOverride(currentStep);
+
+      const formatted = formatRegistrationError(err, 'Failed to save progress to server.');
+      showRegistrationError(formatted);
+
+      const mappedErrors = mapServerErrorsToStepErrors(err, updatedDrafts);
+      const activeStepErrors = mappedErrors.filter((e) => e.step === currentStep);
+      if (activeStepErrors.length > 0) {
+        setServerStepErrors(activeStepErrors);
+        setValidationTarget({
+          nonce: Date.now() + Math.random(),
+          error: activeStepErrors[0],
+        });
+      }
       return false;
+    } finally {
+      draftSaveInFlightRef.current = false;
     }
   };
 
@@ -308,11 +401,11 @@ export const FpcSelfRegistrationPage: React.FC = () => {
     }
 
     if (!activeFpcId) {
-      setErrorMessage('Cannot upload director documents: No active FPC identifier resolved.');
+      showLocalError('Cannot upload director documents: No active FPC identifier resolved.');
       return null;
     }
 
-    setErrorMessage(null);
+    setApiError(null);
     const releasePageLoading = showPageLoading({
       message: 'Uploading director identity documents…',
     });
@@ -398,10 +491,13 @@ export const FpcSelfRegistrationPage: React.FC = () => {
           }
           uploadQueue.markUploaded(itemId);
         } catch (uploadErr: unknown) {
-          const apiMsg = resolveErrorMessage(uploadErr, `Failed to upload ${upload.field}.`);
+          const formatted = formatRegistrationError(uploadErr, `Failed to upload ${upload.field}.`);
 
-          uploadQueue.markFailed(itemId, apiMsg);
-          setErrorMessage(`Upload failed for ${upload.file.name}: ${apiMsg}`);
+          uploadQueue.markFailed(itemId, formatted.message);
+          showRegistrationError({
+            ...formatted,
+            message: `Upload failed for ${upload.file.name}: ${formatted.message}`,
+          });
           setUnsavedStepDrafts((prev) => ({
             ...prev,
             step4: { ...(values ?? {}), directors },
@@ -435,11 +531,11 @@ export const FpcSelfRegistrationPage: React.FC = () => {
     files: LogoDocumentsFileMap | undefined
   ) => {
     if (!activeFpcId) {
-      setErrorMessage('Cannot save documents: No active FPC identifier resolved.');
+      showLocalError('Cannot save documents: No active FPC identifier resolved.');
       return null;
     }
 
-    setErrorMessage(null);
+    setApiError(null);
     const releasePageLoading = showPageLoading({ message: 'Uploading company documents…' });
 
     try {
@@ -501,10 +597,13 @@ export const FpcSelfRegistrationPage: React.FC = () => {
       };
 
       if (result.error) {
-        const apiMsg = resolveErrorMessage(result.error, 'Failed to upload document.');
+        const formatted = formatRegistrationError(result.error, 'Failed to upload document.');
 
         setUnsavedStepDrafts((prev) => ({ ...prev, step5: updatedStep5 }));
-        setErrorMessage(`Upload failed for ${result.failedFileName || 'document'}: ${apiMsg}`);
+        showRegistrationError({
+          ...formatted,
+          message: `Upload failed for ${result.failedFileName || 'document'}: ${formatted.message}`,
+        });
         return null;
       }
 
@@ -537,7 +636,7 @@ export const FpcSelfRegistrationPage: React.FC = () => {
     }
 
     if (!activeFpcId) {
-      setErrorMessage('Cannot upload business location photograph: No active FPC identifier resolved.');
+      showLocalError('Cannot upload business location photograph: No active FPC identifier resolved.');
       return null;
     }
 
@@ -558,9 +657,12 @@ export const FpcSelfRegistrationPage: React.FC = () => {
         }
       );
     } catch (uploadErr: unknown) {
-      const apiMsg = resolveErrorMessage(uploadErr, 'Failed to upload business location photograph.');
+      const formatted = formatRegistrationError(uploadErr, 'Failed to upload business location photograph.');
 
-      setErrorMessage(`Upload failed for ${files.premisesPhoto.name}: ${apiMsg}`);
+      showRegistrationError({
+        ...formatted,
+        message: `Upload failed for ${files.premisesPhoto.name}: ${formatted.message}`,
+      });
       return null;
     }
   };
@@ -570,7 +672,7 @@ export const FpcSelfRegistrationPage: React.FC = () => {
     files?: AddressLocationFileMap
   ) => {
     if (!values) return;
-    setErrorMessage(null);
+    setApiError(null);
 
     const step6Data = await prepareStepSixDraftWithUpload(values as AddressLocationFormValues, files);
     if (!step6Data) return;
@@ -654,8 +756,9 @@ export const FpcSelfRegistrationPage: React.FC = () => {
     }
 
     setSubmissionErrors([]);
+    setServerStepErrors([]);
     setValidationTarget(null);
-    setErrorMessage(null);
+    setApiError(null);
     finalSubmitInFlightRef.current = true;
 
     try {
@@ -675,7 +778,7 @@ export const FpcSelfRegistrationPage: React.FC = () => {
       }
 
       // 3. Authoritative server-side submission gate
-      await withPageLoading(
+      const submitResponse = await withPageLoading(
         () =>
           submitFpcRegistration({
             id: activeFpcId,
@@ -683,6 +786,12 @@ export const FpcSelfRegistrationPage: React.FC = () => {
           }).unwrap(),
         { message: 'Submitting your registration…' }
       );
+
+      if (!submitResponse || submitResponse.success === false) {
+        throw new Error(
+          submitResponse?.message || 'The server did not confirm your registration submission.'
+        );
+      }
 
       navigate('/fpc/dashboard');
     } catch (err) {
@@ -692,8 +801,11 @@ export const FpcSelfRegistrationPage: React.FC = () => {
         setSubmissionErrors(serverStepErrors);
         navigateToValidationError(serverStepErrors[0]);
       } else {
-        setErrorMessage(
-          resolveErrorMessage(err, 'Registration submission failed. Please review your details and try again.')
+        showRegistrationError(
+          formatRegistrationError(
+            err,
+            'Registration submission failed. Please review your details and try again.'
+          )
         );
       }
     } finally {
@@ -724,7 +836,10 @@ export const FpcSelfRegistrationPage: React.FC = () => {
     <ValidationModeProvider>
       <div className="space-y-6">
         {/* Navigation header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 rounded-xl border border-[#E1E8E6] shadow-sm">
+        <div
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 rounded-xl border border-[#E1E8E6] shadow-sm"
+          data-tour="fpc-registration-header"
+        >
           <div className="flex items-center gap-3">
             <Button
               variant="ghost"
@@ -749,6 +864,7 @@ export const FpcSelfRegistrationPage: React.FC = () => {
               size="sm"
               onClick={handleSaveAndReturn}
               disabled={isSavingDraft}
+              data-tour="fpc-save-exit"
               className="flex items-center gap-1.5"
             >
               <Save className="w-4 h-4" />
@@ -769,10 +885,12 @@ export const FpcSelfRegistrationPage: React.FC = () => {
           </Alert>
         )}
 
-        {errorMessage && (
-          <Alert tone="danger" onClose={() => setErrorMessage(null)}>
-            <span>{errorMessage}</span>
-          </Alert>
+        {apiError && (
+          <RegistrationErrorAlert
+            ref={errorAlertRef}
+            error={apiError}
+            onClose={() => setApiError(null)}
+          />
         )}
 
         <ValidationErrorSummary
@@ -801,7 +919,10 @@ export const FpcSelfRegistrationPage: React.FC = () => {
         />
 
         {/* The Unified Reusable Registration Form */}
-        <div className="bg-white rounded-xl border border-[#E1E8E6] p-6 shadow-sm">
+        <div
+          className="bg-white rounded-xl border border-[#E1E8E6] p-6 shadow-sm"
+          data-tour={`fpc-step-${currentStep}`}
+        >
           <FpcRegistrationForm
             ref={formRef}
             mode={isSubmittedOrApproved ? 'readonly' : 'editable'}
@@ -810,7 +931,7 @@ export const FpcSelfRegistrationPage: React.FC = () => {
             drafts={drafts}
             pendingFiles={pendingFiles}
             stepStatuses={validationSummary.stepStatuses}
-            errorsByStep={validationSummary.errorsByStep}
+            errorsByStep={effectiveErrorsByStep}
             validationTarget={validationTarget}
             fpcDetails={fpcDetails}
             onStepOneSubmit={handleStepOneSubmit}
@@ -836,6 +957,7 @@ export const FpcSelfRegistrationPage: React.FC = () => {
             onStepSevenSubmit={handleStepSevenSubmit}
             onFinalSubmit={handleFinalSubmit}
             isSubmitting={isSubmittingFinal}
+            isSaving={isSavingDraft}
             onBackToLogin={() => navigate('/fpc/dashboard')}
           />
         </div>

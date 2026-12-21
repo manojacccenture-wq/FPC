@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { hasAtMostDecimals } from '../../../shared/utils/money';
 
 export const purchaseLineSchema = z.object({
   commodityId: z.string().uuid('Select a valid produce commodity.'),
@@ -7,7 +8,7 @@ export const purchaseLineSchema = z.object({
     .number()
     .positive('Quantity must be greater than zero.')
     .refine(
-      (n) => Math.round(n * 1000) === n * 1000,
+      (n) => hasAtMostDecimals(n, 3),
       'Quantity supports at most 3 decimal places.'
     ),
   enteredUnit: z.enum(['Kg', 'Quintal']),
@@ -15,7 +16,7 @@ export const purchaseLineSchema = z.object({
     .number()
     .positive('Unit rate must be greater than zero.')
     .refine(
-      (n) => Math.round(n * 10000) === n * 10000,
+      (n) => hasAtMostDecimals(n, 4),
       'Unit rate supports at most 4 decimal places.'
     ),
 });

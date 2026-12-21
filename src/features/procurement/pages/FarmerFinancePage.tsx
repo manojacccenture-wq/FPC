@@ -210,7 +210,7 @@ export function FarmerFinancePage() {
                   New Purchase
                 </Button>
               </Link>
-              <Button variant="outline" onClick={() => setCreateOpen(true)}>
+              <Button variant="outline" data-tour="farmer-new-withdrawal" onClick={() => setCreateOpen(true)}>
                 New withdrawal request
               </Button>
             </>
@@ -238,6 +238,7 @@ export function FarmerFinancePage() {
       tabs={
         <ProfileTabs<FinanceTab>
           ariaLabel="Farmer finance sections"
+          dataTourPrefix="farmer-finance"
           activeKey={tab}
           onChange={setTab}
           items={[

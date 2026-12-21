@@ -1,17 +1,23 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Alert, Button, PageHeader } from '../../../shared/components';
 import { getCurrentFinancialYearStart } from '../../../shared/utils/financialYear';
 import { useGetBusinessCatalogQuery } from '../../onboarding/api/businessCatalogApi';
+import { useGetFarmerDetailByIdQuery } from '../../farmers/api/farmersApi';
 import {
-  useGetCommodityTaxConfigsQuery,
-  useGetEligibleFarmersQuery,
   useGetEligibleWarehousesQuery,
+  usePreviewPurchaseVoucherTaxQuery,
   useSavePurchaseVoucherDraftMutation,
   useSubmitPurchaseVoucherMutation,
 } from '../api/procurementApi';
-import type { PurchaseVoucherDetailDto } from '../types/procurement.types';
-import { computeDraftTotals } from '../utils/purchaseTotals';
+import type {
+  EligibleFarmerOptionDto,
+  PreviewPurchaseVoucherTaxRequest,
+  PurchaseVoucherDetailDto,
+} from '../types/procurement.types';
+import type { FarmerLookupResultItem } from '../../farmers/components/lookup/FarmerLookupSelect';
+import type { EntityLookupOption } from '../../../shared/types/entityLookup.types';
+import { producePurchaseDraftSchema } from '../schemas/producePurchase.schema';
 import { ProcurementStepTabs } from '../components/ProcurementStepTabs';
 import { PurchaseLineModal, type DraftPurchaseLine } from '../components/PurchaseLineModal';
 import { PurchaseReceiptCard } from '../components/PurchaseReceiptCard';
@@ -52,10 +58,12 @@ export function ProducePurchasePage() {
   const [editingLine, setEditingLine] = useState<DraftPurchaseLine | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submittedVoucher, setSubmittedVoucher] = useState<PurchaseVoucherDetailDto | null>(null);
+  const [selectedFarmerState, setSelectedFarmerState] = useState<EligibleFarmerOptionDto | null>(null);
 
-  const { data: farmers = [] } = useGetEligibleFarmersQuery();
+  const { data: preselectedFarmerDetail } = useGetFarmerDetailByIdQuery(preselectedFarmerId, {
+    skip: !preselectedFarmerId || selectedFarmerState?.id === preselectedFarmerId,
+  });
   const { data: warehouses = [] } = useGetEligibleWarehousesQuery();
-  const { data: taxConfigs = [] } = useGetCommodityTaxConfigsQuery();
   const { data: businessCatalog } = useGetBusinessCatalogQuery();
   const commodities = useMemo(
     () =>
@@ -72,12 +80,81 @@ export function ProducePurchasePage() {
   const minDate = `${fyStart}-04-01`;
   const maxDate = getTodayIso();
 
-  const selectedFarmer = useMemo(
-    () => farmers.find((f) => f.id === draft.farmerId) ?? null,
-    [farmers, draft.farmerId]
-  );
+  const selectedFarmer = useMemo<EligibleFarmerOptionDto | null>(() => {
+    if (!draft.farmerId) return null;
+    if (selectedFarmerState?.id === draft.farmerId) return selectedFarmerState;
+    if (preselectedFarmerDetail?.id === draft.farmerId) {
+      return {
+        id: preselectedFarmerDetail.id,
+        memberCode: preselectedFarmerDetail.memberCode,
+        fullName: preselectedFarmerDetail.fullName,
+        village: preselectedFarmerDetail.village,
+      };
+    }
+    return null;
+  }, [draft.farmerId, preselectedFarmerDetail, selectedFarmerState]);
 
-  const totals = useMemo(() => computeDraftTotals(draft.lines), [draft.lines]);
+  const selectedFarmerFallback = useMemo<EntityLookupOption<FarmerLookupResultItem> | null>(() => {
+    if (!selectedFarmer) return null;
+    return {
+      value: selectedFarmer.id,
+      label: `${selectedFarmer.fullName} · ${selectedFarmer.memberCode}`,
+      description: selectedFarmer.village || undefined,
+      raw: selectedFarmer,
+    };
+  }, [selectedFarmer]);
+
+  // Build backend-authoritative GST preview request and debounce calls by 300ms.
+  const previewRequest = useMemo<{ key: string; body: PreviewPurchaseVoucherTaxRequest } | null>(() => {
+    if (!draft.farmerId || !draft.purchaseDate || draft.lines.length === 0) return null;
+    if (draft.purchaseDate < minDate || draft.purchaseDate > maxDate) return null;
+    const body: PreviewPurchaseVoucherTaxRequest = {
+      farmerId: draft.farmerId,
+      purchaseDate: draft.purchaseDate,
+      lines: draft.lines.map((l) => ({
+        commodityId: l.commodityId,
+        storeId: l.storeId,
+        enteredQuantity: l.enteredQuantity,
+        enteredUnit: l.enteredUnit,
+        unitRate: l.unitRate,
+      })),
+    };
+    return { key: JSON.stringify(body), body };
+  }, [draft.farmerId, draft.lines, draft.purchaseDate, maxDate, minDate]);
+
+  const [debouncedPreview, setDebouncedPreview] = useState<{
+    key: string;
+    body: PreviewPurchaseVoucherTaxRequest;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!previewRequest) return;
+    const timer = window.setTimeout(() => {
+      setDebouncedPreview(previewRequest);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [previewRequest]);
+
+  const {
+    data: taxPreviewData,
+    isFetching: isPreviewFetching,
+    error: taxPreviewQueryError,
+    refetch: refetchTaxPreview,
+  } = usePreviewPurchaseVoucherTaxQuery(debouncedPreview?.body as PreviewPurchaseVoucherTaxRequest, {
+    skip: !previewRequest || !debouncedPreview || step !== 'entry',
+  });
+
+  const isPreviewStale = Boolean(
+    previewRequest && (!debouncedPreview || previewRequest.key !== debouncedPreview.key)
+  );
+  const effectiveTaxPreview =
+    !previewRequest || isPreviewStale || isPreviewFetching ? null : (taxPreviewData ?? null);
+  const isPreviewLoading = Boolean(previewRequest && (isPreviewStale || isPreviewFetching));
+  const previewErrorMessage =
+    !isPreviewStale && !isPreviewFetching && taxPreviewQueryError
+      ? (taxPreviewQueryError as { data?: { message?: string } })?.data?.message ??
+        'Unable to calculate GST preview from server. Totals will be calculated on save.'
+      : null;
 
   const handleSaveLine = (saved: DraftPurchaseLine) => {
     setDraft((prev) => {
@@ -114,18 +191,40 @@ export function ProducePurchasePage() {
 
   const handleProceedToReview = async () => {
     setError(null);
-    if (!draft.farmerId) {
-      setError('Please select an approved, active registered farmer.');
-      return;
-    }
     if (!draft.purchaseDate || draft.purchaseDate < minDate || draft.purchaseDate > maxDate) {
       setError(`Purchase date must be between ${minDate} and ${maxDate} (current Indian FY).`);
       return;
     }
-    if (draft.lines.length === 0) {
-      setError('Add at least one produce line item before reviewing.');
+
+    const parsed = producePurchaseDraftSchema.safeParse({
+      farmerId: draft.farmerId,
+      purchaseDate: draft.purchaseDate,
+      paymentMethod: draft.paymentMethod,
+      lines: draft.lines.map((l) => ({
+        commodityId: l.commodityId,
+        storeId: l.storeId,
+        enteredQuantity: l.enteredQuantity,
+        enteredUnit: l.enteredUnit,
+        unitRate: l.unitRate,
+      })),
+    });
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? 'Please check the produce purchase details.');
       return;
     }
+
+    const seenPairs = new Set<string>();
+    for (const line of draft.lines) {
+      const pairKey = `${line.commodityId}|${line.storeId}`;
+      if (seenPairs.has(pairKey)) {
+        setError(
+          'Duplicate commodity and receiving godown combinations are not allowed. Update the existing line instead.'
+        );
+        return;
+      }
+      seenPairs.add(pairKey);
+    }
+
     try {
       const saved = await saveDraftPayload();
       setSubmittedVoucher(saved);
@@ -154,7 +253,7 @@ export function ProducePurchasePage() {
   };
 
   const hasSubmittedReceipt = Boolean(submittedVoucher && submittedVoucher.status !== 'Draft');
-  const canReview = Boolean(draft.farmerId && draft.lines.length > 0);
+  const canReview = Boolean(draft.farmerId && draft.lines.length > 0 && submittedVoucher);
   const isBusy = isSaving || isSubmitting;
 
   return (
@@ -172,7 +271,7 @@ export function ProducePurchasePage() {
           step === 'entry'
             ? 'Record received produce and choose how the farmer will be paid.'
             : step === 'review'
-              ? 'Verify the farmer, quantities and payment before sending for approval.'
+              ? 'Verify the server-calculated totals, quantities, and payment before submitting.'
               : 'Voucher reserved and submitted for approval.'
         }
         actions={
@@ -234,11 +333,29 @@ export function ProducePurchasePage() {
       {step === 'entry' && (
         <ProducePurchaseEntryStep
           draft={draft}
-          farmers={farmers}
+          selectedFarmerFallback={selectedFarmerFallback}
           minDate={minDate}
           maxDate={maxDate}
-          totals={totals}
+          taxPreview={effectiveTaxPreview}
+          isPreviewLoading={isPreviewLoading}
+          previewError={previewErrorMessage}
+          onRetryPreview={() => {
+            if (debouncedPreview) void refetchTaxPreview();
+          }}
           onUpdateDraft={updateDraft}
+          onSelectFarmer={(farmerId, farmer) => {
+            updateDraft('farmerId', farmerId);
+            setSelectedFarmerState(
+              farmer
+                ? {
+                    id: farmer.id,
+                    memberCode: farmer.memberCode,
+                    fullName: farmer.fullName,
+                    village: farmer.village,
+                  }
+                : null
+            );
+          }}
           onAddItem={() => {
             setEditingLine(null);
             setLineModalOpen(true);
@@ -251,12 +368,10 @@ export function ProducePurchasePage() {
         />
       )}
 
-      {step === 'review' && (
+      {step === 'review' && submittedVoucher && (
         <ProducePurchaseReviewStep
           selectedFarmer={selectedFarmer}
-          lines={draft.lines}
-          paymentMethod={draft.paymentMethod}
-          totals={totals}
+          voucher={submittedVoucher}
         />
       )}
 
@@ -273,9 +388,9 @@ export function ProducePurchasePage() {
         }}
         onSave={handleSaveLine}
         initialLine={editingLine}
+        existingLines={draft.lines}
         commodities={commodities}
         warehouses={warehouses}
-        taxConfigs={taxConfigs}
       />
     </div>
   );

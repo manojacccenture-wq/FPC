@@ -209,7 +209,12 @@ function mapStep3Selector(path: (string | number | symbol)[]): string {
     return `#income-organization-${idx}`;
   }
   if (path[0] === 'turnoverHistory' && typeof path[1] === 'number') {
-    return `#fpc-turnover-${path[1]}`;
+    const idx = path[1];
+    const sub = String(path[2] ?? '');
+    if (sub === 'financialYear') return `#fpc-turnover-fy-${idx}`;
+    if (sub === 'startDate') return `#fpc-turnover-start-${idx}`;
+    if (sub === 'endDate') return `#fpc-turnover-end-${idx}`;
+    return `#fpc-turnover-${idx}`;
   }
   return STEP3_SELECTOR_MAP[String(path[0] ?? '')] || '#fpc-auth-capital';
 }
@@ -649,11 +654,36 @@ export function mapServerErrorsToStepErrors(
   error: unknown,
   drafts: RegistrationStepDrafts
 ): StepValidationError[] {
-  const { problem } = extractProblemDetails(error);
+  const { problem, status } = extractProblemDetails(error);
   const rawErrors = problem?.errors;
-  if (!rawErrors) return [];
-
   const mapped: StepValidationError[] = [];
+
+  if (!rawErrors || Object.keys(rawErrors).length === 0) {
+    const detailText = (problem?.detail ?? '').trim();
+    const lowerDetail = detailText.toLowerCase();
+    const effectiveStatus = problem?.status ?? status;
+    if (effectiveStatus === 409 && lowerDetail.includes('cin') && lowerDetail.includes('already registered')) {
+      mapped.push({
+        step: 1,
+        stepTitle: REGISTRATION_STEP_TITLES[1],
+        field: 'cin',
+        selector: '#fpc-cin',
+        message:
+          'The CIN entered is already registered to another FPC. Please verify the CIN or contact the administrator if you believe this is incorrect.',
+      });
+    } else if (effectiveStatus === 409 && lowerDetail.includes('pan') && lowerDetail.includes('already registered')) {
+      mapped.push({
+        step: 2,
+        stepTitle: REGISTRATION_STEP_TITLES[2],
+        field: 'companyPan',
+        selector: '#fpc-company-pan',
+        message:
+          'The Company PAN entered is already registered to another FPC. Please verify the PAN or contact the administrator if you believe this is incorrect.',
+      });
+    }
+    return mapped;
+  }
+
   const directors = drafts.step4?.directors ?? [];
 
   for (const [rawKey, messages] of Object.entries(rawErrors)) {
@@ -769,6 +799,38 @@ export function mapServerErrorsToStepErrors(
         stepTitle: REGISTRATION_STEP_TITLES[3],
         field: 'bankAccounts.0.accountNumber',
         selector: '#bank-account-0',
+        message,
+      });
+    } else if (lower === 'cin') {
+      mapped.push({
+        step: 1,
+        stepTitle: REGISTRATION_STEP_TITLES[1],
+        field: 'cin',
+        selector: '#fpc-cin',
+        message,
+      });
+    } else if (lower === 'legalname' || lower === 'name') {
+      mapped.push({
+        step: 1,
+        stepTitle: REGISTRATION_STEP_TITLES[1],
+        field: 'legalName',
+        selector: '#fpc-legal-name',
+        message,
+      });
+    } else if (lower === 'companypan' || lower === 'pan') {
+      mapped.push({
+        step: 2,
+        stepTitle: REGISTRATION_STEP_TITLES[2],
+        field: 'companyPan',
+        selector: '#fpc-company-pan',
+        message,
+      });
+    } else if (lower === 'gstin') {
+      mapped.push({
+        step: 2,
+        stepTitle: REGISTRATION_STEP_TITLES[2],
+        field: 'gstin',
+        selector: '#fpc-gstin',
         message,
       });
     }

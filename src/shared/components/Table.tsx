@@ -24,6 +24,8 @@ export interface TableColumn<T> {
   headerClassName?: string;
   /** Escape hatch merged after the defaults, for genuinely column-specific styling. */
   cellClassName?: string;
+  /** Stops cell clicks (including padding around interactive controls) from bubbling to `onRowClick`. */
+  stopRowClickPropagation?: boolean;
 }
 
 export interface TableProps<T> {
@@ -38,6 +40,8 @@ export interface TableProps<T> {
   emptyState?: ReactNode;
 
   onRowClick?: (row: T) => void;
+  /** Optional predicate restricting which rows respond to `onRowClick` and receive pointer cursor styling. */
+  isRowClickable?: (row: T) => boolean;
   rowClassName?: string | ((row: T) => string);
 
   /** Table chrome. */
@@ -70,6 +74,7 @@ export function Table<T>({
   error,
   emptyState,
   onRowClick,
+  isRowClickable,
   rowClassName,
   className,
   containerClassName,
@@ -137,33 +142,43 @@ export function Table<T>({
           <tbody className="divide-y divide-default text-primary">
             {stateRow !== null
               ? stateRow
-              : data.map((row, rowIndex) => (
-                  <tr
-                    key={getRowKey(row, rowIndex)}
-                    onClick={onRowClick ? () => onRowClick(row) : undefined}
-                    className={cn(
-                      onRowClick && 'cursor-pointer',
-                      'hover:bg-neutral-50/60 transition-colors',
-                      typeof rowClassName === 'function'
-                        ? rowClassName(row)
-                        : rowClassName
-                    )}
-                  >
-                    {columns.map((column) => (
-                      <td
-                        key={column.id}
-                        className={cn(
-                          'table-td-padding whitespace-nowrap',
-                          toneClasses[column.tone ?? 'primary'],
-                          column.align && alignClasses[column.align],
-                          column.cellClassName
-                        )}
-                      >
-                        {column.cell(row, rowIndex)}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
+              : data.map((row, rowIndex) => {
+                  const rowIsClickable = Boolean(
+                    onRowClick && (isRowClickable ? isRowClickable(row) : true)
+                  );
+                  return (
+                    <tr
+                      key={getRowKey(row, rowIndex)}
+                      onClick={rowIsClickable ? () => onRowClick!(row) : undefined}
+                      className={cn(
+                        rowIsClickable && 'cursor-pointer',
+                        'hover:bg-neutral-50/60 transition-colors',
+                        typeof rowClassName === 'function'
+                          ? rowClassName(row)
+                          : rowClassName
+                      )}
+                    >
+                      {columns.map((column) => (
+                        <td
+                          key={column.id}
+                          onClick={
+                            column.stopRowClickPropagation
+                              ? (event) => event.stopPropagation()
+                              : undefined
+                          }
+                          className={cn(
+                            'table-td-padding whitespace-nowrap',
+                            toneClasses[column.tone ?? 'primary'],
+                            column.align && alignClasses[column.align],
+                            column.cellClassName
+                          )}
+                        >
+                          {column.cell(row, rowIndex)}
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
           </tbody>
         </table>
       </div>

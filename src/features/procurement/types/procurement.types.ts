@@ -21,6 +21,47 @@ export interface SavePurchaseVoucherDraftRequest {
   lines: PurchaseVoucherLineInput[];
 }
 
+export interface PreviewPurchaseVoucherTaxRequest {
+  farmerId: string;
+  purchaseDate: string; // YYYY-MM-DD
+  lines: PurchaseVoucherLineInput[];
+}
+
+export interface PurchaseVoucherTaxPreviewLineDto {
+  lineNumber: number;
+  commodityId: string;
+  commodityName: string;
+  storeId: string;
+  storeCode: string;
+  storeName: string;
+  enteredQuantity: number;
+  enteredUnit: QuantityUnit;
+  normalizedQuantityKg: number;
+  unitRate: number;
+  taxableAmount: number;
+  gstRatePercent: number;
+  gstRateConfigured: boolean;
+  cgstRatePercent: number;
+  cgstAmount: number;
+  sgstRatePercent: number;
+  sgstAmount: number;
+  igstRatePercent: number;
+  igstAmount: number;
+  gstAmount: number;
+  lineTotalAmount: number;
+}
+
+export interface PurchaseVoucherTaxPreviewDto {
+  supplyType: 'IntraState' | 'InterState';
+  hasUnconfiguredTax: boolean;
+  subtotalAmount: number;
+  totalGstAmount: number;
+  grandTotalAmount: number;
+  amountInWords: string;
+  totalQuantityKg: number;
+  lines: PurchaseVoucherTaxPreviewLineDto[];
+}
+
 export interface RejectPurchaseVoucherRequest {
   reason: string;
 }
@@ -64,6 +105,12 @@ export interface PurchaseVoucherLineDto {
   gstAmount: number;
   lineTotalAmount: number;
   commodityCategory?: string | null;
+  cgstRatePercent?: number;
+  cgstAmount?: number;
+  sgstRatePercent?: number;
+  sgstAmount?: number;
+  igstRatePercent?: number;
+  igstAmount?: number;
 }
 
 export interface PurchaseSettlementDto {
@@ -130,6 +177,7 @@ export interface PurchaseVoucherDetailDto {
   fpcAddress?: string | null;
   fpcEmail?: string | null;
   fpcPhone?: string | null;
+  supplyType?: 'IntraState' | 'InterState' | null;
 }
 
 export interface EligibleFarmerOptionDto {

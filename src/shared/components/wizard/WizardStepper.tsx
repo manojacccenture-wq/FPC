@@ -92,6 +92,8 @@ export const WizardStepper: React.FC<WizardStepperProps> = ({
                   variant={isActive ? 'primary' : isCompleted ? 'secondary' : 'ghost'}
                   size="xs"
                   disabled={disabled}
+                  data-tour={`wizard-step-${step.number}`}
+                  aria-current={isActive ? 'step' : undefined}
                   onClick={() => onStepClick?.(step.number)}
                   title={
                     isActive

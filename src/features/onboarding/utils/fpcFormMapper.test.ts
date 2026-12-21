@@ -29,3 +29,52 @@ describe('mapFpcToRegistrationDrafts ROC office', () => {
     ).toBe('');
   });
 });
+
+describe('mapFpcToRegistrationDrafts faceValuePerShare', () => {
+  it('defaults to 10 for a new registration with no saved value', () => {
+    expect(mapFpcToRegistrationDrafts(null, null, null).step3?.faceValuePerShare).toBe('10');
+  });
+
+  it('defaults to 10 when saved JSON and local draft are empty or blank', () => {
+    const fpcDetails = {
+      registrationDataJson: JSON.stringify({
+        step3: { faceValuePerShare: '   ' },
+      }),
+    } as unknown as FpcDetailsDto;
+
+    expect(
+      mapFpcToRegistrationDrafts(fpcDetails, null, {
+        step3: { faceValuePerShare: '' },
+      }).step3?.faceValuePerShare
+    ).toBe('10');
+  });
+
+  it('preserves the saved value from registration JSON over local draft and entity field', () => {
+    const fpcDetails = {
+      faceValuePerShare: 50,
+      registrationDataJson: JSON.stringify({
+        step3: { faceValuePerShare: '25' },
+      }),
+    } as unknown as FpcDetailsDto;
+
+    expect(
+      mapFpcToRegistrationDrafts(fpcDetails, null, {
+        step3: { faceValuePerShare: '100' },
+      }).step3?.faceValuePerShare
+    ).toBe('25');
+  });
+
+  it('uses a non-empty local draft value when registration JSON has no face value', () => {
+    expect(
+      mapFpcToRegistrationDrafts(null, null, {
+        step3: { faceValuePerShare: '100' },
+      }).step3?.faceValuePerShare
+    ).toBe('100');
+  });
+
+  it('falls back to fpcDetails.faceValuePerShare when JSON and draft have no value', () => {
+    const fpcDetails = { faceValuePerShare: 20 } as unknown as FpcDetailsDto;
+
+    expect(mapFpcToRegistrationDrafts(fpcDetails).step3?.faceValuePerShare).toBe('20');
+  });
+});

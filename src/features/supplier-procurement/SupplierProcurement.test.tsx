@@ -29,10 +29,10 @@ import type {
 import { computeLineTaxBreakdown } from '../../shared/utils/tax';
 import { taxConfigSchema } from '../../roles/tsf-admin/features/catalog/schemas/taxConfig.schema';
 import {
-  addBatchSchema,
   inputProductSchema,
   linkSupplierSchema,
 } from './schemas/inputCatalogue.schema';
+import { BatchReceiptLineCard } from './components/receipt/BatchReceiptLineCard';
 import {
   buildStablePayloadFingerprint,
   clearScopedIdempotencyKey,
@@ -83,17 +83,17 @@ const makeOrder = (overrides: Partial<PurchaseOrderListItemDto> = {}): PurchaseO
 });
 
 describe('supplier procurement cart and calculations', () => {
-  it('adds items, clamps quantity to available stock, and clears cart', () => {
+  it('adds items, increments without pre-PO stock cap, and clears cart', () => {
     let state = cartReducer(undefined, { type: 'init' });
-    state = cartReducer(state, addCartItem(makeItem({ quantity: 1 })));
+    state = cartReducer(state, addCartItem(makeItem({ availableQuantity: 0, quantity: 1 })));
     expect(state.items).toHaveLength(1);
     expect(state.items[0].quantity).toBe(1);
 
-    state = cartReducer(state, addCartItem(makeItem({ quantity: 50 })));
-    expect(state.items[0].quantity).toBe(10);
+    state = cartReducer(state, addCartItem(makeItem({ availableQuantity: 0, quantity: 50 })));
+    expect(state.items[0].quantity).toBe(51);
 
     state = cartReducer(state, incrementCartItem('p1'));
-    expect(state.items[0].quantity).toBe(10);
+    expect(state.items[0].quantity).toBe(52);
 
     state = cartReducer(state, setCartItemQuantity({ productId: 'p1', quantity: 4 }));
     expect(state.items[0].quantity).toBe(4);
@@ -192,6 +192,41 @@ describe('supplier procurement shared components', () => {
     expect(onAdd).toHaveBeenCalledTimes(1);
   });
 
+  it('allows ordering on ProductCard when orderWithoutStockCap is true even with 0 pre-PO stock', () => {
+    const onAdd = vi.fn();
+    render(
+      <ProductCard
+        orderWithoutStockCap
+        product={{
+          productId: 'p2',
+          name: 'Urea 45kg',
+          category: 'Fertiliser',
+          packDescription: '45 kg Bag',
+          unit: 'bag',
+          unitPrice: 266,
+          gstPercentage: 5,
+          gstConfigured: true,
+          availableQuantity: 0,
+          supplierName: 'Utkal Agro',
+          isBatchTracked: true,
+        }}
+        categoryLabel="Fertiliser"
+        gstLabel="CGST 2.5% + SGST 2.5%"
+        quantityInCart={0}
+        onAdd={onAdd}
+        onIncrement={vi.fn()}
+        onDecrement={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('Batch on receipt')).toBeInTheDocument();
+    expect(screen.queryByText(/Exp:/i)).not.toBeInTheDocument();
+    const addBtn = screen.getByRole('button', { name: '+ Add' });
+    expect(addBtn).not.toBeDisabled();
+    fireEvent.click(addBtn);
+    expect(onAdd).toHaveBeenCalledTimes(1);
+  });
+
   it('renders list orders with Receive only when outstanding exists', () => {
     const onReceive = vi.fn();
     render(
@@ -267,7 +302,8 @@ describe('supplier procurement schemas and receipt model', () => {
     expect(valid.success).toBe(true);
   });
 
-  it('validates goods receipt challan, quality inspection totals, and rejection reason', () => {
+  it('validates goods receipt multi-batch split, tracking rules, expired rejection (BD-04), and non-batch products', () => {
+    // Valid multi-batch receipt on tracked line + per-batch inspection breakdown
     expect(
       goodsReceiptSchema.safeParse({
         deliveryChallanNumber: 'DC-53767',
@@ -277,51 +313,125 @@ describe('supplier procurement schemas and receipt model', () => {
         lines: [
           {
             purchaseOrderLineId: 'l1',
+            isBatchTracked: true,
+            isExpiryTracked: true,
+            isManufacturingDateTracked: true,
             receivingNow: 5,
-            acceptedQuantity: 4,
-            rejectedQuantity: 1,
-            damagedQuantity: 1,
-            rejectionReason: 'Torn bag',
+            batches: [
+              {
+                batchNumber: 'LOT-A',
+                expiryDate: '2029-06-30',
+                manufacturingDate: '2026-01-10',
+                receivedQuantity: 3,
+                acceptedQuantity: 3,
+                rejectedQuantity: 0,
+                damagedQuantity: 0,
+                rejectionReason: '',
+              },
+              {
+                batchNumber: 'LOT-B',
+                expiryDate: '2029-09-30',
+                manufacturingDate: '2026-02-15',
+                receivedQuantity: 2,
+                acceptedQuantity: 1,
+                rejectedQuantity: 1,
+                damagedQuantity: 1,
+                rejectionReason: 'Torn bag',
+              },
+            ],
           },
         ],
       }).success
     ).toBe(true);
 
-    // Rejected > 0 without rejectionReason fails
+    // Non-batch product without batch number succeeds cleanly
     expect(
       goodsReceiptSchema.safeParse({
-        deliveryChallanNumber: 'DC-53767',
-        receivingOfficer: 'Bijay',
+        deliveryChallanNumber: 'DC-53768',
+        receivingOfficer: 'Officer',
         inspectorName: '',
         inspectionNotes: '',
         lines: [
           {
-            purchaseOrderLineId: 'l1',
-            receivingNow: 5,
-            acceptedQuantity: 4,
-            rejectedQuantity: 1,
-            damagedQuantity: 0,
-            rejectionReason: '',
+            purchaseOrderLineId: 'l2',
+            isBatchTracked: false,
+            isExpiryTracked: false,
+            isManufacturingDateTracked: false,
+            receivingNow: 4,
+            batches: [
+              {
+                batchNumber: '',
+                expiryDate: '',
+                manufacturingDate: '',
+                receivedQuantity: 4,
+                acceptedQuantity: 4,
+                rejectedQuantity: 0,
+                damagedQuantity: 0,
+                rejectionReason: '',
+              },
+            ],
           },
         ],
       }).success
-    ).toBe(false);
+    ).toBe(true);
 
-    // Accepted + Rejected != ReceivingNow fails
+    // Batch-tracked product missing batchNumber fails
     expect(
       goodsReceiptSchema.safeParse({
-        deliveryChallanNumber: 'DC-53767',
+        deliveryChallanNumber: 'DC-53769',
         receivingOfficer: '',
         inspectorName: '',
         inspectionNotes: '',
         lines: [
           {
             purchaseOrderLineId: 'l1',
-            receivingNow: 5,
-            acceptedQuantity: 3,
-            rejectedQuantity: 1,
-            damagedQuantity: 0,
-            rejectionReason: 'Damaged',
+            isBatchTracked: true,
+            isExpiryTracked: false,
+            isManufacturingDateTracked: false,
+            receivingNow: 2,
+            batches: [
+              {
+                batchNumber: '',
+                expiryDate: '',
+                manufacturingDate: '',
+                receivedQuantity: 2,
+                acceptedQuantity: 2,
+                rejectedQuantity: 0,
+                damagedQuantity: 0,
+                rejectionReason: '',
+              },
+            ],
+          },
+        ],
+      }).success
+    ).toBe(false);
+
+    // BD-04: Expired stock acceptedQuantity > 0 fails; acceptedQuantity = 0 (full rejection) succeeds
+    expect(
+      goodsReceiptSchema.safeParse({
+        deliveryChallanNumber: 'DC-EXP',
+        receivingOfficer: '',
+        inspectorName: '',
+        inspectionNotes: '',
+        lines: [
+          {
+            purchaseOrderLineId: 'l1',
+            isBatchTracked: true,
+            isExpiryTracked: true,
+            isManufacturingDateTracked: false,
+            receivingNow: 2,
+            batches: [
+              {
+                batchNumber: 'OLD-1',
+                expiryDate: '2020-01-01',
+                manufacturingDate: '',
+                receivedQuantity: 2,
+                acceptedQuantity: 1,
+                rejectedQuantity: 1,
+                damagedQuantity: 0,
+                rejectionReason: 'Expired',
+              },
+            ],
           },
         ],
       }).success
@@ -329,22 +439,118 @@ describe('supplier procurement schemas and receipt model', () => {
 
     expect(
       goodsReceiptSchema.safeParse({
-        deliveryChallanNumber: '',
+        deliveryChallanNumber: 'DC-EXP',
         receivingOfficer: '',
         inspectorName: '',
         inspectionNotes: '',
         lines: [
           {
             purchaseOrderLineId: 'l1',
-            receivingNow: 0,
-            acceptedQuantity: 0,
+            isBatchTracked: true,
+            isExpiryTracked: true,
+            isManufacturingDateTracked: false,
+            receivingNow: 2,
+            batches: [
+              {
+                batchNumber: 'OLD-1',
+                expiryDate: '2020-01-01',
+                manufacturingDate: '',
+                receivedQuantity: 2,
+                acceptedQuantity: 0,
+                rejectedQuantity: 2,
+                damagedQuantity: 0,
+                rejectionReason: 'Expired on arrival',
+              },
+            ],
+          },
+        ],
+      }).success
+    ).toBe(true);
+  });
+
+  it('renders BatchReceiptLineCard dynamically per tracking config', () => {
+    const onAddBatch = vi.fn();
+    const { rerender } = render(
+      <BatchReceiptLineCard
+        line={{
+          lineId: 'l1',
+          inputProductId: 'p1',
+          productName: 'Urea 45kg',
+          category: 'Fertiliser',
+          packDescription: '45kg',
+          quantity: 10,
+          unit: 'bag',
+          receivedQuantity: 0,
+          remainingQuantity: 10,
+          isBatchTracked: true,
+          isExpiryTracked: true,
+          isManufacturingDateTracked: true,
+        }}
+        receivingNow={10}
+        batches={[
+          {
+            batchNumber: '',
+            expiryDate: '',
+            manufacturingDate: '',
+            receivedQuantity: 10,
+            acceptedQuantity: 10,
             rejectedQuantity: 0,
             damagedQuantity: 0,
             rejectionReason: '',
           },
-        ],
-      }).success
-    ).toBe(false);
+        ]}
+        isSubmitting={false}
+        onAddBatch={onAddBatch}
+        onRemoveBatch={vi.fn()}
+        onBatchChange={vi.fn()}
+      />
+    );
+
+    expect(screen.getByLabelText(/Batch Number/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Expiry Date/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Mfg\. Date/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Add Batch/i }));
+    expect(onAddBatch).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <BatchReceiptLineCard
+        line={{
+          lineId: 'l2',
+          inputProductId: 'p2',
+          productName: 'Sprayer',
+          category: 'Equipment',
+          packDescription: '16L',
+          quantity: 2,
+          unit: 'unit',
+          receivedQuantity: 0,
+          remainingQuantity: 2,
+          isBatchTracked: false,
+          isExpiryTracked: false,
+          isManufacturingDateTracked: false,
+        }}
+        receivingNow={2}
+        batches={[
+          {
+            batchNumber: '',
+            expiryDate: '',
+            manufacturingDate: '',
+            receivedQuantity: 2,
+            acceptedQuantity: 2,
+            rejectedQuantity: 0,
+            damagedQuantity: 0,
+            rejectionReason: '',
+          },
+        ]}
+        isSubmitting={false}
+        onAddBatch={vi.fn()}
+        onRemoveBatch={vi.fn()}
+        onBatchChange={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('Non-batch product')).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Batch Number/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Add Batch/i })).not.toBeInTheDocument();
   });
 
   it('maps PO document DTO to the shared receipt model', () => {
@@ -439,7 +645,7 @@ describe('supplier procurement cart store', () => {
 });
 
 describe('input catalogue validation schemas', () => {
-  it('validates input product, supplier link, and batch forms', () => {
+  it('validates input product with tracking flags and supplier link forms', () => {
     expect(
       inputProductSchema.safeParse({
         commodityId: '',
@@ -448,6 +654,9 @@ describe('input catalogue validation schemas', () => {
         unit: 'bag',
         packDescription: '',
         isActive: true,
+        isBatchTracked: true,
+        isExpiryTracked: false,
+        isManufacturingDateTracked: false,
       }).success
     ).toBe(false);
 
@@ -459,6 +668,9 @@ describe('input catalogue validation schemas', () => {
         unit: 'bag',
         packDescription: '45 kg Bag',
         isActive: true,
+        isBatchTracked: true,
+        isExpiryTracked: true,
+        isManufacturingDateTracked: false,
       }).success
     ).toBe(true);
 
@@ -477,22 +689,6 @@ describe('input catalogue validation schemas', () => {
         supplierSku: 'SUP-UREA',
         unitPrice: 266.5,
         isPreferred: true,
-      }).success
-    ).toBe(true);
-
-    expect(
-      addBatchSchema.safeParse({
-        batchNumber: 'B-2026',
-        expiryDate: '',
-        availableQuantity: -1,
-      }).success
-    ).toBe(false);
-
-    expect(
-      addBatchSchema.safeParse({
-        batchNumber: 'B-2026',
-        expiryDate: '2027-06-30',
-        availableQuantity: 50,
       }).success
     ).toBe(true);
   });

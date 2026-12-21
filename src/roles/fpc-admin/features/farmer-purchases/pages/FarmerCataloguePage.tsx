@@ -46,7 +46,7 @@ export function FarmerCataloguePage() {
         pageNumber: filters.page,
         pageSize: filters.pageSize,
       },
-      { refetchOnMountOrArgChange: true }
+      { refetchOnMountOrArgChange: 30 }
     );
 
   const products = useMemo(() => cataloguePage?.items ?? [], [cataloguePage?.items]);
@@ -55,7 +55,7 @@ export function FarmerCataloguePage() {
     const byId = new Map(products.map((product) => [product.productId, product]));
     return cart.items.map((item) => {
       const fresh = byId.get(item.productId);
-      if (!fresh) return item;
+      if (!fresh || fresh.requiresStoreSelection || fresh.unitPrice === null) return item;
       return {
         ...item,
         name: fresh.name,
@@ -87,7 +87,7 @@ export function FarmerCataloguePage() {
   );
 
   const handleAdd = (product: (typeof products)[number]) => {
-    if (!canCreate) return;
+    if (!canCreate || product.requiresStoreSelection || product.unitPrice === null) return;
     cart.addProduct({
       productId: product.productId,
       name: product.name,

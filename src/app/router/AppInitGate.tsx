@@ -1,4 +1,5 @@
 import React from 'react';
+import { useAppSelector } from '../store/hooks';
 import { useGetCurrentUserQuery } from '../../features/auth/api/authApi';
 
 const PUBLIC_ROUTE_PREFIXES = [
@@ -22,6 +23,7 @@ const isPublicPath = (pathname: string): boolean => {
 };
 
 export const AppInitGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const isInitialized = useAppSelector((state) => state.auth.isInitialized);
   const { isLoading } = useGetCurrentUserQuery();
 
   // If visiting an explicit public route (e.g. login, onboarding registration, password reset),
@@ -29,7 +31,9 @@ export const AppInitGate: React.FC<{ children: React.ReactNode }> = ({ children 
   const currentPath = typeof window !== 'undefined' ? window.location.pathname : '';
   const isPublic = isPublicPath(currentPath);
 
-  if (isLoading && !isPublic) {
+  // Never unmount the authenticated application tree on subsequent cache invalidations/resets
+  // (e.g. workspace switch or password change) once initial session bootstrap has completed.
+  if (isLoading && !isInitialized && !isPublic) {
     return (
       <div className="min-h-screen w-full bg-neutral-50 flex flex-col items-center justify-center p-4 selection:bg-forest-200">
         <div className="flex flex-col items-center space-y-3">

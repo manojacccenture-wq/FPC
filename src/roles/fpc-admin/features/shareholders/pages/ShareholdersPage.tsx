@@ -108,6 +108,7 @@ export const ShareholdersPage: React.FC = () => {
             <Button
               variant="outline"
               size="md"
+              data-tour="shareholders-policy-btn"
               leadingIcon={<Settings2 className="w-4 h-4" />}
               onClick={openPolicyModal}
             >
@@ -116,6 +117,7 @@ export const ShareholdersPage: React.FC = () => {
             <Button
               variant="primary"
               size="md"
+              data-tour="shareholders-add-btn"
               leadingIcon={<Plus className="w-4 h-4" />}
               onClick={() => navigate('/fpc/shareholders/new')}
             >
@@ -137,7 +139,8 @@ export const ShareholdersPage: React.FC = () => {
         </Alert>
       )}
 
-      <ShareholdersTableCard
+      <div data-tour="shareholders-table">
+        <ShareholdersTableCard
         filters={filters}
         onSearchChange={(search) => {
           setFilters((prev) => ({ ...prev, search }));
@@ -169,6 +172,7 @@ export const ShareholdersPage: React.FC = () => {
         onDeleteApproved={setOptionATarget}
         onDeleteDraft={setOptionBTarget}
       />
+      </div>
 
       <ShareholderActionModals
         targets={targets}

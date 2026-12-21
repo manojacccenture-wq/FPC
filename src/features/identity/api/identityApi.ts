@@ -156,7 +156,7 @@ export const identityApi = baseApi.injectEndpoints({
         body,
       }),
       transformResponse: (res: ApiResponse<MemberBankAccountDto>) => res.data,
-      invalidatesTags: (_res, _err, arg) => [{ type: TAG_TYPES.BankAccount, id: arg.personId }],
+      invalidatesTags: (_res, error, arg) => (error ? [] : [{ type: TAG_TYPES.BankAccount, id: arg.personId }]),
     }),
 
     setPrimaryBankAccount: builder.mutation<MemberBankAccountDto, { id: string; personId: string }>({
@@ -165,7 +165,7 @@ export const identityApi = baseApi.injectEndpoints({
         method: 'PATCH',
       }),
       transformResponse: (res: ApiResponse<MemberBankAccountDto>) => res.data,
-      invalidatesTags: (_res, _err, arg) => [{ type: TAG_TYPES.BankAccount, id: arg.personId }],
+      invalidatesTags: (_res, error, arg) => (error ? [] : [{ type: TAG_TYPES.BankAccount, id: arg.personId }]),
     }),
 
     softDeleteBankAccount: builder.mutation<void, { id: string; personId: string; reason: string }>({
@@ -173,7 +173,7 @@ export const identityApi = baseApi.injectEndpoints({
         url: `${BANK_ACCOUNT_ENDPOINTS.BY_ID(id)}?reason=${encodeURIComponent(reason)}`,
         method: 'DELETE',
       }),
-      invalidatesTags: (_res, _err, arg) => [{ type: TAG_TYPES.BankAccount, id: arg.personId }],
+      invalidatesTags: (_res, error, arg) => (error ? [] : [{ type: TAG_TYPES.BankAccount, id: arg.personId }]),
     }),
 
     revealBankAccount: builder.mutation<

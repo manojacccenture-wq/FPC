@@ -2,11 +2,15 @@ import type { FpcDetailsDto } from '../../fpc/api/fpcApi';
 import type { FpcLogoDocumentsFormData } from '../types';
 import type { BasicDetailsFormValues } from '../schemas/basicDetails.schema';
 import type { LegalRegistrationFormValues } from '../schemas/legalRegistration.schema';
-import type { FinancialInformationFormValues } from '../schemas/financialInformation.schema';
+import {
+  DEFAULT_FACE_VALUE_PER_SHARE,
+  type FinancialInformationFormValues,
+} from '../schemas/financialInformation.schema';
 import type { BoardOfDirectorsFormValues } from '../schemas/boardOfDirectors.schema';
 import type { AddressLocationFormValues } from '../schemas/addressLocation.schema';
 import type { BusinessActivitiesFormValues } from '../schemas/businessActivities.schema';
-import { getLastCompletedFinancialYears } from '../../../shared/utils/financialYear';
+import { normalizeTurnoverInput } from '../../../shared/utils/financialYear';
+import { normalizeSavedTurnoverHistory } from './turnoverHistory';
 
 export interface RegistrationStepDrafts {
   step1: Partial<BasicDetailsFormValues> | null;
@@ -197,39 +201,8 @@ export function mapFpcToRegistrationDrafts(
     ]
     : [];
 
-  const completedYears = getLastCompletedFinancialYears(5);
-  const savedTurnoverList =
-    parsedJsonb?.step3?.turnoverHistory ||
-    localDrafts?.step3?.turnoverHistory;
-
-  let mappedTurnoverHistory: Array<{ financialYear: string; turnover: string }>;
-  if (Array.isArray(savedTurnoverList) && savedTurnoverList.length > 0) {
-    const map = new Map<string, string>();
-    for (const item of savedTurnoverList) {
-      if (item?.financialYear) {
-        map.set(item.financialYear, item.turnover ?? '');
-      }
-    }
-    mappedTurnoverHistory = completedYears.map((fy) => ({
-      financialYear: fy.key,
-      turnover: map.get(fy.key) ?? '',
-    }));
-  } else {
-    // Legacy migration from single annualTurnover & financialYear
-    const legacyTurnover =
-      parsedJsonb?.step3?.annualTurnover ||
-      localDrafts?.step3?.annualTurnover ||
-      '';
-    const legacyYear =
-      parsedJsonb?.step3?.financialYear ||
-      localDrafts?.step3?.financialYear ||
-      '';
-
-    mappedTurnoverHistory = completedYears.map((fy) => ({
-      financialYear: fy.key,
-      turnover: legacyYear === fy.key ? legacyTurnover : '',
-    }));
-  }
+  const { rows: mappedTurnoverHistory, latest: latestMappedTurnover } =
+    normalizeSavedTurnoverHistory(parsedJsonb?.step3 ?? localDrafts?.step3);
 
   const step3: Partial<FinancialInformationFormValues> = {
     authorizedCapital:
@@ -241,19 +214,27 @@ export function mapFpcToRegistrationDrafts(
       localDrafts?.step3?.paidUpCapital ||
       '',
     faceValuePerShare:
-      parsedJsonb?.step3?.faceValuePerShare ||
-      localDrafts?.step3?.faceValuePerShare ||
-      '',
+      (parsedJsonb?.step3?.faceValuePerShare && parsedJsonb.step3.faceValuePerShare.trim() !== ''
+        ? parsedJsonb.step3.faceValuePerShare
+        : undefined) ||
+      (localDrafts?.step3?.faceValuePerShare && localDrafts.step3.faceValuePerShare.trim() !== ''
+        ? localDrafts.step3.faceValuePerShare
+        : undefined) ||
+      (fpcDetails?.faceValuePerShare != null && fpcDetails.faceValuePerShare > 0
+        ? String(fpcDetails.faceValuePerShare)
+        : DEFAULT_FACE_VALUE_PER_SHARE),
     annualTurnover:
-      parsedJsonb?.step3?.annualTurnover ||
-      localDrafts?.step3?.annualTurnover ||
-      mappedTurnoverHistory[mappedTurnoverHistory.length - 1]?.turnover ||
-      '',
+      normalizeTurnoverInput(
+        parsedJsonb?.step3?.annualTurnover ||
+        localDrafts?.step3?.annualTurnover ||
+        latestMappedTurnover?.turnover ||
+        ''
+      ),
     financialYear:
       parsedJsonb?.step3?.financialYear ||
       localDrafts?.step3?.financialYear ||
-      mappedTurnoverHistory[mappedTurnoverHistory.length - 1]?.financialYear ||
-      '2025-26',
+      latestMappedTurnover?.financialYear ||
+      '',
     turnoverHistory: mappedTurnoverHistory,
     shareholders:
       (parsedJsonb?.step3?.shareholders && parsedJsonb.step3.shareholders.trim() !== ''

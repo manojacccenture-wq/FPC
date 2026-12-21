@@ -16,7 +16,9 @@ import {
   useCreateGoodsReceiptMutation,
   useGetReceivableLinesQuery,
 } from '../../api/purchaseOrdersApi';
-import { useReceiveGoodsForm } from '../../hooks/useReceiveGoodsForm';
+import { createEmptyBatchRow, useReceiveGoodsForm } from '../../hooks/useReceiveGoodsForm';
+import type { GoodsReceiptBatchFormValues } from '../../schemas/goodsReceipt.schema';
+import { BatchReceiptLineCard, type LineErrorShape } from './BatchReceiptLineCard';
 import type {
   CreateGoodsReceiptLineRequest,
   GoodsReceiptResultDto,
@@ -157,10 +159,16 @@ function ReceiveGoodsForm({ data, onClose, onSuccess }: ReceiveGoodsFormProps) {
           .map((l) => ({
             id: l.purchaseOrderLineId,
             rec: roundQuantity(Number(l.receivingNow ?? 0)),
-            acc: roundQuantity(Number(l.acceptedQuantity ?? 0)),
-            rej: roundQuantity(Number(l.rejectedQuantity ?? 0)),
-            dmg: roundQuantity(Number(l.damagedQuantity ?? 0)),
-            reason: (l.rejectionReason ?? '').trim(),
+            batches: (l.batches ?? []).map((b) => ({
+              batch: (b.batchNumber ?? '').trim().toUpperCase(),
+              expiry: (b.expiryDate ?? '').trim(),
+              mfg: (b.manufacturingDate ?? '').trim(),
+              rec: roundQuantity(Number(b.receivedQuantity ?? 0)),
+              acc: roundQuantity(Number(b.acceptedQuantity ?? 0)),
+              rej: roundQuantity(Number(b.rejectedQuantity ?? 0)),
+              dmg: roundQuantity(Number(b.damagedQuantity ?? 0)),
+              reason: (b.rejectionReason ?? '').trim(),
+            })),
           }))
           .sort((a, b) => a.id.localeCompare(b.id)),
       }),
@@ -170,21 +178,13 @@ function ReceiveGoodsForm({ data, onClose, onSuccess }: ReceiveGoodsFormProps) {
   const linesError = errors.lines as
     | {
         message?: string;
-        [index: number]:
-          | {
-              receivingNow?: { message?: string };
-              acceptedQuantity?: { message?: string };
-              rejectedQuantity?: { message?: string };
-              damagedQuantity?: { message?: string };
-              rejectionReason?: { message?: string };
-            }
-          | undefined;
+        [index: number]: LineErrorShape | undefined;
       }
     | undefined;
 
   const lineErrorMap: Record<string, string | undefined> = {};
   data.lines.forEach((line, index) => {
-    const message = linesError?.[index]?.receivingNow?.message;
+    const message = linesError?.[index]?.receivingNow?.message ?? linesError?.[index]?.batches?.message;
     if (message) lineErrorMap[line.lineId] = message;
   });
 
@@ -199,28 +199,53 @@ function ReceiveGoodsForm({ data, onClose, onSuccess }: ReceiveGoodsFormProps) {
     receivingNow: Number(watchedLines[index]?.receivingNow ?? 0),
   }));
 
+  const syncLineReceivingQuantity = (index: number, rec: number) => {
+    const currentBatches = watchedLines[index]?.batches ?? [createEmptyBatchRow(0)];
+    setValue(`lines.${index}.receivingNow`, rec, { shouldDirty: true });
+
+    if (currentBatches.length <= 1) {
+      const existing = currentBatches[0] ?? createEmptyBatchRow(rec);
+      const nextRej = Math.min(rec, Math.max(0, roundQuantity(Number(existing.rejectedQuantity ?? 0))));
+      const nextAcc = Math.max(0, roundQuantity(rec - nextRej));
+      const nextDmg = Math.min(nextRej, Math.max(0, roundQuantity(Number(existing.damagedQuantity ?? 0))));
+      setValue(
+        `lines.${index}.batches`,
+        [
+          {
+            ...existing,
+            receivedQuantity: rec,
+            acceptedQuantity: nextAcc,
+            rejectedQuantity: nextRej,
+            damagedQuantity: nextDmg,
+            rejectionReason: nextRej > 0 ? existing.rejectionReason : '',
+          },
+        ],
+        { shouldDirty: true }
+      );
+    }
+    clearErrors(`lines.${index}`);
+    clearErrors('lines');
+  };
+
   const handleReceiveAll = () => {
     data.lines.forEach((line, index) => {
-      setValue(`lines.${index}.receivingNow`, line.remainingQuantity, {
-        shouldValidate: false,
-        shouldDirty: true,
-      });
-      setValue(`lines.${index}.acceptedQuantity`, line.remainingQuantity, {
-        shouldValidate: false,
-        shouldDirty: true,
-      });
-      setValue(`lines.${index}.rejectedQuantity`, 0, {
-        shouldValidate: false,
-        shouldDirty: true,
-      });
-      setValue(`lines.${index}.damagedQuantity`, 0, {
-        shouldValidate: false,
-        shouldDirty: true,
-      });
-      setValue(`lines.${index}.rejectionReason`, '', {
-        shouldValidate: false,
-        shouldDirty: true,
-      });
+      const rem = line.remainingQuantity;
+      const existing = watchedLines[index]?.batches?.[0] ?? createEmptyBatchRow(rem);
+      setValue(`lines.${index}.receivingNow`, rem, { shouldDirty: true });
+      setValue(
+        `lines.${index}.batches`,
+        [
+          {
+            ...existing,
+            receivedQuantity: rem,
+            acceptedQuantity: rem,
+            rejectedQuantity: 0,
+            damagedQuantity: 0,
+            rejectionReason: '',
+          },
+        ],
+        { shouldDirty: true }
+      );
       clearErrors(`lines.${index}`);
     });
     clearErrors('lines');
@@ -229,41 +254,43 @@ function ReceiveGoodsForm({ data, onClose, onSuccess }: ReceiveGoodsFormProps) {
   const handleReceivingNowChange = (lineId: string, value: number) => {
     const index = data.lines.findIndex((line) => line.lineId === lineId);
     if (index < 0) return;
-    const rec = Math.max(0, roundQuantity(value));
-    const currentRej = Math.min(
-      rec,
-      Math.max(0, roundQuantity(Number(watchedLines[index]?.rejectedQuantity ?? 0)))
-    );
-    const nextAcc = Math.max(0, roundQuantity(rec - currentRej));
-    const currentDmg = Math.min(
-      currentRej,
-      Math.max(0, roundQuantity(Number(watchedLines[index]?.damagedQuantity ?? 0)))
-    );
-    setValue(`lines.${index}.receivingNow`, rec, { shouldDirty: true });
-    setValue(`lines.${index}.rejectedQuantity`, currentRej, { shouldDirty: true });
-    setValue(`lines.${index}.acceptedQuantity`, nextAcc, { shouldDirty: true });
-    setValue(`lines.${index}.damagedQuantity`, currentDmg, { shouldDirty: true });
-    if (currentRej <= 0) {
-      setValue(`lines.${index}.rejectionReason`, '', { shouldDirty: true });
-    }
-    clearErrors(`lines.${index}`);
+    syncLineReceivingQuantity(index, Math.max(0, roundQuantity(value)));
   };
 
-  const handleRejectedChange = (index: number, nextRejectedRaw: number) => {
-    const rec = Math.max(0, roundQuantity(Number(watchedLines[index]?.receivingNow ?? 0)));
-    const rej = Math.min(rec, Math.max(0, roundQuantity(nextRejectedRaw)));
-    const acc = Math.max(0, roundQuantity(rec - rej));
-    const dmg = Math.min(
-      rej,
-      Math.max(0, roundQuantity(Number(watchedLines[index]?.damagedQuantity ?? 0)))
+  const handleAddBatch = (lineIndex: number) => {
+    const lineReceiving = roundQuantity(Number(watchedLines[lineIndex]?.receivingNow ?? 0));
+    const currentBatches = watchedLines[lineIndex]?.batches ?? [];
+    const allocated = roundQuantity(
+      currentBatches.reduce((sum, b) => sum + Number(b?.receivedQuantity ?? 0), 0)
     );
-    setValue(`lines.${index}.rejectedQuantity`, rej, { shouldDirty: true });
-    setValue(`lines.${index}.acceptedQuantity`, acc, { shouldDirty: true });
-    setValue(`lines.${index}.damagedQuantity`, dmg, { shouldDirty: true });
-    if (rej <= 0) {
-      setValue(`lines.${index}.rejectionReason`, '', { shouldDirty: true });
-    }
-    clearErrors(`lines.${index}`);
+    const remainingToAllocate = Math.max(0, roundQuantity(lineReceiving - allocated));
+    setValue(
+      `lines.${lineIndex}.batches`,
+      [...currentBatches, createEmptyBatchRow(remainingToAllocate)],
+      { shouldDirty: true }
+    );
+    clearErrors(`lines.${lineIndex}.batches`);
+  };
+
+  const handleRemoveBatch = (lineIndex: number, batchIndex: number) => {
+    const currentBatches = watchedLines[lineIndex]?.batches ?? [];
+    if (currentBatches.length <= 1) return;
+    const nextBatches = currentBatches.filter((_, idx) => idx !== batchIndex);
+    setValue(`lines.${lineIndex}.batches`, nextBatches, { shouldDirty: true });
+    clearErrors(`lines.${lineIndex}.batches`);
+  };
+
+  const handleBatchChange = (
+    lineIndex: number,
+    batchIndex: number,
+    patch: Partial<GoodsReceiptBatchFormValues>
+  ) => {
+    const currentBatches = [...(watchedLines[lineIndex]?.batches ?? [])];
+    const target = currentBatches[batchIndex];
+    if (!target) return;
+    currentBatches[batchIndex] = { ...target, ...patch };
+    setValue(`lines.${lineIndex}.batches`, currentBatches, { shouldDirty: true });
+    clearErrors(`lines.${lineIndex}.batches`);
   };
 
   const onSubmit = handleSubmit(async (values) => {
@@ -291,41 +318,29 @@ function ReceiveGoodsForm({ data, onClose, onSuccess }: ReceiveGoodsFormProps) {
         return;
       }
       if (raw > 0) {
-        const acc = roundQuantity(Number(lineValues?.acceptedQuantity ?? raw));
-        const rej = roundQuantity(Number(lineValues?.rejectedQuantity ?? 0));
-        const dmg = roundQuantity(Number(lineValues?.damagedQuantity ?? 0));
-        const reason = (lineValues?.rejectionReason ?? '').trim();
-        if (roundQuantity(acc + rej) !== raw) {
-          setError(`lines.${index}.acceptedQuantity`, {
-            type: 'manual',
-            message: 'Accepted + Rejected must equal Receiving Now.',
-          });
-          hasLineError = true;
-          return;
-        }
-        if (dmg > rej + 0.0001) {
-          setError(`lines.${index}.damagedQuantity`, {
-            type: 'manual',
-            message: 'Damaged cannot exceed Rejected.',
-          });
-          hasLineError = true;
-          return;
-        }
-        if (rej > 0 && reason.length === 0) {
-          setError(`lines.${index}.rejectionReason`, {
-            type: 'manual',
-            message: 'Rejection reason is required.',
-          });
-          hasLineError = true;
-          return;
-        }
+        const batches = lineValues?.batches ?? [];
+        const totalAcc = roundQuantity(batches.reduce((s, b) => s + Number(b.acceptedQuantity ?? 0), 0));
+        const totalRej = roundQuantity(batches.reduce((s, b) => s + Number(b.rejectedQuantity ?? 0), 0));
+        const totalDmg = roundQuantity(batches.reduce((s, b) => s + Number(b.damagedQuantity ?? 0), 0));
+        const firstReason = batches.find((b) => b.rejectionReason.trim().length > 0)?.rejectionReason.trim() ?? null;
+
         payloadLines.push({
           purchaseOrderLineId: line.lineId,
           receivingNow: raw,
-          acceptedQuantity: acc,
-          rejectedQuantity: rej,
-          damagedQuantity: dmg,
-          rejectionReason: rej > 0 ? reason : null,
+          acceptedQuantity: totalAcc,
+          rejectedQuantity: totalRej,
+          damagedQuantity: totalDmg,
+          rejectionReason: totalRej > 0 ? firstReason : null,
+          batches: batches.map((b) => ({
+            batchNumber: (line.isBatchTracked ?? true) ? b.batchNumber.trim() : null,
+            expiryDate: b.expiryDate.trim() || null,
+            manufacturingDate: b.manufacturingDate.trim() || null,
+            receivedQuantity: roundQuantity(Number(b.receivedQuantity ?? 0)),
+            acceptedQuantity: roundQuantity(Number(b.acceptedQuantity ?? 0)),
+            rejectedQuantity: roundQuantity(Number(b.rejectedQuantity ?? 0)),
+            damagedQuantity: roundQuantity(Number(b.damagedQuantity ?? 0)),
+            rejectionReason: Number(b.rejectedQuantity ?? 0) > 0 ? b.rejectionReason.trim() : null,
+          })),
         });
       }
     });
@@ -370,9 +385,7 @@ function ReceiveGoodsForm({ data, onClose, onSuccess }: ReceiveGoodsFormProps) {
       line,
       index,
       receivingNow: roundQuantity(Number(watchedLines[index]?.receivingNow ?? 0)),
-      acceptedQuantity: roundQuantity(Number(watchedLines[index]?.acceptedQuantity ?? 0)),
-      rejectedQuantity: roundQuantity(Number(watchedLines[index]?.rejectedQuantity ?? 0)),
-      damagedQuantity: roundQuantity(Number(watchedLines[index]?.damagedQuantity ?? 0)),
+      batches: watchedLines[index]?.batches ?? [createEmptyBatchRow(0)],
     }))
     .filter((entry) => entry.receivingNow > 0);
 
@@ -443,82 +456,24 @@ function ReceiveGoodsForm({ data, onClose, onSuccess }: ReceiveGoodsFormProps) {
       />
 
       {activeInspectionLines.length > 0 && (
-        <div className="sp-receive-inspection-list" aria-label="Quality inspection breakdown">
+        <div className="sp-receive-inspection-list" aria-label="Batch details and quality inspection breakdown">
           <p className="text-xs font-semibold text-primary">
-            Quality Inspection Breakdown (Accepted quantity posts to inventory; Rejected closes line
-            without stocking)
+            Batch Details &amp; Quality Inspection (Accepted quantity posts to warehouse stock;
+            Rejected/Expired quantities are recorded without stocking)
           </p>
-          {activeInspectionLines.map(({ line, index, acceptedQuantity, rejectedQuantity, damagedQuantity }) => {
-            const lineErr = linesError?.[index];
-            return (
-              <div key={line.lineId} className="sp-receive-inspection-row">
-                <div>
-                  <p className="text-xs font-semibold text-primary">{line.productName}</p>
-                  <p className="text-[11px] text-secondary">
-                    Accepted: {formatUnitQuantity(acceptedQuantity, line.unit)}
-                  </p>
-                  {lineErr?.acceptedQuantity?.message && (
-                    <p className="text-[11px] font-medium text-danger">
-                      {lineErr.acceptedQuantity.message}
-                    </p>
-                  )}
-                </div>
-
-                <Input
-                  type="number"
-                  size="sm"
-                  label={`Accepted (${line.unit})`}
-                  value={acceptedQuantity}
-                  disabled
-                  readOnly
-                />
-
-                <Input
-                  type="number"
-                  size="sm"
-                  min={0}
-                  step="any"
-                  label={`Rejected (${line.unit})`}
-                  value={rejectedQuantity}
-                  error={lineErr?.rejectedQuantity?.message}
-                  onChange={(event) => {
-                    const parsed = Number(event.target.value || 0);
-                    handleRejectedChange(index, Number.isFinite(parsed) ? parsed : 0);
-                  }}
-                />
-
-                <Input
-                  type="number"
-                  size="sm"
-                  min={0}
-                  max={rejectedQuantity}
-                  step="any"
-                  label={`Damaged (${line.unit})`}
-                  value={damagedQuantity}
-                  disabled={rejectedQuantity <= 0}
-                  error={lineErr?.damagedQuantity?.message}
-                  onChange={(event) => {
-                    const parsed = Number(event.target.value || 0);
-                    const safe = Math.min(rejectedQuantity, Math.max(0, roundQuantity(parsed)));
-                    setValue(`lines.${index}.damagedQuantity`, safe, { shouldDirty: true });
-                    clearErrors(`lines.${index}.damagedQuantity`);
-                  }}
-                />
-
-                {rejectedQuantity > 0 ? (
-                  <Input
-                    size="sm"
-                    label="Rejection Reason *"
-                    placeholder="e.g. Torn bags / moisture damage"
-                    error={lineErr?.rejectionReason?.message}
-                    {...register(`lines.${index}.rejectionReason`)}
-                  />
-                ) : (
-                  <div className="pt-6 text-[11px] text-secondary">All units accepted</div>
-                )}
-              </div>
-            );
-          })}
+          {activeInspectionLines.map(({ line, index, receivingNow, batches }) => (
+            <BatchReceiptLineCard
+              key={line.lineId}
+              line={line}
+              receivingNow={receivingNow}
+              batches={batches}
+              lineError={linesError?.[index]}
+              isSubmitting={isSubmitting}
+              onAddBatch={() => handleAddBatch(index)}
+              onRemoveBatch={(batchIndex) => handleRemoveBatch(index, batchIndex)}
+              onBatchChange={(batchIndex, patch) => handleBatchChange(index, batchIndex, patch)}
+            />
+          ))}
         </div>
       )}
 

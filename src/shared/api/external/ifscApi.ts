@@ -10,6 +10,8 @@
  * the IFSC field's blur handler — never while the user types.
  */
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
+import type { BaseQueryFn, FetchArgs, FetchBaseQueryError } from '@reduxjs/toolkit/query';
+import { isDemoModeActive } from '../../../features/home-tour/demo/demoMode';
 
 const THIRTY_DAYS_SECONDS = 60 * 60 * 24 * 30;
 
@@ -39,9 +41,34 @@ export interface IfscLookupResult {
 
 const asText = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
 
+const realIfscBaseQuery = fetchBaseQuery({ baseUrl: IFSC_LOOKUP_BASE_URL });
+
+const ifscBaseQuery: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError> = async (
+  args,
+  api,
+  extraOptions
+) => {
+  if (isDemoModeActive()) {
+    const raw = typeof args === 'string' ? args : args.url;
+    const ifsc = decodeURIComponent(raw).trim().toUpperCase() || 'DEMO0000001';
+    return {
+      data: {
+        IFSC: ifsc,
+        BANK: 'Demo State Bank (Sample)',
+        BRANCH: 'Sample Demo Branch',
+        ADDRESS: 'Plot 00, Sample Bank Road (Demo)',
+        CITY: 'Sample City',
+        DISTRICT: 'Sample District',
+        STATE: 'Odisha',
+      },
+    };
+  }
+  return realIfscBaseQuery(args, api, extraOptions);
+};
+
 export const ifscApi = createApi({
   reducerPath: 'ifscApi',
-  baseQuery: fetchBaseQuery({ baseUrl: IFSC_LOOKUP_BASE_URL }),
+  baseQuery: ifscBaseQuery,
   keepUnusedDataFor: THIRTY_DAYS_SECONDS,
   endpoints: (builder) => ({
     lookupIfsc: builder.query<IfscLookupResult, string>({

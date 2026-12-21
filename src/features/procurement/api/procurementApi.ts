@@ -15,9 +15,11 @@ import type {
   FarmerBankAccountSummaryDto,
   FarmerLedgerEntryDto,
   FarmerWalletBalanceDto,
+  PreviewPurchaseVoucherTaxRequest,
   PurchaseVoucherDetailDto,
   PurchaseVoucherFilterParams,
   PurchaseVoucherListItemDto,
+  PurchaseVoucherTaxPreviewDto,
   RejectPurchaseVoucherRequest,
   SavePurchaseVoucherDraftRequest,
   SettlePurchaseVoucherRequest,
@@ -70,6 +72,22 @@ export const procurementApi = baseApi.injectEndpoints({
       providesTags: [{ type: TAG_TYPES.Farmer, id: 'ELIGIBLE_LIST' }],
     }),
 
+    getEligibleFarmersLookup: builder.query<
+      PagedResult<EligibleFarmerOptionDto>,
+      { search?: string; pageNumber?: number; pageSize?: number }
+    >({
+      query: (params) => ({
+        url: PROCUREMENT_ENDPOINTS.ELIGIBLE_FARMERS_LOOKUP,
+        params: {
+          search: params.search || undefined,
+          pageNumber: params.pageNumber ?? 1,
+          pageSize: params.pageSize ?? 20,
+        },
+      }),
+      transformResponse: (res: ApiResponse<PagedResult<EligibleFarmerOptionDto>>) => res.data,
+      providesTags: [{ type: TAG_TYPES.Farmer, id: 'ELIGIBLE_LOOKUP' }],
+    }),
+
     getEligibleWarehouses: builder.query<EligibleWarehouseOptionDto[], void>({
       query: () => PROCUREMENT_ENDPOINTS.ELIGIBLE_WAREHOUSES,
       transformResponse: (res: ApiResponse<EligibleWarehouseOptionDto[]>) => res.data,
@@ -80,6 +98,19 @@ export const procurementApi = baseApi.injectEndpoints({
       query: () => PROCUREMENT_ENDPOINTS.TAX_CONFIGS,
       transformResponse: (res: ApiResponse<CommodityTaxOptionDto[]>) => res.data,
       providesTags: [{ type: TAG_TYPES.Catalog, id: 'TAX_CONFIGS' }],
+    }),
+
+    previewPurchaseVoucherTax: builder.query<
+      PurchaseVoucherTaxPreviewDto,
+      PreviewPurchaseVoucherTaxRequest
+    >({
+      query: (body) => ({
+        url: PROCUREMENT_ENDPOINTS.VOUCHER_TAX_PREVIEW,
+        method: 'POST',
+        body,
+      }),
+      transformResponse: (res: ApiResponse<PurchaseVoucherTaxPreviewDto>) => res.data,
+      keepUnusedDataFor: 0,
     }),
 
     savePurchaseVoucherDraft: builder.mutation<
@@ -272,8 +303,10 @@ export const {
   useGetPurchaseVouchersQuery,
   useGetPurchaseVoucherByIdQuery,
   useGetEligibleFarmersQuery,
+  useLazyGetEligibleFarmersLookupQuery,
   useGetEligibleWarehousesQuery,
   useGetCommodityTaxConfigsQuery,
+  usePreviewPurchaseVoucherTaxQuery,
   useSavePurchaseVoucherDraftMutation,
   useSubmitPurchaseVoucherMutation,
   useApprovePurchaseVoucherMutation,

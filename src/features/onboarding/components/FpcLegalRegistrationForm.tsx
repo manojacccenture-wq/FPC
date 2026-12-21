@@ -32,6 +32,7 @@ export interface FpcLegalRegistrationFormProps {
   onLiveDraftChange?: (values: LegalRegistrationFormValues) => void;
   stepErrors?: StepValidationError[];
   validationTarget?: ValidationTarget | null;
+  isSaving?: boolean;
 }
 
 const LICENSE_TYPE_OPTIONS = [
@@ -54,6 +55,7 @@ export const FpcLegalRegistrationForm = forwardRef<StepFormHandle<LegalRegistrat
   onLiveDraftChange,
   stepErrors,
   validationTarget,
+  isSaving = false,
 }, ref) => {
   const formValues = useMemo<LegalRegistrationFormValues>(() => {
     const defaultLicenses = isReadOnly
@@ -116,6 +118,7 @@ export const FpcLegalRegistrationForm = forwardRef<StepFormHandle<LegalRegistrat
   });
 
   const submit = handleSubmit(async (values) => {
+    if (isSaving) return;
     try {
       await onSubmit(normalizeStep2Draft(values));
     } catch (err: unknown) {
@@ -355,7 +358,7 @@ export const FpcLegalRegistrationForm = forwardRef<StepFormHandle<LegalRegistrat
           <Button
             type="submit"
             variant="primary"
-            isLoading={isSubmitting}
+            isLoading={isSubmitting || isSaving}
             loadingText="Saving records..."
             className="rounded-full bg-[#0F4C36] hover:bg-[#0B3B2A] text-white px-7 py-2.5 text-xs font-semibold flex items-center gap-1.5 shadow-2xs"
           >

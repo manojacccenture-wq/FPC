@@ -14,6 +14,7 @@ import {
 import type { FarmerDto } from '../../../../shared/api/endpoints/farmers.endpoints';
 import { FARMER_STATUS_FILTER_OPTIONS } from '../../constants/farmerOptions';
 import type { FarmerFilters } from '../../types/farmerDirectory.types';
+import { canOpenFarmerProfile } from '../../utils/farmerProfileAccess';
 
 export interface FarmersTableCardProps {
   filters: FarmerFilters;
@@ -124,6 +125,7 @@ export const FarmersTableCard: React.FC<FarmersTableCardProps> = ({
       id: 'actions',
       header: 'Actions',
       align: 'center',
+      stopRowClickPropagation: true,
       cell: (farmer) => {
         const isDraft = farmer.status === 'Draft';
         const rowActions: RowActionItem[] = [
@@ -195,7 +197,16 @@ export const FarmersTableCard: React.FC<FarmersTableCardProps> = ({
         columns={columns}
         getRowKey={(farmer) => farmer.id}
         isLoading={isLoading}
-        onRowClick={onRowClick ? (farmer) => onRowClick(farmer.id) : undefined}
+        isRowClickable={onRowClick ? canOpenFarmerProfile : undefined}
+        onRowClick={
+          onRowClick
+            ? (farmer) => {
+                if (canOpenFarmerProfile(farmer)) {
+                  onRowClick(farmer.id);
+                }
+              }
+            : undefined
+        }
         loadingState="Loading farmers..."
         emptyState="No farmer records found for this FPC yet."
         footer={

@@ -86,7 +86,7 @@ export function PartnerListingTable<T>({
             Export
           </Button>
           {!readOnly && (
-            <Button type="button" variant="primary" onClick={onAdd} className="gap-2">
+            <Button type="button" variant="primary" data-tour="partner-add-btn" onClick={onAdd} className="gap-2">
               <Plus className="w-4 h-4" />
               {addButtonLabel}
             </Button>
@@ -96,7 +96,7 @@ export function PartnerListingTable<T>({
 
       <Card className="p-4 bg-white border border-slate-200/80 shadow-xs">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
-          <div className="flex flex-col gap-1.5">
+          <div className="flex flex-col gap-1.5" data-tour="partner-search">
             <label className="text-xs font-medium text-slate-700">{searchLabel}</label>
             <div className="relative">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -109,7 +109,7 @@ export function PartnerListingTable<T>({
             </div>
           </div>
 
-          <div className="flex flex-col gap-1.5">
+          <div className="flex flex-col gap-1.5" data-tour="partner-filter">
             <label className="text-xs font-medium text-slate-700">{filterLabel}</label>
             <Select
               value={filters.categoryOrType}
@@ -126,7 +126,7 @@ export function PartnerListingTable<T>({
         </div>
       </Card>
 
-      <Card className="bg-white border border-slate-200/80 shadow-xs overflow-hidden">
+      <Card className="bg-white border border-slate-200/80 shadow-xs overflow-hidden" data-tour="partner-table">
         <Table
           data={items}
           columns={columns}

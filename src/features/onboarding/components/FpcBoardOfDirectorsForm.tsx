@@ -50,6 +50,7 @@ export interface FpcBoardOfDirectorsFormProps {
   invitationToken?: string;
   stepErrors?: StepValidationError[];
   validationTarget?: ValidationTarget | null;
+  isSaving?: boolean;
 }
 
 const DESIGNATION_OPTIONS = [
@@ -156,6 +157,7 @@ export const FpcBoardOfDirectorsForm = forwardRef<
   invitationToken,
   stepErrors,
   validationTarget,
+  isSaving = false,
 }, ref) => {
   const defaultDirectors = isReadOnly
     ? []
@@ -297,6 +299,7 @@ export const FpcBoardOfDirectorsForm = forwardRef<
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (isSaving) return;
     try {
       await onSubmit(getValues(), directorFiles);
     } catch (err: unknown) {
@@ -693,6 +696,7 @@ export const FpcBoardOfDirectorsForm = forwardRef<
           {!isReadOnly && (
             <Button
               id="fpc-add-director"
+              data-tour="fpc-add-director"
               type="button"
               variant="outline"
               disabled={fields.length >= 20}
@@ -731,7 +735,7 @@ export const FpcBoardOfDirectorsForm = forwardRef<
           <Button
             type="submit"
             variant="primary"
-            isLoading={isSubmitting}
+            isLoading={isSubmitting || isSaving}
             loadingText="Saving directors..."
             className="rounded-full px-7 py-2.5 text-xs font-semibold shadow-2xs"
           >

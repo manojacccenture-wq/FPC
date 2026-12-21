@@ -149,6 +149,7 @@ export const StoreManagementPage: React.FC<StoreManagementPageProps> = ({
         <div className="flex items-center gap-3">
           <Button
             variant="secondary"
+            data-tour="stores-export-btn"
             onClick={handleExportCsv}
             disabled={stores.length === 0}
             className="gap-2"
@@ -159,6 +160,7 @@ export const StoreManagementPage: React.FC<StoreManagementPageProps> = ({
           {!readOnly && (
             <Button
               variant="primary"
+              data-tour="stores-add-btn"
               onClick={() => navigate(`${basePath}/new`)}
               className="gap-2"
             >
@@ -175,23 +177,28 @@ export const StoreManagementPage: React.FC<StoreManagementPageProps> = ({
         </Alert>
       )}
 
-      <StoreStatsCards dashboard={dashboard} isLoading={dashboardLoading} />
+      <div data-tour="stores-stats">
+        <StoreStatsCards dashboard={dashboard} isLoading={dashboardLoading} />
+      </div>
 
-      <StoresFilterBar
-        search={filters.search}
-        onSearchChange={(val) => handleFilterChange({ search: val })}
-        status={filters.status}
-        onStatusChange={(val) => handleFilterChange({ status: val })}
-        district={filters.district}
-        onDistrictChange={(val) => handleFilterChange({ district: val })}
-        districtOptions={dashboard?.districtOptions ?? []}
-        storeType={filters.storeType}
-        onStoreTypeChange={(val) => handleFilterChange({ storeType: val })}
-        yearMonth={filters.yearMonth}
-        onYearMonthChange={(val) => handleFilterChange({ yearMonth: val })}
-      />
+      <div data-tour="stores-filters">
+        <StoresFilterBar
+          search={filters.search}
+          onSearchChange={(val) => handleFilterChange({ search: val })}
+          status={filters.status}
+          onStatusChange={(val) => handleFilterChange({ status: val })}
+          district={filters.district}
+          onDistrictChange={(val) => handleFilterChange({ district: val })}
+          districtOptions={dashboard?.districtOptions ?? []}
+          storeType={filters.storeType}
+          onStoreTypeChange={(val) => handleFilterChange({ storeType: val })}
+          yearMonth={filters.yearMonth}
+          onYearMonthChange={(val) => handleFilterChange({ yearMonth: val })}
+        />
+      </div>
 
-      <StoresTableCard
+      <div data-tour="stores-table">
+        <StoresTableCard
         stores={stores}
         totalCount={totalCount}
         pageNumber={pageNumber}
@@ -207,6 +214,7 @@ export const StoreManagementPage: React.FC<StoreManagementPageProps> = ({
       />
 
       <StoreAnalyticsRow dashboard={dashboard} />
+      </div>
 
       <ConfirmationModal
         isOpen={Boolean(storeToDelete)}

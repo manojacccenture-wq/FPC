@@ -33,7 +33,7 @@ export const farmerBankAccountRowSchema = z.object({
 export type FarmerBankAccountRowValues = z.infer<typeof farmerBankAccountRowSchema>;
 
 /** Banks accept Current accounts for FPC farmer payouts; the step always sends this. */
-export const FARMER_BANK_ACCOUNT_TYPE = 'Current';
+export const FARMER_BANK_ACCOUNT_TYPE = 'Savings';
 
 export const createEmptyBankAccountRow = (holderName = ''): FarmerBankAccountRowValues => ({
   accountHolderName: holderName,

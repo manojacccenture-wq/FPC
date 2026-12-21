@@ -20,12 +20,11 @@ const initialState: CartState = {
   validationIssues: [],
 };
 
-function clampQuantity(quantity: number, availableQuantity: number): number {
+function clampQuantity(quantity: number): number {
   if (!Number.isFinite(quantity)) return 0;
   const whole = Math.floor(quantity);
   if (whole <= 0) return 0;
-  if (availableQuantity <= 0) return 0;
-  return Math.min(whole, Math.floor(availableQuantity));
+  return Math.min(whole, 999999);
 }
 
 const cartSlice = createSlice({
@@ -34,7 +33,6 @@ const cartSlice = createSlice({
   reducers: {
     addCartItem(state, action: PayloadAction<Omit<CartItemState, 'quantity'> & { quantity?: number }>) {
       const incoming = action.payload;
-      if (incoming.availableQuantity <= 0) return;
       const existing = state.items.find((item) => item.productId === incoming.productId);
       if (existing) {
         existing.availableQuantity = incoming.availableQuantity;
@@ -50,12 +48,11 @@ const cartSlice = createSlice({
         existing.supplierName = incoming.supplierName;
         existing.supplierSku = incoming.supplierSku;
         existing.quantity = clampQuantity(
-          existing.quantity + (incoming.quantity ?? 1),
-          incoming.availableQuantity
+          existing.quantity + (incoming.quantity ?? 1)
         );
         return;
       }
-      const quantity = clampQuantity(incoming.quantity ?? 1, incoming.availableQuantity);
+      const quantity = clampQuantity(incoming.quantity ?? 1);
       if (quantity <= 0) return;
       state.items.push({ ...incoming, quantity });
     },
@@ -65,7 +62,7 @@ const cartSlice = createSlice({
     ) {
       const item = state.items.find((entry) => entry.productId === action.payload.productId);
       if (!item) return;
-      const next = clampQuantity(action.payload.quantity, item.availableQuantity);
+      const next = clampQuantity(action.payload.quantity);
       if (next <= 0) {
         state.items = state.items.filter((entry) => entry.productId !== action.payload.productId);
         return;
@@ -75,7 +72,7 @@ const cartSlice = createSlice({
     incrementCartItem(state, action: PayloadAction<string>) {
       const item = state.items.find((entry) => entry.productId === action.payload);
       if (!item) return;
-      item.quantity = clampQuantity(item.quantity + 1, item.availableQuantity);
+      item.quantity = clampQuantity(item.quantity + 1);
     },
     decrementCartItem(state, action: PayloadAction<string>) {
       const item = state.items.find((entry) => entry.productId === action.payload);

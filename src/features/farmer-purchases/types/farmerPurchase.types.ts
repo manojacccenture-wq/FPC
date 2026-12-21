@@ -22,7 +22,8 @@ export interface FarmerCatalogueItemDto {
   category: string;
   packDescription: string;
   unit: string;
-  unitPrice: number;
+  unitPrice: number | null;
+  requiresStoreSelection?: boolean;
   gstPercentage: number;
   gstConfigured: boolean;
   cgstRatePercent: number;
@@ -331,6 +332,26 @@ export interface FarmerPurchaseReversalLineDto {
   batchAllocations: FarmerPurchaseReversalBatchAllocationDto[];
 }
 
+export interface ExpiredBatchWriteOffDto {
+  id: string;
+  farmerPurchaseReversalId: string;
+  farmerPurchaseReversalLineId: string;
+  farmerPurchaseReversalBatchAllocationId: string;
+  storeInputBatchId: string;
+  batchNumber: string;
+  expiryDate?: string | null;
+  unit: string;
+  quantity: number;
+  originalUnitCost: number;
+  totalWriteOffCost: number;
+  costBasisSource: string;
+  reason: string;
+  approvedByUserId?: string | null;
+  approvedByDisplayName: string;
+  approvedAtUtc: string;
+  status: string;
+}
+
 export interface FarmerPurchaseReversalDto {
   id: string;
   farmerPurchaseId: string;
@@ -364,6 +385,7 @@ export interface FarmerPurchaseReversalDto {
   farmer: FarmerPurchaseFarmerDto;
   store: FarmerPurchaseStoreDto;
   lines: FarmerPurchaseReversalLineDto[];
+  expiredWriteOffs?: ExpiredBatchWriteOffDto[];
 }
 
 export interface FarmerPurchaseReversalVoucherDto {
@@ -389,6 +411,7 @@ export interface CancelFarmerPurchaseRequest {
   refundReference?: string | null;
   refundRemarks?: string | null;
   idempotencyKey?: string | null;
+  writeOffReason?: string | null;
 }
 
 export interface ConfirmFarmerRefundRequest {
@@ -396,6 +419,7 @@ export interface ConfirmFarmerRefundRequest {
   refundedAtUtc?: string | null;
   refundRemarks?: string | null;
   idempotencyKey?: string | null;
+  writeOffReason?: string | null;
 }
 
 export interface FarmerSellingPriceFilterParams extends Partial<PaginationParams> {

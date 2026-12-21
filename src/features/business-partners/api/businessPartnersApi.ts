@@ -12,6 +12,7 @@ import type {
   BusinessPartnerStatus,
   BusinessPartnerSummaryDto,
   BuyerListItemDto,
+  BuyerLookupItemDto,
   BuyerProfileDto,
   BuyerType,
   CreateBuyerRequest,
@@ -23,6 +24,7 @@ import type {
   RevealMobileResponseDto,
   SupplierCategory,
   SupplierListItemDto,
+  SupplierLookupItemDto,
   SupplierOverviewDto,
   SupplierProfileDto,
   UpdateBuyerRequest,
@@ -156,6 +158,25 @@ export const businessPartnersApi = baseApi.injectEndpoints({
           : [{ type: TAG_TYPES.Buyer, id: 'LIST' }],
     }),
 
+    lookupBuyers: builder.query<
+      PagedResult<BuyerLookupItemDto>,
+      { search?: string; status?: BusinessPartnerStatus | ''; buyerType?: BuyerType | ''; fpcId?: string; pageNumber?: number; pageSize?: number }
+    >({
+      query: (params) => ({
+        url: BUYER_ENDPOINTS.LOOKUP,
+        params: {
+          search: params.search || undefined,
+          status: params.status || undefined,
+          buyerType: params.buyerType || undefined,
+          fpcId: params.fpcId || undefined,
+          pageNumber: params.pageNumber ?? 1,
+          pageSize: params.pageSize ?? 20,
+        },
+      }),
+      transformResponse: (res: ApiResponse<PagedResult<BuyerLookupItemDto>>) => res.data,
+      providesTags: [{ type: TAG_TYPES.Buyer, id: 'LOOKUP' }],
+    }),
+
     getBuyerById: builder.query<BuyerProfileDto, string>({
       query: (id) => BUYER_ENDPOINTS.BY_ID(id),
       transformResponse: (res: ApiResponse<BuyerProfileDto>) => res.data,
@@ -251,6 +272,25 @@ export const businessPartnersApi = baseApi.injectEndpoints({
           : [{ type: TAG_TYPES.Supplier, id: 'LIST' }],
     }),
 
+    lookupSuppliers: builder.query<
+      PagedResult<SupplierLookupItemDto>,
+      { search?: string; status?: BusinessPartnerStatus | ''; supplierCategory?: SupplierCategory | ''; fpcId?: string; pageNumber?: number; pageSize?: number }
+    >({
+      query: (params) => ({
+        url: SUPPLIER_ENDPOINTS.LOOKUP,
+        params: {
+          search: params.search || undefined,
+          status: params.status || undefined,
+          supplierCategory: params.supplierCategory || undefined,
+          fpcId: params.fpcId || undefined,
+          pageNumber: params.pageNumber ?? 1,
+          pageSize: params.pageSize ?? 20,
+        },
+      }),
+      transformResponse: (res: ApiResponse<PagedResult<SupplierLookupItemDto>>) => res.data,
+      providesTags: [{ type: TAG_TYPES.Supplier, id: 'LOOKUP' }],
+    }),
+
     getSupplierById: builder.query<SupplierProfileDto, string>({
       query: (id) => SUPPLIER_ENDPOINTS.BY_ID(id),
       transformResponse: (res: ApiResponse<SupplierProfileDto>) => res.data,
@@ -336,12 +376,14 @@ export const {
   useRevealPartnerBankAccountMutation,
   useRevealPartnerMobileMutation,
   useGetBuyersQuery,
+  useLazyLookupBuyersQuery,
   useGetBuyerByIdQuery,
   useCreateBuyerMutation,
   useUpdateBuyerMutation,
   useUpdateBuyerStatusMutation,
   useDeleteBuyerMutation,
   useGetSuppliersQuery,
+  useLazyLookupSuppliersQuery,
   useGetSupplierByIdQuery,
   useGetSupplierOverviewQuery,
   useCreateSupplierMutation,

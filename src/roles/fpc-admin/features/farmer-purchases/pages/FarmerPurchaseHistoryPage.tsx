@@ -9,9 +9,10 @@ import {
   Pagination,
   Select,
 } from '../../../../../shared/components';
+import { useDebouncedValue } from '../../../../../shared/hooks/useDebouncedValue';
 import { usePaginationState } from '../../../../../shared/hooks/usePaginationState';
 import { useHasPermission } from '../../../../../shared/guards/permissions';
-import { useGetEligibleFarmersQuery } from '../../../../../features/procurement/api/procurementApi';
+import { FarmerLookupSelect } from '../../../../../features/farmers/components/lookup/FarmerLookupSelect';
 import { useGetStoresQuery } from '../../../../../features/stores/api/storesApi';
 import { useGetFarmerPurchasesQuery } from '../../../../../features/farmer-purchases/api/farmerPurchasesApi';
 import { FarmerPurchaseTable } from '../../../../../features/farmer-purchases/components/history/FarmerPurchaseTable';
@@ -50,7 +51,7 @@ export function FarmerPurchaseHistoryPage() {
   const [filters, setFilters] = useState<HistoryFiltersState>(initialHistoryFilters);
   const pagination = usePaginationState({ initialPageSize: 10 });
 
-  const { data: farmers = [] } = useGetEligibleFarmersQuery();
+  const debouncedSearch = useDebouncedValue(filters.search, 300);
   const { data: storesPage } = useGetStoresQuery({
     pageNumber: 1,
     pageSize: 100,
@@ -65,7 +66,7 @@ export function FarmerPurchaseHistoryPage() {
   };
 
   const { data, isLoading, isFetching, isError, error, refetch } = useGetFarmerPurchasesQuery({
-    search: filters.search || undefined,
+    search: debouncedSearch || undefined,
     status: filters.status,
     paymentMethod: filters.paymentMethod || undefined,
     farmerId: filters.farmerId || undefined,
@@ -116,18 +117,15 @@ export function FarmerPurchaseHistoryPage() {
             onChange={(event) => updateFilters({ search: event.target.value })}
             placeholder="Receipt, transaction or farmer"
           />
-          <Select
+          <FarmerLookupSelect
+            variant="eligible"
             label="Farmer"
             size="sm"
             value={filters.farmerId}
-            onChange={(event) => updateFilters({ farmerId: String(event.target.value) })}
-            options={[
-              { value: '', label: 'All farmers' },
-              ...farmers.map((farmer) => ({
-                value: farmer.id,
-                label: `${farmer.fullName} (${farmer.memberCode})`,
-              })),
-            ]}
+            onChange={(nextFarmerId) => updateFilters({ farmerId: nextFarmerId })}
+            placeholder="All farmers"
+            allowClear
+            clearLabel="All farmers"
           />
           <Select
             label="Store"

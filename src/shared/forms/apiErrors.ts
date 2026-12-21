@@ -31,8 +31,25 @@ interface ExtractedError {
 
 const NETWORK_MESSAGE = 'We could not reach the server. Check your connection and try again.';
 const SESSION_MESSAGE = 'Your session has expired. Please sign in again.';
+const FORBIDDEN_MESSAGE = 'You do not have permission to perform this action.';
 const RATE_LIMIT_MESSAGE = 'Too many attempts. Please wait a moment and try again.';
+const SERVER_ERROR_MESSAGE = 'An unexpected server error occurred. Please try again or contact support.';
 const GENERIC_MESSAGE = 'Something went wrong. Please try again.';
+
+function isUnsafeTechnicalDetail(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  // Detect .NET/JS stack traces or raw JSON payloads so they are never shown to users.
+  if (
+    /\n\s*at\s+\S+/.test(trimmed) ||
+    /^(System|Microsoft|Npgsql)\.\w+Exception\b/.test(trimmed) ||
+    (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
+    (trimmed.startsWith('[') && trimmed.endsWith(']'))
+  ) {
+    return true;
+  }
+  return false;
+}
 
 export type ApiErrorCategory =
   | 'validation'
@@ -140,7 +157,9 @@ export function normalizeFieldName(rawName: string): string {
     .join('.');
 }
 
-/** Human-readable, safe message for any rejection. Never includes request payloads. */
+
+
+/** Human-readable, safe message for any rejection. Never includes request payloads or stack traces. */
 export function resolveErrorMessage(error: unknown, fallback: string = GENERIC_MESSAGE): string {
   const { problem, status, thrownMessage } = extractProblemDetails(error);
 
@@ -148,15 +167,19 @@ export function resolveErrorMessage(error: unknown, fallback: string = GENERIC_M
   if (status === 401) return SESSION_MESSAGE;
   if (status === 429) return RATE_LIMIT_MESSAGE;
 
-  const detail = problem?.detail?.trim();
+  const rawDetail = problem?.detail?.trim();
+  const detail = rawDetail && !isUnsafeTechnicalDetail(rawDetail) ? rawDetail : undefined;
   const title = problem?.title?.trim();
 
   if (typeof status === 'number' && status >= 500) {
-    const base = detail && detail.length > 0 ? detail : GENERIC_MESSAGE;
+    const base = detail && detail.length > 0 ? detail : rawDetail ? SERVER_ERROR_MESSAGE : GENERIC_MESSAGE;
     return problem?.correlationId ? `${base} (Reference: ${problem.correlationId})` : base;
   }
 
-  return detail || title || thrownMessage || fallback;
+  if (status === 403 && !detail) return FORBIDDEN_MESSAGE;
+
+  const safeThrown = thrownMessage && !isUnsafeTechnicalDetail(thrownMessage) ? thrownMessage : null;
+  return detail || title || safeThrown || fallback;
 }
 
 /** Classifies and normalizes any API or runtime error into a consistent structure. */

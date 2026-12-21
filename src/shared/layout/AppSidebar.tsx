@@ -1,18 +1,25 @@
-import React, { useState, useMemo } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import {
-  Search,
-  X,
-  LogOut,
+  ChevronDown,
   ChevronRight,
+  LogOut,
+  Search,
   User,
+  X,
 } from 'lucide-react';
 import { Button, Input, OrganizationSwitcher } from '../components';
 import { useAppDispatch, useAppSelector } from '../../app/store/hooks';
 import { setSidebarCollapsed, toggleSidebar } from '../slices/uiSlice';
 import { useGetFpcsQuery } from '../../features/fpc/api/fpcApi';
 import { NAVIGATION_CONFIG } from './navigation.config';
-import type { NavigationItem, NavigationSubItem } from './navigation.types';
+import {
+  filterNavigationGroupsByAccess,
+  filterNavigationGroupsByQuery,
+  findActiveNavigationMatch,
+  findActiveSubItem,
+} from './navigationMatcher';
+import type { NavigationRole, NavigationSubItem } from './navigation.types';
 
 export interface AppSidebarProps {
   isMobileOpen?: boolean;
@@ -26,12 +33,13 @@ interface LogoAvatarProps {
   alt: string;
 }
 
-/**
- * Keyed brand avatar component.
- * When the active FPC or logo URL changes, this component remounts with fresh error state.
- * If no logo exists or an image fails to load, gracefully displays the Lucide profile icon
- * inside the circular badge without fallback images.
- */
+interface SidebarNavigationState {
+  searchQuery: string;
+  openOverrides: Record<string, boolean>;
+  /** Tracks active accordions explicitly collapsed while on a specific pathname. */
+  collapsedActiveOnPath: Record<string, string>;
+}
+
 const LogoAvatar: React.FC<LogoAvatarProps> = ({ url, alt }) => {
   const [hasError, setHasError] = useState(false);
 
@@ -56,28 +64,6 @@ const LogoAvatar: React.FC<LogoAvatarProps> = ({ url, alt }) => {
   );
 };
 
-const isSubRouteActive = (pathname: string, subPath: string): boolean =>
-  pathname === subPath || pathname.startsWith(`${subPath}/`);
-
-const findActiveSubItem = (
-  pathname: string,
-  subItems?: NavigationSubItem[]
-): NavigationSubItem | undefined => {
-  if (!subItems || subItems.length === 0) return undefined;
-  let bestMatch: NavigationSubItem | undefined;
-  let bestLength = -1;
-  for (const sub of subItems) {
-    const candidates = [sub.path, ...(sub.activePaths ?? [])];
-    for (const candidate of candidates) {
-      if (isSubRouteActive(pathname, candidate) && candidate.length > bestLength) {
-        bestMatch = sub;
-        bestLength = candidate.length;
-      }
-    }
-  }
-  return bestMatch;
-};
-
 export const AppSidebar: React.FC<AppSidebarProps> = ({
   isMobileOpen = false,
   isCollapsed = false,
@@ -86,52 +72,22 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
 }) => {
   const location = useLocation();
   const dispatch = useAppDispatch();
-  const [searchQuery, setSearchQuery] = useState('');
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const [navState, setNavState] = useState<SidebarNavigationState>({
+    searchQuery: '',
+    openOverrides: {},
+    collapsedActiveOnPath: {},
+  });
 
   const currentUser = useAppSelector((state) => state.auth.currentUser);
   const activeFpcId = useAppSelector((state) => state.auth.activeFpcId);
   const activeRole = useAppSelector((state) => state.auth.activeRole);
 
-  // Server-authoritative role configuration - NEVER defaults blindly to TsfAdmin
-  const roleConfig = useMemo(() => {
-    if (activeRole === 'TsfAdmin') return NAVIGATION_CONFIG.TsfAdmin;
-    if (activeRole === 'FpcAdmin') return NAVIGATION_CONFIG.FpcAdmin;
-    return null;
-  }, [activeRole]);
-
-  const [openAccordions, setOpenAccordions] = useState<Record<string, boolean>>(() => {
-    const initial: Record<string, boolean> = {};
-    for (const role of Object.values(NAVIGATION_CONFIG)) {
-      for (const group of role.groups) {
-        for (const item of group.items) {
-          if (item.subItems?.length) {
-            const hasActiveSub = Boolean(findActiveSubItem(location.pathname, item.subItems));
-            if (item.defaultOpen || hasActiveSub) {
-              initial[item.id] = true;
-            }
-          }
-        }
-      }
-    }
-    return initial;
-  });
-
-  const [lastPathname, setLastPathname] = useState(location.pathname);
-  if (location.pathname !== lastPathname) {
-    setLastPathname(location.pathname);
-    if (roleConfig?.groups) {
-      for (const group of roleConfig.groups) {
-        for (const item of group.items) {
-          if (
-            Boolean(findActiveSubItem(location.pathname, item.subItems)) &&
-            !openAccordions[item.id]
-          ) {
-            setOpenAccordions((prev) => ({ ...prev, [item.id]: true }));
-          }
-        }
-      }
-    }
-  }
+  // Server-authoritative role configuration — never defaults blindly to TsfAdmin
+  const normalizedRole: NavigationRole | null =
+    activeRole === 'TsfAdmin' || activeRole === 'FpcAdmin' ? activeRole : null;
+  const roleConfig = normalizedRole ? NAVIGATION_CONFIG[normalizedRole] : null;
 
   // Dynamic backend pending verification query for TSF Admin approvals badge
   const { data: fpcs = [] } = useGetFpcsQuery(undefined, {
@@ -142,14 +98,12 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
     return fpcs.filter((f) => f.statusLabel === 'Pending Review').length;
   }, [activeRole, fpcs]);
 
-  // Dynamically resolve active FPC context and active membership from authenticated profile
   const currentActiveFpcId = activeFpcId || currentUser?.activeFpcId;
   const activeMembership = useMemo(
     () => currentUser?.memberships?.find((m) => m.fpcId === currentActiveFpcId),
     [currentUser?.memberships, currentActiveFpcId]
   );
 
-  // Dynamic application / workspace branding title (Line 1)
   const brandTitle = useMemo(() => {
     if (currentUser?.workspaceTitle) return currentUser.workspaceTitle;
     if (roleConfig?.branding.brandTitle) return roleConfig.branding.brandTitle;
@@ -158,10 +112,8 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
     return 'Portal';
   }, [currentUser, roleConfig, activeRole]);
 
-  // Dynamic legal organization subtitle (Line 2)
   const brandSubtitle = useMemo(() => {
     if (activeRole === 'TsfAdmin') {
-      // In an active FPC workspace, display the active FPC's actual legal name
       if (currentActiveFpcId || currentUser?.activeFpcName) {
         return (
           currentUser?.activeFpcName ||
@@ -170,7 +122,6 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
           'Active Workspace'
         );
       }
-      // At central platform root, display Tata Steel Foundation
       return (
         currentUser?.organizationName ||
         roleConfig?.branding.defaultOrganization ||
@@ -178,7 +129,6 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       );
     }
 
-    // For FPC Admin, strictly display the authenticated FPC enterprise name from /auth/me
     return (
       currentUser?.activeFpcName ||
       activeMembership?.fpcName ||
@@ -194,10 +144,10 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
     roleConfig?.branding.defaultOrganization,
   ]);
 
-  // Dynamic logo URL reflecting active FPC enterprise context
-  const activeFpcLogoUrl = useMemo(() => {
-    return activeMembership?.logoUrl || currentUser?.activeFpcLogoUrl || null;
-  }, [activeMembership?.logoUrl, currentUser?.activeFpcLogoUrl]);
+  const activeFpcLogoUrl = useMemo(
+    () => activeMembership?.logoUrl || currentUser?.activeFpcLogoUrl || null,
+    [activeMembership?.logoUrl, currentUser?.activeFpcLogoUrl]
+  );
 
   const displayName = currentUser?.fullName?.trim() || '';
 
@@ -215,51 +165,97 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
     return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
   }, [displayName]);
 
-  // Accordion toggle handler
-  const handleAccordionToggle = (accordionId: string) => {
-    if (isCollapsed) {
-      dispatch(setSidebarCollapsed(false));
-      setOpenAccordions((prev) => ({ ...prev, [accordionId]: true }));
-      return;
+  // Global Ctrl+K / Cmd+K shortcut to focus sidebar search, and Escape to clear/close.
+  useEffect(() => {
+    const handleGlobalKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        if (isCollapsed) {
+          dispatch(setSidebarCollapsed(false));
+          window.requestAnimationFrame(() => searchInputRef.current?.focus());
+        } else {
+          searchInputRef.current?.focus();
+        }
+        return;
+      }
+
+      if (event.key === 'Escape') {
+        if (navState.searchQuery) {
+          setNavState((prev) => ({ ...prev, searchQuery: '' }));
+          if (document.activeElement === searchInputRef.current) {
+            searchInputRef.current?.blur();
+          }
+          return;
+        }
+        if (isMobileOpen && onCloseMobile) {
+          onCloseMobile();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, [dispatch, isCollapsed, isMobileOpen, navState.searchQuery, onCloseMobile]);
+
+  const authorizedGroups = useMemo(() => {
+    if (!roleConfig?.groups) return [];
+    return filterNavigationGroupsByAccess(roleConfig.groups, normalizedRole, currentUser);
+  }, [roleConfig, normalizedRole, currentUser]);
+
+  const filteredGroups = useMemo(
+    () => filterNavigationGroupsByQuery(authorizedGroups, navState.searchQuery),
+    [authorizedGroups, navState.searchQuery]
+  );
+
+  const activeMatch = useMemo(
+    () => findActiveNavigationMatch(location.pathname, authorizedGroups),
+    [location.pathname, authorizedGroups]
+  );
+
+  const query = navState.searchQuery.trim().toLowerCase();
+
+  const isAccordionExpanded = (itemId: string, defaultOpen: boolean | undefined, isActive: boolean): boolean => {
+    if (query) return true;
+    if (isActive && navState.collapsedActiveOnPath[itemId] !== location.pathname) {
+      return true;
     }
-    setOpenAccordions((prev) => ({ ...prev, [accordionId]: !prev[accordionId] }));
+    if (itemId in navState.openOverrides) {
+      return navState.openOverrides[itemId];
+    }
+    return Boolean(defaultOpen);
   };
 
-  const query = searchQuery.trim().toLowerCase();
-
-  // Filter navigation items by search query
-  const filteredGroups = useMemo(() => {
-    if (!roleConfig?.groups) return [];
-    if (!query) return roleConfig.groups;
-
-    return roleConfig.groups
-      .map((group) => {
-        const matchingItems = group.items
-          .map((item) => {
-            const itemMatches = item.name.toLowerCase().includes(query);
-            const matchingSubItems = item.subItems?.filter((sub) =>
-              sub.name.toLowerCase().includes(query)
-            );
-
-            if (itemMatches || (matchingSubItems && matchingSubItems.length > 0)) {
-              return {
-                ...item,
-                subItems: matchingSubItems && matchingSubItems.length > 0 ? matchingSubItems : item.subItems,
-              };
-            }
-            return null;
-          })
-          .filter(Boolean) as NavigationItem[];
-
+  const handleAccordionToggle = (itemId: string, currentlyOpen: boolean, isActive: boolean) => {
+    if (isCollapsed) {
+      dispatch(setSidebarCollapsed(false));
+      setNavState((prev) => {
+        const nextCollapsed = { ...prev.collapsedActiveOnPath };
+        delete nextCollapsed[itemId];
         return {
-          ...group,
-          items: matchingItems,
+          ...prev,
+          openOverrides: { ...prev.openOverrides, [itemId]: true },
+          collapsedActiveOnPath: nextCollapsed,
         };
-      })
-      .filter((group) => group.items.length > 0);
-  }, [roleConfig, query]);
+      });
+      return;
+    }
 
-  // Helper to resolve badge values (including dynamic backend approvals count)
+    const nextOpen = !currentlyOpen;
+    setNavState((prev) => {
+      const nextCollapsed = { ...prev.collapsedActiveOnPath };
+      if (isActive && !nextOpen) {
+        nextCollapsed[itemId] = location.pathname;
+      } else {
+        delete nextCollapsed[itemId];
+      }
+      return {
+        ...prev,
+        openOverrides: { ...prev.openOverrides, [itemId]: nextOpen },
+        collapsedActiveOnPath: nextCollapsed,
+      };
+    });
+  };
+
   const resolveSubItemBadge = (subItem: NavigationSubItem) => {
     if (subItem.dynamicBadgeKey === 'pendingApprovals') {
       return pendingApprovalsCount > 0 ? pendingApprovalsCount : undefined;
@@ -267,9 +263,13 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
     return subItem.badge;
   };
 
+  const clearSearch = () => {
+    setNavState((prev) => ({ ...prev, searchQuery: '' }));
+    searchInputRef.current?.focus();
+  };
+
   return (
     <>
-      {/* Mobile Backdrop */}
       {isMobileOpen && (
         <div
           onClick={onCloseMobile}
@@ -278,13 +278,11 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
         />
       )}
 
-      {/* Sidebar Container */}
       <aside
         className={`app-sidebar fixed md:relative inset-y-0 md:inset-auto left-0 h-full z-50 md:z-40 shrink-0 flex flex-col ${
           isCollapsed ? 'is-collapsed' : ''
         } ${isMobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}
       >
-        {/* Branding */}
         <div className="sidebar-header">
           <div className="sidebar-brand">
             <LogoAvatar
@@ -298,7 +296,6 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
             </div>
           </div>
 
-          {/* Collapse / expand toggle */}
           <Button
             variant="ghost"
             size="xs"
@@ -312,7 +309,6 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
             <ChevronRight className="w-4 h-4 stroke-[1.75]" />
           </Button>
 
-          {/* Mobile Close Button */}
           <Button
             type="button"
             variant="ghost"
@@ -327,121 +323,163 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
         </div>
 
         <div className="sidebar-body">
-          {/* Search */}
-          <div className="sidebar-search-wrap">
+          <div className="sidebar-search-wrap" data-tour="sidebar-search">
             <Input
+              ref={searchInputRef}
               size="sm"
               containerClassName="sidebar-search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              value={navState.searchQuery}
+              onChange={(e) =>
+                setNavState((prev) => ({ ...prev, searchQuery: e.target.value }))
+              }
               placeholder="Search pages"
               aria-label="Search pages"
+              aria-keyshortcuts="Control+K Meta+K"
               leadingIcon={<Search className="sidebar-search-icon" aria-hidden="true" />}
               trailingIcon={
-                <span className="sidebar-search-hint" aria-hidden="true">⌘K</span>
+                navState.searchQuery ? (
+                  <button
+                    type="button"
+                    onClick={clearSearch}
+                    aria-label="Clear search"
+                    className="pointer-events-auto text-secondary hover:text-primary cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                ) : (
+                  <span className="sidebar-search-hint" aria-hidden="true">⌘K</span>
+                )
               }
             />
           </div>
 
-          {/* Navigation Links */}
-          <nav className="sidebar-nav" aria-label="Primary">
-            {filteredGroups.map((group) => (
-              <React.Fragment key={group.id}>
-                {group.label && <p className="sidebar-section-label">{group.label}</p>}
-                <ul className="sidebar-menu">
-                  {group.items.map((item) => {
-                    const Icon = item.icon;
-                    const hasSubItems = item.subItems && item.subItems.length > 0;
+          <nav className="sidebar-nav" aria-label="Primary" data-tour="sidebar-nav">
+            {query && filteredGroups.length === 0 ? (
+              <div className="sidebar-empty-search" role="status">
+                <p>No pages match &ldquo;{navState.searchQuery.trim()}&rdquo;.</p>
+                <button
+                  type="button"
+                  className="sidebar-empty-search-clear"
+                  onClick={clearSearch}
+                >
+                  Clear search
+                </button>
+              </div>
+            ) : (
+              filteredGroups.map((group) => (
+                <React.Fragment key={group.id}>
+                  {group.label && <p className="sidebar-section-label">{group.label}</p>}
+                  <ul className="sidebar-menu">
+                    {group.items.map((item) => {
+                      const Icon = item.icon;
+                      const hasSubItems = Boolean(item.subItems && item.subItems.length > 0);
 
-                    // Standalone nav link
-                    if (!hasSubItems && item.path) {
+                      if (!hasSubItems && item.path) {
+                        const isItemActive =
+                          !activeMatch?.subItem && activeMatch?.item.id === item.id;
+                        return (
+                          <li key={item.id}>
+                            <Link
+                              to={item.path}
+                              data-tour={`nav-${item.id}`}
+                              onClick={() => onCloseMobile && onCloseMobile()}
+                              aria-label={isCollapsed ? item.name : undefined}
+                              aria-current={isItemActive ? 'page' : undefined}
+                              className={`sidebar-link${isItemActive ? ' is-active' : ''}`}
+                            >
+                              <Icon className="sidebar-link-icon" aria-hidden="true" />
+                              <span className="sidebar-link-label">{item.name}</span>
+                              <span className="sidebar-tooltip" role="tooltip" aria-hidden="true">
+                                <span className="sidebar-tooltip-title">{item.name}</span>
+                                <span className="sidebar-tooltip-subtitle">
+                                  {group.label || 'Workspace'}
+                                </span>
+                              </span>
+                            </Link>
+                          </li>
+                        );
+                      }
+
+                      const activeSubItem = findActiveSubItem(location.pathname, item.subItems);
+                      const isAccordionActive = Boolean(activeSubItem);
+                      const isAccordionOpen = isAccordionExpanded(
+                        item.id,
+                        item.defaultOpen,
+                        isAccordionActive
+                      );
+                      const submenuId = `sidebar-submenu-${item.id}`;
+
                       return (
                         <li key={item.id}>
-                          <NavLink
-                            to={item.path}
-                            onClick={() => onCloseMobile && onCloseMobile()}
-                            aria-label={isCollapsed ? item.name : undefined}
-                            className={({ isActive }) =>
-                              `sidebar-link${isActive ? ' is-active' : ''}`
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleAccordionToggle(item.id, isAccordionOpen, isAccordionActive)
                             }
+                            aria-label={
+                              isCollapsed ? activeSubItem?.name || item.name : undefined
+                            }
+                            aria-expanded={isAccordionOpen}
+                            aria-controls={submenuId}
+                            className={`sidebar-link sidebar-accordion${
+                              isAccordionActive ? ' has-active-route' : ''
+                            }`}
                           >
                             <Icon className="sidebar-link-icon" aria-hidden="true" />
                             <span className="sidebar-link-label">{item.name}</span>
-                            <span className="sidebar-tooltip" role="tooltip">
-                              <span className="sidebar-tooltip-title">{item.name}</span>
-                              <span className="sidebar-tooltip-subtitle">{group.label || 'Workspace'}</span>
+                            <ChevronDown
+                              className={`sidebar-accordion-chevron${
+                                isAccordionOpen ? '' : ' is-collapsed'
+                              }`}
+                              aria-hidden="true"
+                            />
+                            <span className="sidebar-tooltip" role="tooltip" aria-hidden="true">
+                              <span className="sidebar-tooltip-title">
+                                {activeSubItem?.name || item.name}
+                              </span>
+                              <span className="sidebar-tooltip-subtitle">
+                                {activeSubItem ? item.name : group.label || 'Workspace'}
+                              </span>
                             </span>
-                          </NavLink>
+                          </button>
+
+                          {isAccordionOpen && item.subItems && (
+                            <div id={submenuId} className="sidebar-submenu">
+                              {item.subItems.map((sub) => {
+                                const badgeValue = resolveSubItemBadge(sub);
+                                const isSubActive = activeSubItem?.id === sub.id;
+                                return (
+                                  <Link
+                                    key={sub.id}
+                                    to={sub.path}
+                                    data-tour={`nav-${sub.id}`}
+                                    onClick={() => onCloseMobile && onCloseMobile()}
+                                    aria-current={isSubActive ? 'page' : undefined}
+                                    title={isCollapsed ? sub.name : undefined}
+                                    className={`sidebar-sublink${isSubActive ? ' is-active' : ''}${
+                                      badgeValue ? ' has-badge' : ''
+                                    }`}
+                                  >
+                                    <span className="sidebar-link-label">{sub.name}</span>
+                                    {badgeValue !== undefined && badgeValue !== null ? (
+                                      <span className="sidebar-badge">{badgeValue}</span>
+                                    ) : null}
+                                  </Link>
+                                );
+                              })}
+                            </div>
+                          )}
                         </li>
                       );
-                    }
-
-                    // Accordion item with sub-items
-                    const isAccordionOpen = Boolean(openAccordions[item.id] || query);
-                    const activeSubItem = findActiveSubItem(location.pathname, item.subItems);
-                    const isAccordionActive = Boolean(activeSubItem);
-
-                    return (
-                      <li key={item.id}>
-                        <button
-                          type="button"
-                          onClick={() => handleAccordionToggle(item.id)}
-                          aria-label={isCollapsed ? (activeSubItem?.name || item.name) : undefined}
-                          aria-expanded={isAccordionOpen}
-                          className={`sidebar-link sidebar-accordion${
-                            isAccordionActive ? ' has-active-route' : ''
-                          }`}
-                        >
-                          <Icon className="sidebar-link-icon" aria-hidden="true" />
-                          <span className="sidebar-link-label">{item.name}</span>
-                          <span className="sidebar-tooltip" role="tooltip">
-                            <span className="sidebar-tooltip-title">
-                              {activeSubItem?.name || item.name}
-                            </span>
-                            <span className="sidebar-tooltip-subtitle">
-                              {activeSubItem ? item.name : (group.label || 'Workspace')}
-                            </span>
-                          </span>
-                        </button>
-
-                        {isAccordionOpen && item.subItems && (
-                          <div className="sidebar-submenu">
-                            {item.subItems.map((sub) => {
-                              const badgeValue = resolveSubItemBadge(sub);
-                              const isSubActive = activeSubItem?.id === sub.id;
-                              return (
-                                <NavLink
-                                  key={sub.id}
-                                  to={sub.path}
-                                  end
-                                  onClick={() => onCloseMobile && onCloseMobile()}
-                                  title={isCollapsed ? sub.name : undefined}
-                                  className={() =>
-                                    `sidebar-sublink${isSubActive ? ' is-active' : ''}${
-                                      badgeValue ? ' has-badge' : ''
-                                    }`
-                                  }
-                                >
-                                  <span className="sidebar-link-label">{sub.name}</span>
-                                  {badgeValue !== undefined && badgeValue !== null ? (
-                                    <span className="sidebar-badge">{badgeValue}</span>
-                                  ) : null}
-                                </NavLink>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </React.Fragment>
-            ))}
+                    })}
+                  </ul>
+                </React.Fragment>
+              ))
+            )}
           </nav>
         </div>
 
-        {/* Account / User Profile Footer */}
-        <div className="sidebar-footer">
+        <div className="sidebar-footer" data-tour="sidebar-footer">
           <div className="sidebar-user">
             <div className="sidebar-avatar" title={displayName}>
               {userInitials}

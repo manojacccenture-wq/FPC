@@ -85,7 +85,7 @@ export const AllFpcsPage: React.FC = () => {
 
         {/* Filter controls */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2 pb-4">
-          <div className="w-full sm:max-w-xs">
+          <div className="w-full sm:max-w-xs" data-tour="tsf-fpcs-search">
             <Input
               size="sm"
               placeholder="Search by company or district"
@@ -96,7 +96,7 @@ export const AllFpcsPage: React.FC = () => {
             />
           </div>
 
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0" data-tour="tsf-fpcs-states">
             {COMMON_STATES.map((st) => (
               <Button
                 key={st}

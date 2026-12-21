@@ -60,7 +60,15 @@ export interface FpcOtherIncomeSource {
 }
 
 export interface FpcTurnoverRecord {
+  /** Stable client-side row identifier for dynamic form arrays. */
+  id?: string;
+  /** Canonical Indian financial year range key, e.g. "2025-26". */
   financialYear: string;
+  /** Auto-derived ISO start date (01 April), e.g. "2025-04-01". */
+  startDate?: string;
+  /** Auto-derived ISO end date (31 March), e.g. "2026-03-31". */
+  endDate?: string;
+  /** Optional annual turnover amount in INR ("0" or "" allowed). */
   turnover?: string;
 }
 
@@ -72,7 +80,7 @@ export interface FpcFinancialInformationFormData {
   annualTurnover?: string;
   /** Legacy single financial year label; retained for backwards compatibility */
   financialYear?: string;
-  /** Multi-year turnover history for the last 5 financial years */
+  /** Dynamic multi-year turnover history (Indian FY April 1 – March 31) */
   turnoverHistory?: FpcTurnoverRecord[];
   shareholders: string;
   totalEquitySharesAllotted: string;

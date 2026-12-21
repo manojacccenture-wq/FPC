@@ -61,8 +61,7 @@ export function PurchaseCataloguePage() {
       pageSize: filters.pageSize,
     },
     {
-      refetchOnFocus: true,
-      refetchOnMountOrArgChange: true,
+      refetchOnMountOrArgChange: 30,
     }
   );
 
@@ -265,6 +264,7 @@ export function PurchaseCataloguePage() {
           <CartPanel
             lines={cartLines}
             totals={liveCartTotals}
+            ignoreMaxLimit
             onIncrement={(productId) => cart.increment(productId)}
             onDecrement={(productId) => cart.decrement(productId)}
             onRemove={(productId) => cart.remove(productId)}

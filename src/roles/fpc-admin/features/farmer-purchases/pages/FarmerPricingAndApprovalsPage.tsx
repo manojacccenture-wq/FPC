@@ -409,6 +409,7 @@ export function FarmerPricingAndApprovalsPage() {
               type="button"
               variant="outline"
               size="sm"
+              data-tour="fo-purchase-history"
               onClick={() => navigate('/fpc/procurement/farmer-orders/history')}
             >
               Purchase History
@@ -417,6 +418,7 @@ export function FarmerPricingAndApprovalsPage() {
               type="button"
               variant="primary"
               size="sm"
+              data-tour="fo-farmer-products"
               onClick={() => navigate('/fpc/procurement/farmer-orders')}
             >
               Farmer Products
@@ -454,33 +456,38 @@ export function FarmerPricingAndApprovalsPage() {
         <div className="space-y-3">
           <div className="flex flex-wrap items-end justify-between gap-3 rounded-xl border border-default bg-white p-3">
             <div className="grid flex-1 gap-3 sm:grid-cols-2">
-              <Input
-                label="Search products"
-                type="search"
-                size="sm"
-                value={pricingFilters.search}
-                onChange={(event) => {
-                  setPricingFilters((prev) => ({ ...prev, search: event.target.value }));
-                  pricingPagination.resetPagination();
-                }}
-                placeholder="Product name or SKU"
-              />
-              <Select
-                label="Price scope"
-                size="sm"
-                value={pricingFilters.storeId}
-                onChange={(event) => {
-                  setPricingFilters((prev) => ({ ...prev, storeId: String(event.target.value) }));
-                  pricingPagination.resetPagination();
-                }}
-                options={[{ value: '', label: 'All scopes' }, ...storeOptions.map((store) => ({ value: store.id, label: store.label }))]}
-              />
+              <div data-tour="fo-search-products">
+                <Input
+                  label="Search products"
+                  type="search"
+                  size="sm"
+                  value={pricingFilters.search}
+                  onChange={(event) => {
+                    setPricingFilters((prev) => ({ ...prev, search: event.target.value }));
+                    pricingPagination.resetPagination();
+                  }}
+                  placeholder="Product name or SKU"
+                />
+              </div>
+              <div data-tour="fo-price-scope">
+                <Select
+                  label="Price scope"
+                  size="sm"
+                  value={pricingFilters.storeId}
+                  onChange={(event) => {
+                    setPricingFilters((prev) => ({ ...prev, storeId: String(event.target.value) }));
+                    pricingPagination.resetPagination();
+                  }}
+                  options={[{ value: '', label: 'All scopes' }, ...storeOptions.map((store) => ({ value: store.id, label: store.label }))]}
+                />
+              </div>
             </div>
             {canManagePricing && (
               <Button
                 type="button"
                 variant="primary"
                 size="sm"
+                data-tour="fo-configure-price"
                 onClick={() => setPricingModal({ open: true, initial: null })}
               >
                 + Configure Selling Price
@@ -533,7 +540,7 @@ export function FarmerPricingAndApprovalsPage() {
                 }}
                 placeholder="Product name, SKU or commodity"
               />
-              <div className="flex flex-col gap-1.5">
+              <div className="flex flex-col gap-1.5" data-tour="fo-approval-status">
                 <span className="text-xs font-medium text-primary">Approval status</span>
                 <FilterPills
                   options={APPROVAL_STATUS_OPTIONS}
@@ -615,6 +622,7 @@ export function FarmerPricingAndApprovalsPage() {
                 type="button"
                 variant="primary"
                 size="sm"
+                data-tour="fo-add-batch"
                 onClick={() => setBatchModalOpen(true)}
               >
                 + Add Store Batch Intake

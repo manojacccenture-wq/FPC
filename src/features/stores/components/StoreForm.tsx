@@ -22,7 +22,6 @@ import type { CreateStoreRequest, StoreDetailsDto } from '../types/store.types';
 interface StoreFormProps {
   mode: 'create' | 'edit';
   initialData?: StoreDetailsDto;
-  suggestedCode?: string;
   isSubmitting?: boolean;
   onSubmit: (payload: CreateStoreRequest) => Promise<void> | void;
   onCancel: () => void;
@@ -35,7 +34,6 @@ const KNOWN_PREMISES = new Set(
 export const StoreForm: React.FC<StoreFormProps> = ({
   mode,
   initialData,
-  suggestedCode,
   isSubmitting = false,
   onSubmit,
   onCancel,
@@ -54,7 +52,6 @@ export const StoreForm: React.FC<StoreFormProps> = ({
     schema: storeFormSchema,
     defaultValues: {
       storeName: initialData?.storeName ?? '',
-      storeCode: initialData?.storeCode ?? suggestedCode ?? '',
       storeType: initialData?.storeType ?? 'Retail',
       addressLine: initialData?.addressLine ?? '',
       stateCode: initialData?.stateCode ?? 0,
@@ -89,7 +86,6 @@ export const StoreForm: React.FC<StoreFormProps> = ({
 
     await onSubmit({
       storeName: values.storeName.trim(),
-      storeCode: values.storeCode?.trim() || suggestedCode || undefined,
       storeType: values.storeType,
       addressLine: values.addressLine.trim(),
       stateCode: Number(values.stateCode),
@@ -127,17 +123,14 @@ export const StoreForm: React.FC<StoreFormProps> = ({
             />
           </FormField>
 
-          <FormField
-            label="Store Code"
-            error={errors.storeCode?.message}
-            helperText="Leave blank to auto-generate sequentially"
-          >
-            <Input
-              {...register('storeCode')}
-              placeholder={suggestedCode || 'STR-001'}
-              error={Boolean(errors.storeCode)}
-            />
-          </FormField>
+          {mode === 'edit' && initialData?.storeCode && (
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs font-medium text-slate-700">Store Code</span>
+              <span className="inline-flex h-10 items-center rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-medium text-slate-700">
+                {initialData.storeCode}
+              </span>
+            </div>
+          )}
 
           <FormField label="Store Type" required error={errors.storeType?.message}>
             <Select {...register('storeType')} error={Boolean(errors.storeType)}>

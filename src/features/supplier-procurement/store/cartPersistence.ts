@@ -1,4 +1,5 @@
 import type { CartItemState } from '../types/supplierProcurement.types';
+import { isDemoModeActive } from '../../home-tour/demo/demoMode';
 
 const CART_STORAGE_PREFIX = 'sp_cart:v1:';
 
@@ -19,7 +20,7 @@ export function readScopedCart(
   fpcId?: string | null,
   userId?: string | null
 ): CartItemState[] {
-  if (typeof window === 'undefined') return [];
+  if (isDemoModeActive() || typeof window === 'undefined') return [];
   const key = buildCartStorageKey(fpcId, userId);
   if (!key) return [];
   try {
@@ -53,7 +54,7 @@ export function writeScopedCart(
   userId: string | null | undefined,
   items: ReadonlyArray<CartItemState>
 ): void {
-  if (typeof window === 'undefined') return;
+  if (isDemoModeActive() || typeof window === 'undefined') return;
   const key = buildCartStorageKey(fpcId, userId);
   if (!key) return;
   try {
@@ -78,7 +79,7 @@ export function clearScopedCart(
   fpcId?: string | null,
   userId?: string | null
 ): void {
-  if (typeof window === 'undefined') return;
+  if (isDemoModeActive() || typeof window === 'undefined') return;
   try {
     if (fpcId && userId) {
       const key = buildCartStorageKey(fpcId, userId);

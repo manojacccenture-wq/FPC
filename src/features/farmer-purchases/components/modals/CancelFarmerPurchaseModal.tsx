@@ -43,6 +43,7 @@ export function CancelFarmerPurchaseModal({
   const [form, setForm] = useState<{
     reversalType: FarmerReversalType;
     reason: string;
+    writeOffReason: string;
     confirmImmediateRefund: boolean;
     refundReference: string;
     refundRemarks: string;
@@ -51,6 +52,7 @@ export function CancelFarmerPurchaseModal({
   }>(() => ({
     reversalType: 'Full',
     reason: '',
+    writeOffReason: '',
     confirmImmediateRefund: false,
     refundReference: '',
     refundRemarks: '',
@@ -73,6 +75,18 @@ export function CancelFarmerPurchaseModal({
   }));
 
   const isCashOrUpi = purchase.paymentMethod === 'Cash' || purchase.paymentMethod === 'Upi';
+  const todayIso = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+  const expiredBatches = remainingLines.flatMap((line) =>
+    line.batchAllocations
+      .filter((a) => a.remainingReturnableQuantity > 0 && a.expiryDate && a.expiryDate < todayIso)
+      .map((a) => ({ productName: line.productName, batchNumber: a.batchNumber, expiryDate: a.expiryDate! }))
+  );
+  const hasExpiredBatch = expiredBatches.length > 0;
 
   const updateInspection = (lineId: string, patch: Partial<LineInspectionState>) =>
     setForm((prev) => ({
@@ -144,7 +158,16 @@ export function CancelFarmerPurchaseModal({
       confirmImmediateRefund: isCashOrUpi ? form.confirmImmediateRefund : false,
       refundReference: isCashOrUpi && form.confirmImmediateRefund ? form.refundReference.trim() : null,
       refundRemarks: isCashOrUpi ? form.refundRemarks.trim() || null : null,
+      writeOffReason: hasExpiredBatch ? form.writeOffReason.trim() || null : null,
     };
+
+    if (hasExpiredBatch && (!payload.writeOffReason || payload.writeOffReason.length < 3)) {
+      setForm((prev) => ({
+        ...prev,
+        submitError: 'A mandatory write-off reason (3–500 characters) is required because one or more allocated batches have expired.',
+      }));
+      return;
+    }
 
     const parsed = cancelFarmerPurchaseSchema.safeParse(payload);
     if (!parsed.success) {
@@ -315,6 +338,33 @@ export function CancelFarmerPurchaseModal({
             </table>
           </div>
         </div>
+
+        {hasExpiredBatch && (
+          <div className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-3">
+            <Alert tone="warning">
+              <strong>Expired batch detected ({expiredBatches.length}).</strong> Expired stock will{' '}
+              <strong>not</strong> return to sellable inventory. A full refund will be issued, and the
+              expired quantity will be recorded as an approved write-off at original inventory cost.
+              <div className="mt-1 text-xs">
+                {expiredBatches
+                  .map((b) => `${b.productName} (${b.batchNumber}, expired ${b.expiryDate})`)
+                  .join(' · ')}
+              </div>
+            </Alert>
+            <Textarea
+              label="Mandatory write-off reason"
+              required
+              value={form.writeOffReason}
+              onChange={(event) => setForm((prev) => ({ ...prev, writeOffReason: event.target.value }))}
+              placeholder="Explain the approved expired-stock write-off (3–500 characters)"
+              error={
+                form.submitError && form.writeOffReason.trim().length < 3
+                  ? 'Write-off reason must be at least 3 characters.'
+                  : undefined
+              }
+            />
+          </div>
+        )}
 
         {isCashOrUpi && (
           <div className="space-y-3 rounded-xl border border-default p-3">

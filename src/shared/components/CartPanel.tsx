@@ -33,6 +33,7 @@ export interface CartPanelProps {
   onRemove: (productId: string) => void;
   onClear: () => void;
   onCheckout: () => void;
+  ignoreMaxLimit?: boolean;
 }
 
 export function CartPanel({
@@ -43,6 +44,7 @@ export function CartPanel({
   onRemove,
   onClear,
   onCheckout,
+  ignoreMaxLimit = false,
 }: CartPanelProps) {
   return (
     <aside className="sp-cart-panel" aria-label="Your order cart">
@@ -93,7 +95,7 @@ export function CartPanel({
                   <QuantityStepper
                     value={line.quantity}
                     min={0}
-                    max={Math.floor(line.availableQuantity)}
+                    max={ignoreMaxLimit ? undefined : Math.floor(line.availableQuantity)}
                     ariaLabel={`${line.name} cart quantity`}
                     onChange={(next) => {
                       if (next > line.quantity) onIncrement(line.productId);

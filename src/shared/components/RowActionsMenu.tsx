@@ -24,7 +24,7 @@ interface MenuPosition {
 }
 
 // Ensures at most one row actions menu is open across a table at any time.
-let closeActiveMenu: (() => void) | null = null;
+let activeMenu: { token: object; close: () => void } | null = null;
 
 export const RowActionsMenu: React.FC<RowActionsMenuProps> = ({
   items,
@@ -32,21 +32,22 @@ export const RowActionsMenu: React.FC<RowActionsMenuProps> = ({
 }) => {
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const menuTokenRef = useRef<object>({});
   const [isOpen, setIsOpen] = useState(false);
   const [position, setPosition] = useState<MenuPosition>({ top: 0, left: 0 });
 
   const close = useCallback(() => {
     setIsOpen(false);
-    if (closeActiveMenu) {
-      closeActiveMenu = null;
+    if (activeMenu?.token === menuTokenRef.current) {
+      activeMenu = null;
     }
   }, []);
 
   const openMenu = useCallback(() => {
-    if (closeActiveMenu && closeActiveMenu !== close) {
-      closeActiveMenu();
+    if (activeMenu && activeMenu.token !== menuTokenRef.current) {
+      activeMenu.close();
     }
-    closeActiveMenu = close;
+    activeMenu = { token: menuTokenRef.current, close };
 
     const rect = triggerRef.current?.getBoundingClientRect();
     if (rect) {
@@ -65,6 +66,7 @@ export const RowActionsMenu: React.FC<RowActionsMenuProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
+    const menuToken = menuTokenRef.current;
 
     const handlePointerDown = (event: PointerEvent) => {
       const target = event.target as Node | null;
@@ -89,6 +91,9 @@ export const RowActionsMenu: React.FC<RowActionsMenuProps> = ({
     return () => {
       document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
+      if (activeMenu?.token === menuToken) {
+        activeMenu = null;
+      }
     };
   }, [isOpen, close]);
 
@@ -104,7 +109,16 @@ export const RowActionsMenu: React.FC<RowActionsMenuProps> = ({
         aria-label={ariaLabel}
         aria-haspopup="menu"
         aria-expanded={isOpen}
-        onClick={() => (isOpen ? close() : openMenu())}
+        onClick={(event) => {
+          event.stopPropagation();
+          if (isOpen) close();
+          else openMenu();
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.stopPropagation();
+          }
+        }}
       >
         <MoreVertical className="w-4 h-4" />
       </Button>
@@ -117,6 +131,16 @@ export const RowActionsMenu: React.FC<RowActionsMenuProps> = ({
             role="menu"
             aria-label={ariaLabel}
             style={{ top: position.top, left: position.left }}
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => {
+              if (
+                event.key === 'Enter' ||
+                event.key === ' ' ||
+                event.key === 'Escape'
+              ) {
+                event.stopPropagation();
+              }
+            }}
             className="fixed z-[100] w-54 min-w-[200px] rounded-xl bg-white border border-neutral-200 shadow-lg py-1.5"
           >
             {items.map((item) => (
@@ -125,9 +149,15 @@ export const RowActionsMenu: React.FC<RowActionsMenuProps> = ({
                 type="button"
                 role="menuitem"
                 disabled={item.disabled}
-                onClick={() => {
+                onClick={(event) => {
+                  event.stopPropagation();
                   close();
                   item.onClick();
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.stopPropagation();
+                  }
                 }}
                 className={cn(
                   'w-full flex items-center gap-2.5 px-3 py-2 text-left text-xs font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed',

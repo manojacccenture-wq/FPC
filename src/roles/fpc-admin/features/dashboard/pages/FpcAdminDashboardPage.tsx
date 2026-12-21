@@ -161,7 +161,7 @@ export const FpcAdminDashboardPage: React.FC = () => {
       {/* Main Content Sections */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Company Statutory Details */}
-        <Card className="lg:col-span-2 p-6 border border-[#E1E8E6] space-y-5">
+        <Card className="lg:col-span-2 p-6 border border-[#E1E8E6] space-y-5" data-tour="dash-statutory">
           <div className="flex items-center justify-between border-b border-[#E1E8E6] pb-4">
             <div className="flex items-center gap-2 text-[#0E1B16]">
               <ShieldCheck className="w-5 h-5 text-[#0F4C36]" />
@@ -170,6 +170,7 @@ export const FpcAdminDashboardPage: React.FC = () => {
             <Button
               variant="outline"
               size="sm"
+              data-tour="dash-edit-details"
               onClick={() => navigate('/fpc/register')}
             >
               {isSubmitted ? 'View Details' : 'Edit Details'}
@@ -224,7 +225,7 @@ export const FpcAdminDashboardPage: React.FC = () => {
         </Card>
 
         {/* Quick Operations Guide */}
-        <Card className="p-6 border border-[#E1E8E6] space-y-4">
+        <Card className="p-6 border border-[#E1E8E6] space-y-4" data-tour="dash-checklist">
           <h3 className="font-bold text-base text-[#0E1B16]">Onboarding Checklist</h3>
           <ul className="space-y-3 text-sm">
             <li className="flex items-start gap-2.5">
@@ -297,6 +298,7 @@ export const FpcAdminDashboardPage: React.FC = () => {
             <Button
               variant="primary"
               className="w-full"
+              data-tour="dash-open-reg"
               onClick={() => navigate('/fpc/register')}
             >
               {isSubmitted ? 'View Registration' : 'Open Registration Form'}

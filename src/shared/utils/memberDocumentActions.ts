@@ -1,4 +1,5 @@
 import { API_BASE_URL } from '../config/env';
+import { isDemoModeActive } from '../../features/home-tour/demo/demoMode';
 
 /**
  * Fetches an authenticated binary document stream using HttpOnly cookies and X-Active-Fpc-Id
@@ -15,6 +16,11 @@ export async function fetchAuthenticatedDocumentBlob(params: {
   endpointPath: string;
   activeFpcId?: string | null;
 }): Promise<Blob> {
+  if (isDemoModeActive()) {
+    return new Blob(['Sample demo document (DEMO MODE - SAMPLE ONLY, NOT POSTED).'], {
+      type: 'application/pdf',
+    });
+  }
   const headers: Record<string, string> = {};
   if (params.activeFpcId) {
     headers['X-Active-Fpc-Id'] = params.activeFpcId;

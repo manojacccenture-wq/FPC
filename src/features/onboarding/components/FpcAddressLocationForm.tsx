@@ -62,6 +62,7 @@ export interface FpcAddressLocationFormProps {
   storedDocuments?: StoredFpcDocument[] | null;
   stepErrors?: StepValidationError[];
   validationTarget?: ValidationTarget | null;
+  isSaving?: boolean;
 }
 
 const BLOCK_OPTIONS = [
@@ -98,6 +99,7 @@ export const FpcAddressLocationForm = forwardRef<
   storedDocuments,
   stepErrors,
   validationTarget,
+  isSaving = false,
 }, ref) => {
   const formValues: AddressLocationFormValues = {
     streetAddress: initialData?.streetAddress || '',
@@ -331,6 +333,7 @@ export const FpcAddressLocationForm = forwardRef<
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (isSaving) return;
     try {
       await onSubmit(getValues(), selectedFiles);
     } catch (err: unknown) {
@@ -765,7 +768,7 @@ export const FpcAddressLocationForm = forwardRef<
           <Button
             type="submit"
             variant="primary"
-            isLoading={isSubmitting}
+            isLoading={isSubmitting || isSaving}
             loadingText="Saving location..."
             className="rounded-full bg-[#0F4C36] hover:bg-[#0B3B2A] text-white px-7 py-2.5 text-xs font-semibold flex items-center gap-1.5 shadow-2xs"
           >

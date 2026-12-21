@@ -77,6 +77,26 @@ export interface BusinessPartnerSummaryDto {
   lastModifiedAtUtc?: string | null;
 }
 
+export interface BuyerLookupItemDto {
+  id: string;
+  buyerCode: string;
+  businessName: string;
+  buyerType: string;
+  district?: string | null;
+  state?: string | null;
+  status: string;
+}
+
+export interface SupplierLookupItemDto {
+  id: string;
+  supplierCode: string;
+  businessName: string;
+  supplierCategory: string;
+  district?: string | null;
+  state?: string | null;
+  status: string;
+}
+
 export interface BuyerListItemDto {
   id: string;
   businessPartnerId: string;

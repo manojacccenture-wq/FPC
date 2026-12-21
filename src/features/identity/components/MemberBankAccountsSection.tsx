@@ -120,6 +120,17 @@ export const MemberBankAccountsSection: React.FC<MemberBankAccountsSectionProps>
     }
   };
 
+  const handleMakePrimary = async (accountId: string) => {
+    if (!personId) return;
+    setFormError(null);
+    try {
+      await setPrimaryBankAccount({ id: accountId, personId }).unwrap();
+      onSelectBankAccount(accountId);
+    } catch (err: unknown) {
+      setFormError(resolveErrorMessage(err, 'Unable to update primary bank account.'));
+    }
+  };
+
   const handleConfirmDelete = async (reason?: string) => {
     if (!deleteTargetId || !reason) return;
     await softDeleteBankAccount({ id: deleteTargetId, personId, reason }).unwrap();
@@ -151,6 +162,12 @@ export const MemberBankAccountsSection: React.FC<MemberBankAccountsSectionProps>
           </Button>
         )}
       </div>
+
+      {formError && (
+        <Alert tone="danger" variant="soft" size="sm" onClose={() => setFormError(null)}>
+          {formError}
+        </Alert>
+      )}
 
       {isFetching ? (
         <p className="text-xs text-secondary">Loading bank accounts...</p>
@@ -217,7 +234,7 @@ export const MemberBankAccountsSection: React.FC<MemberBankAccountsSectionProps>
                           type="button"
                           variant="ghost"
                           size="xs"
-                          onClick={() => setPrimaryBankAccount({ id: acct.id, personId })}
+                          onClick={() => void handleMakePrimary(acct.id)}
                         >
                           Make Primary
                         </Button>

@@ -61,6 +61,7 @@ export interface FpcLogoDocumentsFormProps {
   storedDocuments?: StoredFpcDocument[] | null;
   stepErrors?: StepValidationError[];
   validationTarget?: ValidationTarget | null;
+  isSaving?: boolean;
 }
 
 type Step5FieldKey = Exclude<keyof LogoDocumentsFormValues, 'remarks'>;
@@ -118,6 +119,7 @@ export const FpcLogoDocumentsForm = forwardRef<
   storedDocuments,
   stepErrors,
   validationTarget,
+  isSaving = false,
 }, ref) => {
   const [triggerGetContent, { isLoading: isFetchingContent }] = useLazyGetFpcDocumentContentQuery();
 
@@ -271,6 +273,7 @@ export const FpcLogoDocumentsForm = forwardRef<
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (isSaving) return;
     try {
       await onSubmit(getValues(), selectedFiles);
     } catch (err: unknown) {
@@ -716,7 +719,7 @@ export const FpcLogoDocumentsForm = forwardRef<
           <Button
             type="submit"
             variant="primary"
-            isLoading={isSubmitting}
+            isLoading={isSubmitting || isSaving}
             loadingText="Saving documents..."
             className="rounded-full bg-[#0F4C36] hover:bg-[#0B3B2A] text-white px-7 py-2.5 text-xs font-semibold flex items-center gap-1.5 shadow-2xs"
           >

@@ -145,6 +145,7 @@ export const BuyerProfilePage: React.FC<BuyerProfilePageProps> = ({
   const tabsNode = (
     <ProfileTabs<BuyerProfileTab>
       ariaLabel="Buyer profile sections"
+      dataTourPrefix="buyer-profile"
       activeKey={activeTab}
       onChange={setTab}
       items={TAB_ITEMS}
@@ -191,6 +192,7 @@ export const BuyerProfilePage: React.FC<BuyerProfilePageProps> = ({
                       variant="secondary"
                       size="sm"
                       disabled={openBalance <= 0}
+                      data-tour="buyer-record-payment"
                       onClick={() => openPaymentModal(null)}
                     >
                       Record payment
@@ -319,14 +321,16 @@ export const BuyerProfilePage: React.FC<BuyerProfilePageProps> = ({
         )}
 
         {activeTab === 'ledger' && (
-          <BuyerLedgerTab
-            ledger={ledger}
-            isLoading={isLedgerLoading}
-            isError={isLedgerError}
-            filters={ledgerFilters}
-            onUpdateFilter={updateLedgerFilter}
-            onResetFilters={() => setLedgerFilters(DEFAULT_BUYER_LEDGER_FILTERS)}
-          />
+          <div data-tour="buyer-ledger-content">
+            <BuyerLedgerTab
+              ledger={ledger}
+              isLoading={isLedgerLoading}
+              isError={isLedgerError}
+              filters={ledgerFilters}
+              onUpdateFilter={updateLedgerFilter}
+              onResetFilters={() => setLedgerFilters(DEFAULT_BUYER_LEDGER_FILTERS)}
+            />
+          </div>
         )}
 
         {activeTab === 'outstanding' && (

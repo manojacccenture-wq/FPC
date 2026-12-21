@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Plus } from 'lucide-react';
 import {
+  Alert,
   Badge,
   Button,
   Card,
@@ -8,14 +9,22 @@ import {
   Input,
   MoneyValue,
   SegmentedChoice,
-  Select,
   Table,
   type TableColumn,
 } from '../../../../shared/components';
+import {
+  FarmerLookupSelect,
+  type FarmerLookupResultItem,
+} from '../../../farmers/components/lookup/FarmerLookupSelect';
+import type { EntityLookupOption } from '../../../../shared/types/entityLookup.types';
 import { formatIndianCurrency } from '../../../../shared/utils/money';
 import { formatQuantity, formatRateUnit } from '../../../../shared/utils/units';
-import { computeLineAmounts } from '../../utils/purchaseTotals';
-import type { EligibleFarmerOptionDto, PaymentMethod } from '../../types/procurement.types';
+import type {
+  PaymentMethod,
+  PurchaseVoucherTaxPreviewDto,
+  PurchaseVoucherTaxPreviewLineDto,
+} from '../../types/procurement.types';
+import { PAYMENT_OPTIONS } from '../../constants/paymentOptions';
 import type { DraftPurchaseLine } from '../PurchaseLineModal';
 
 export interface PurchaseDraftState {
@@ -25,42 +34,20 @@ export interface PurchaseDraftState {
   lines: DraftPurchaseLine[];
 }
 
-export const PAYMENT_OPTIONS: Array<{ value: PaymentMethod; label: string; hint: string }> = [
-  {
-    value: 'FarmerWallet',
-    label: 'Farmer wallet',
-    hint: 'Credited to the farmer wallet automatically on approval.',
-  },
-  {
-    value: 'Cash',
-    label: 'Cash',
-    hint: 'Cash settlement is recorded separately after approval.',
-  },
-  {
-    value: 'BankTransfer',
-    label: 'Bank transfer',
-    hint: 'Bank transfer with UTR and proof is recorded after approval.',
-  },
-];
-
-export interface DraftTotalsSummary {
-  subtotalAmount: number;
-  totalGstAmount: number;
-  grandTotalAmount: number;
-  totalQuantityKg: number;
-  hasUnconfiguredTax: boolean;
-}
-
 interface ProducePurchaseEntryStepProps {
   draft: PurchaseDraftState;
-  farmers: EligibleFarmerOptionDto[];
+  selectedFarmerFallback?: EntityLookupOption<FarmerLookupResultItem> | null;
   minDate: string;
   maxDate: string;
-  totals: DraftTotalsSummary;
+  taxPreview: PurchaseVoucherTaxPreviewDto | null;
+  isPreviewLoading: boolean;
+  previewError: string | null;
+  onRetryPreview: () => void;
   onUpdateDraft: <K extends keyof PurchaseDraftState>(
     key: K,
     value: PurchaseDraftState[K]
   ) => void;
+  onSelectFarmer: (farmerId: string, farmer: FarmerLookupResultItem | null) => void;
   onAddItem: () => void;
   onEditLine: (line: DraftPurchaseLine) => void;
   onRemoveLine: (clientId: string) => void;
@@ -68,17 +55,29 @@ interface ProducePurchaseEntryStepProps {
 
 export function ProducePurchaseEntryStep({
   draft,
-  farmers,
+  selectedFarmerFallback = null,
   minDate,
   maxDate,
-  totals,
+  taxPreview,
+  isPreviewLoading,
+  previewError,
+  onRetryPreview,
   onUpdateDraft,
+  onSelectFarmer,
   onAddItem,
   onEditLine,
   onRemoveLine,
 }: ProducePurchaseEntryStepProps) {
   const activePaymentOption =
     PAYMENT_OPTIONS.find((p) => p.value === draft.paymentMethod) ?? PAYMENT_OPTIONS[0];
+
+  const previewLineByPair = useMemo(() => {
+    const map = new Map<string, PurchaseVoucherTaxPreviewLineDto>();
+    for (const line of taxPreview?.lines ?? []) {
+      map.set(`${line.commodityId}|${line.storeId}`, line);
+    }
+    return map;
+  }, [taxPreview?.lines]);
 
   const entryColumns = useMemo<TableColumn<DraftPurchaseLine>[]>(
     () => [
@@ -102,14 +101,25 @@ export function ProducePurchaseEntryStep({
         header: 'GST',
         align: 'right',
         tone: 'secondary',
-        cell: (line) => `${line.gstRatePercent}%`,
+        cell: (line) => {
+          if (isPreviewLoading) return <span className="text-xs text-secondary">Calculating…</span>;
+          const previewLine = previewLineByPair.get(`${line.commodityId}|${line.storeId}`);
+          if (!previewLine) return <span className="text-secondary">—</span>;
+          if (!previewLine.gstRateConfigured) return <span className="text-xs text-amber-700">0% (unconfigured)</span>;
+          return `${previewLine.gstRatePercent}%`;
+        },
       },
       {
         id: 'total',
         header: 'Line total',
         align: 'right',
         tone: 'medium',
-        cell: (line) => <MoneyValue amount={computeLineAmounts(line).lineTotalAmount} />,
+        cell: (line) => {
+          if (isPreviewLoading) return <span className="text-xs text-secondary">Calculating…</span>;
+          const previewLine = previewLineByPair.get(`${line.commodityId}|${line.storeId}`);
+          if (!previewLine) return <span className="text-secondary">—</span>;
+          return <MoneyValue amount={previewLine.lineTotalAmount} />;
+        },
       },
       {
         id: 'actions',
@@ -134,7 +144,20 @@ export function ProducePurchaseEntryStep({
         ),
       },
     ],
-    [draft.lines.length, onEditLine, onRemoveLine]
+    [draft.lines.length, isPreviewLoading, onEditLine, onRemoveLine, previewLineByPair]
+  );
+
+  const cgstTotal = useMemo(
+    () => (taxPreview?.lines ?? []).reduce((sum, l) => sum + l.cgstAmount, 0),
+    [taxPreview?.lines]
+  );
+  const sgstTotal = useMemo(
+    () => (taxPreview?.lines ?? []).reduce((sum, l) => sum + l.sgstAmount, 0),
+    [taxPreview?.lines]
+  );
+  const igstTotal = useMemo(
+    () => (taxPreview?.lines ?? []).reduce((sum, l) => sum + l.igstAmount, 0),
+    [taxPreview?.lines]
   );
 
   return (
@@ -143,16 +166,12 @@ export function ProducePurchaseEntryStep({
         <h2 className="text-base font-semibold text-primary">Purchase details</h2>
         <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
           <FormField label="Registered farmer" required>
-            <Select
+            <FarmerLookupSelect
+              variant="eligible"
               value={draft.farmerId}
-              onChange={(e) => onUpdateDraft('farmerId', e.target.value)}
-              options={[
-                { value: '', label: 'Select eligible farmer...' },
-                ...farmers.map((f) => ({
-                  value: f.id,
-                  label: `${f.fullName} · ${f.memberCode}${f.village ? ` (${f.village})` : ''}`,
-                })),
-              ]}
+              selectedOptionFallback={selectedFarmerFallback}
+              onChange={onSelectFarmer}
+              placeholder="Select eligible farmer..."
             />
           </FormField>
 
@@ -180,10 +199,21 @@ export function ProducePurchaseEntryStep({
               The unit rate applies to the selected unit. Stock is posted only when this purchase is approved.
             </p>
           </div>
-          {totals.hasUnconfiguredTax && (
+          {taxPreview?.hasUnconfiguredTax && (
             <Badge variant="warning">Unconfigured GST · 0% fallback</Badge>
           )}
         </div>
+
+        {previewError && (
+          <Alert tone="warning">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>{previewError}</span>
+              <Button type="button" variant="secondary" size="xs" onClick={onRetryPreview}>
+                Retry
+              </Button>
+            </div>
+          </Alert>
+        )}
 
         <Table
           ariaLabel="Produce line items"
@@ -207,7 +237,7 @@ export function ProducePurchaseEntryStep({
             Add item
           </Button>
           <span className="text-xs text-secondary">
-            1 quintal = 100 kg. Multiple lines of the same commodity are allowed.
+            1 quintal = 100 kg. Same commodity can be added for a different godown.
           </span>
         </div>
       </Card>
@@ -227,24 +257,54 @@ export function ProducePurchaseEntryStep({
         </div>
         <p className="mt-3 text-sm font-medium text-primary">{activePaymentOption.label}</p>
         <p className="text-xs text-secondary">
-          {draft.paymentMethod === 'FarmerWallet'
-            ? `Amount to credit: ${formatIndianCurrency(totals.grandTotalAmount)}`
-            : draft.paymentMethod === 'Cash'
-              ? `Cash payable after approval: ${formatIndianCurrency(totals.grandTotalAmount)}`
-              : `Bank transfer payable after approval: ${formatIndianCurrency(totals.grandTotalAmount)}`}
+          {!taxPreview
+            ? draft.farmerId && draft.lines.length > 0
+              ? 'Calculating server-verified amount…'
+              : 'Select a farmer and add items to calculate the payable amount.'
+            : draft.paymentMethod === 'FarmerWallet'
+              ? `Amount to credit: ${formatIndianCurrency(taxPreview.grandTotalAmount)}`
+              : draft.paymentMethod === 'Cash'
+                ? `Cash payable after approval: ${formatIndianCurrency(taxPreview.grandTotalAmount)}`
+                : `Bank transfer payable after approval: ${formatIndianCurrency(taxPreview.grandTotalAmount)}`}
         </p>
       </Card>
 
       <Card className="p-5">
-        <p className="text-xs font-medium text-secondary">Calculated purchase total</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-medium text-secondary">
+            Calculated purchase total {taxPreview ? `(${taxPreview.supplyType === 'InterState' ? 'Inter-State' : 'Intra-State'})` : ''}
+          </p>
+          {isPreviewLoading && <Badge variant="info">Updating totals…</Badge>}
+        </div>
         <p className="mt-1 text-3xl font-bold text-primary">
-          <MoneyValue amount={totals.grandTotalAmount} />
+          {taxPreview && !isPreviewLoading ? (
+            <MoneyValue amount={taxPreview.grandTotalAmount} />
+          ) : (
+            <span className="text-secondary">—</span>
+          )}
         </p>
-        <p className="mt-1 text-xs text-secondary">
-          Subtotal <MoneyValue amount={totals.subtotalAmount} /> + GST{' '}
-          <MoneyValue amount={totals.totalGstAmount} /> · Total weight{' '}
-          {totals.totalQuantityKg.toLocaleString('en-IN', { maximumFractionDigits: 3 })} kg
-        </p>
+        {taxPreview && !isPreviewLoading ? (
+          <p className="mt-1 text-xs text-secondary">
+            Subtotal <MoneyValue amount={taxPreview.subtotalAmount} /> + GST{' '}
+            <MoneyValue amount={taxPreview.totalGstAmount} />
+            {taxPreview.supplyType === 'InterState' ? (
+              <> (IGST <MoneyValue amount={igstTotal} />)</>
+            ) : (
+              <>
+                {' '}(CGST <MoneyValue amount={cgstTotal} /> · SGST <MoneyValue amount={sgstTotal} />)
+              </>
+            )}
+            {' '}· Total weight {taxPreview.totalQuantityKg.toLocaleString('en-IN', { maximumFractionDigits: 3 })} kg
+          </p>
+        ) : (
+          <p className="mt-1 text-xs text-secondary">
+            {draft.farmerId && draft.lines.length > 0
+              ? isPreviewLoading
+                ? 'Fetching authoritative GST calculation from server…'
+                : 'Totals will be calculated by the server on save.'
+              : 'Select a farmer and add at least one produce line to preview GST and totals.'}
+          </p>
+        )}
       </Card>
     </div>
   );

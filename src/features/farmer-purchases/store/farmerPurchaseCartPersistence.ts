@@ -1,4 +1,5 @@
 import type { FarmerCartItemState } from '../types/farmerPurchase.types';
+import { isDemoModeActive } from '../../home-tour/demo/demoMode';
 
 const STORAGE_PREFIX = 'farmer_purchase_cart:v1:';
 
@@ -16,7 +17,7 @@ function buildStorageKey(fpcId?: string | null, userId?: string | null): string 
 }
 
 export function readFarmerScopedCart(fpcId?: string | null, userId?: string | null): FarmerCartItemState[] {
-  if (typeof window === 'undefined') return [];
+  if (isDemoModeActive() || typeof window === 'undefined') return [];
   const key = buildStorageKey(fpcId, userId);
   if (!key) return [];
   try {
@@ -50,7 +51,7 @@ export function writeFarmerScopedCart(
   userId: string | null | undefined,
   items: ReadonlyArray<FarmerCartItemState>
 ): void {
-  if (typeof window === 'undefined') return;
+  if (isDemoModeActive() || typeof window === 'undefined') return;
   const key = buildStorageKey(fpcId, userId);
   if (!key) return;
   try {
@@ -72,7 +73,7 @@ export function writeFarmerScopedCart(
 }
 
 export function clearFarmerScopedCart(fpcId?: string | null, userId?: string | null): void {
-  if (typeof window === 'undefined') return;
+  if (isDemoModeActive() || typeof window === 'undefined') return;
   try {
     if (fpcId && userId) {
       const key = buildStorageKey(fpcId, userId);

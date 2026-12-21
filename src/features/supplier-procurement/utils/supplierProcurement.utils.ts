@@ -6,6 +6,7 @@ import type {
   CartTotals,
   PurchaseOrderStatus,
 } from '../types/supplierProcurement.types';
+import { isDemoModeActive } from '../../home-tour/demo/demoMode';
 
 export function roundAmount(value: number): number {
   return roundTaxAmount(value);
@@ -233,7 +234,7 @@ export function getOrCreateScopedIdempotencyKey(
   scope: string,
   fingerprint: string
 ): string {
-  if (typeof window === 'undefined') {
+  if (isDemoModeActive() || typeof window === 'undefined') {
     return createIdempotencyKey();
   }
   const storageKey = `${IDEMPOTENCY_STORAGE_PREFIX}${scope}`;
@@ -254,7 +255,7 @@ export function getOrCreateScopedIdempotencyKey(
 }
 
 export function clearScopedIdempotencyKey(scope: string): void {
-  if (typeof window === 'undefined') return;
+  if (isDemoModeActive() || typeof window === 'undefined') return;
   try {
     window.sessionStorage.removeItem(`${IDEMPOTENCY_STORAGE_PREFIX}${scope}`);
   } catch {

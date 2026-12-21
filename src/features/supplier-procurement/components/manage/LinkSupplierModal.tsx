@@ -5,11 +5,10 @@ import {
   FormField,
   Input,
   Modal,
-  Select,
 } from '../../../../shared/components';
 import { useFpcForm } from '../../../../shared/forms/useFpcForm';
 import { useApiErrorHandler } from '../../../../shared/forms/useApiErrorHandler';
-import { useGetSuppliersQuery } from '../../../business-partners/api/businessPartnersApi';
+import { SupplierLookupSelect } from '../../../business-partners/components/lookup/SupplierLookupSelect';
 import { useLinkInputProductSupplierMutation } from '../../api/purchaseOrdersApi';
 import {
   linkSupplierSchema,
@@ -39,13 +38,6 @@ export function LinkSupplierModal({
   const { resolveErrorMessage } = useApiErrorHandler();
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  const { data: suppliersPage, isLoading: isSuppliersLoading } =
-    useGetSuppliersQuery({
-      pageNumber: 1,
-      pageSize: 200,
-      status: 'Active',
-    });
-
   const [linkSupplier, { isLoading: isSubmitting }] =
     useLinkInputProductSupplierMutation();
 
@@ -61,6 +53,8 @@ export function LinkSupplierModal({
 
   const {
     register,
+    watch,
+    setValue,
     handleSubmit,
     formState: { errors },
   } = useFpcForm<LinkSupplierFormValues>({
@@ -68,21 +62,18 @@ export function LinkSupplierModal({
     defaultValues,
   });
 
-  const supplierOptions = useMemo(() => {
-    const items = suppliersPage?.items ?? [];
-    return [
-      {
-        value: '',
-        label: isSuppliersLoading
-          ? 'Loading active suppliers...'
-          : 'Select an active supplier...',
-      },
-      ...items.map((s) => ({
-        value: s.id,
-        label: `${s.businessName} (${s.supplierCode})`,
-      })),
-    ];
-  }, [suppliersPage, isSuppliersLoading]);
+  const watchedSupplierId = watch('supplierId');
+
+  const existingSupplierFallback = useMemo(
+    () =>
+      existingLink
+        ? {
+            value: existingLink.supplierId,
+            label: `${existingLink.supplierName} (${existingLink.supplierCode})`,
+          }
+        : null,
+    [existingLink]
+  );
 
   const onSubmit = async (values: LinkSupplierFormValues) => {
     setSubmitError(null);
@@ -128,10 +119,16 @@ export function LinkSupplierModal({
           required
           error={errors.supplierId?.message}
         >
-          <Select
-            options={supplierOptions}
-            disabled={isSuppliersLoading || isSubmitting || isEditing}
-            {...register('supplierId')}
+          <SupplierLookupSelect
+            variant="directory"
+            status="Active"
+            value={watchedSupplierId ?? ''}
+            selectedOptionFallback={existingSupplierFallback}
+            onChange={(nextSupplierId) =>
+              setValue('supplierId', nextSupplierId, { shouldValidate: true, shouldDirty: true })
+            }
+            placeholder="Select an active supplier..."
+            disabled={isSubmitting || isEditing}
           />
         </FormField>
 

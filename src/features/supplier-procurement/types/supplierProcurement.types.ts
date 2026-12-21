@@ -49,6 +49,11 @@ export interface CatalogueItemDto {
   batchNumber?: string | null;
   expiryDate?: string | null;
   isActive: boolean;
+  isBatchTracked?: boolean;
+  isExpiryTracked?: boolean;
+  isManufacturingDateTracked?: boolean;
+  linkedSupplierCount?: number;
+  storeOnHandQuantity?: number;
 }
 
 export interface CatalogueStoreAvailabilityDto {
@@ -97,6 +102,9 @@ export interface CatalogueProductDetailDto {
   batches: InputProductBatchDto[];
   storeAvailability: CatalogueStoreAvailabilityDto[];
   totalAvailableToOrder?: number;
+  isBatchTracked?: boolean;
+  isExpiryTracked?: boolean;
+  isManufacturingDateTracked?: boolean;
 }
 
 export interface InputProductDto {
@@ -118,6 +126,9 @@ export interface InputProductDto {
   cgstRatePercent?: number;
   sgstRatePercent?: number;
   igstRatePercent?: number;
+  isBatchTracked?: boolean;
+  isExpiryTracked?: boolean;
+  isManufacturingDateTracked?: boolean;
 }
 
 export interface NextPoNumberDto {
@@ -235,6 +246,20 @@ export interface PurchaseOrderLineDto {
 
 export type ReceiptInspectionStatus = 'PendingInspection' | 'Completed' | 'PartiallyAccepted';
 
+export interface GoodsReceiptLineBatchDto {
+  id: string;
+  batchNumber?: string | null;
+  manufacturingDate?: string | null;
+  expiryDate?: string | null;
+  isExpiredAtReceipt?: boolean;
+  receivedQuantity: number;
+  acceptedQuantity: number;
+  rejectedQuantity: number;
+  damagedQuantity: number;
+  rejectionReason?: string | null;
+  storeInputBatchId?: string | null;
+}
+
 export interface GoodsReceiptLineDto {
   id: string;
   purchaseOrderLineId: string;
@@ -246,6 +271,10 @@ export interface GoodsReceiptLineDto {
   rejectedQuantity?: number;
   damagedQuantity?: number;
   rejectionReason?: string | null;
+  batches?: GoodsReceiptLineBatchDto[];
+  isBatchTracked?: boolean;
+  isExpiryTracked?: boolean;
+  isManufacturingDateTracked?: boolean;
 }
 
 export interface GoodsReceiptDto {
@@ -350,6 +379,9 @@ export interface ReceivableLineDto {
   unit: string;
   receivedQuantity: number;
   remainingQuantity: number;
+  isBatchTracked: boolean;
+  isExpiryTracked: boolean;
+  isManufacturingDateTracked: boolean;
 }
 
 export interface PurchaseOrderReceivableDto {
@@ -361,6 +393,17 @@ export interface PurchaseOrderReceivableDto {
   lines: ReceivableLineDto[];
 }
 
+export interface CreateGoodsReceiptBatchRequest {
+  batchNumber?: string | null;
+  expiryDate?: string | null;
+  manufacturingDate?: string | null;
+  receivedQuantity: number;
+  acceptedQuantity?: number;
+  rejectedQuantity?: number;
+  damagedQuantity?: number;
+  rejectionReason?: string | null;
+}
+
 export interface CreateGoodsReceiptLineRequest {
   purchaseOrderLineId: string;
   receivingNow: number;
@@ -368,6 +411,7 @@ export interface CreateGoodsReceiptLineRequest {
   rejectedQuantity?: number;
   damagedQuantity?: number;
   rejectionReason?: string | null;
+  batches?: CreateGoodsReceiptBatchRequest[];
 }
 
 export interface CreateGoodsReceiptRequest {
@@ -392,6 +436,8 @@ export interface GoodsReceiptResultLineDto {
   rejectedNow?: number;
   damagedNow?: number;
   rejectionReason?: string | null;
+  batchCount?: number;
+  batches?: GoodsReceiptLineBatchDto[];
 }
 
 export interface GoodsReceiptResultDto {
@@ -524,10 +570,18 @@ export interface CreateInputProductRequest {
   category: InputProductCategory;
   packDescription: string;
   unit: string;
+  isBatchTracked?: boolean;
+  isExpiryTracked?: boolean;
+  isManufacturingDateTracked?: boolean;
 }
 
 export interface UpdateInputProductRequest extends CreateInputProductRequest {
   isActive: boolean;
+  isBatchTracked?: boolean;
+  isExpiryTracked?: boolean;
+  isManufacturingDateTracked?: boolean;
+  linkedSupplierCount?: number;
+  storeOnHandQuantity?: number;
 }
 
 export interface LinkInputProductSupplierRequest {

@@ -130,7 +130,6 @@ export interface StoreDetailsDto {
 
 export interface CreateStoreRequest {
   storeName: string;
-  storeCode?: string;
   storeType: StoreType;
   addressLine: string;
   stateCode: number;
@@ -148,4 +147,21 @@ export interface CreateStoreRequest {
   status: StoreStatus;
 }
 
-export type UpdateStoreRequest = CreateStoreRequest;
+export interface UpdateStoreRequest {
+  storeName: string;
+  storeType: StoreType;
+  addressLine: string;
+  stateCode: number;
+  districtCode: number;
+  state?: string;
+  district?: string;
+  pinCode: string;
+  managerName: string;
+  contactNumber: string;
+  email: string;
+  openingDate: string;
+  capacityValue?: number | null;
+  capacityUnit?: string | null;
+  premisesType?: string | null;
+  status: StoreStatus;
+}

@@ -24,9 +24,11 @@ import {
 } from '../../../../../features/business-partners/api/businessPartnersApi';
 import { useGetStoreByIdQuery } from '../../../../../features/stores/api/storesApi';
 import { CheckoutProductsTable } from '../../../../../features/supplier-procurement/components/checkout/CheckoutProductsTable';
+import { SupplierLookupSelect } from '../../../../../features/business-partners/components/lookup/SupplierLookupSelect';
+import type { EligibleSupplierDto } from '../../../../../features/supplier-procurement/types/supplierProcurement.types';
 import {
   useCreatePurchaseOrderMutation,
-  useGetEligibleSuppliersQuery,
+  useGetEligibleSuppliersLookupQuery,
   useGetNextPoNumberQuery,
   usePreviewPurchaseOrderTaxQuery,
   useValidateCartQuery,
@@ -70,13 +72,16 @@ export function PurchaseOrderCheckoutPage() {
     [cart.items]
   );
 
+  const [selectedSupplierOverride, setSelectedSupplierOverride] =
+    useState<EligibleSupplierDto | null>(null);
+
   const { data: eligibleSuppliersData, isLoading: isSuppliersLoading } =
-    useGetEligibleSuppliersQuery(
-      { productIds: sortedCartProductIds },
+    useGetEligibleSuppliersLookupQuery(
+      { productIds: sortedCartProductIds, pageNumber: 1, pageSize: 20 },
       { skip: sortedCartProductIds.length === 0, refetchOnMountOrArgChange: true }
     );
   const eligibleSuppliers = useMemo(
-    () => eligibleSuppliersData?.suppliers ?? [],
+    () => eligibleSuppliersData?.items ?? [],
     [eligibleSuppliersData]
   );
 
@@ -105,7 +110,8 @@ export function PurchaseOrderCheckoutPage() {
   const effectiveSupplierId = useMemo(() => {
     if (
       watchedSupplierId &&
-      eligibleSuppliers.some((s) => s.supplierId === watchedSupplierId)
+      (selectedSupplierOverride?.supplierId === watchedSupplierId ||
+        eligibleSuppliers.some((s) => s.supplierId === watchedSupplierId))
     ) {
       return watchedSupplierId;
     }
@@ -117,7 +123,7 @@ export function PurchaseOrderCheckoutPage() {
       return cartSupplierId;
     }
     return eligibleSuppliers[0]?.supplierId ?? '';
-  }, [cart.items, eligibleSuppliers, watchedSupplierId]);
+  }, [cart.items, eligibleSuppliers, selectedSupplierOverride, watchedSupplierId]);
 
   const effectiveStoreId = watchedStoreId || warehouses[0]?.id || '';
   const orderDateIso = formatDateToISO(watchedOrderDate) || getTodayIso();
@@ -149,9 +155,10 @@ export function PurchaseOrderCheckoutPage() {
     ]
   );
 
-  const selectedSupplier = eligibleSuppliers.find(
-    (supplier) => supplier.supplierId === effectiveSupplierId
-  );
+  const selectedSupplier =
+    selectedSupplierOverride?.supplierId === effectiveSupplierId
+      ? selectedSupplierOverride
+      : eligibleSuppliers.find((supplier) => supplier.supplierId === effectiveSupplierId);
   const { data: supplierProfile } = useGetSupplierByIdQuery(effectiveSupplierId, {
     skip: !effectiveSupplierId,
   });
@@ -379,14 +386,28 @@ export function PurchaseOrderCheckoutPage() {
                   supplier links in Manage Catalogue or split items into separate purchase orders.
                 </Alert>
               ) : (
-                <EntitySelect
+                <SupplierLookupSelect
+                  variant="eligible"
+                  productIds={sortedCartProductIds}
                   id="checkout-supplier"
                   value={effectiveSupplierId}
-                  options={eligibleSuppliers.map((supplier) => ({
-                    value: supplier.supplierId,
-                    label: `${supplier.supplierName} (${supplier.supplierCode})`,
-                  }))}
-                  onChange={(nextSupplierId) => {
+                  selectedOptionFallback={
+                    selectedSupplier
+                      ? {
+                          value: selectedSupplier.supplierId,
+                          label: `${selectedSupplier.supplierName} (${selectedSupplier.supplierCode})`,
+                          description: [selectedSupplier.gstin, selectedSupplier.state]
+                            .filter(Boolean)
+                            .join(' · ') || undefined,
+                          badge: selectedSupplier.preferredLineCount > 0 ? 'Preferred' : undefined,
+                          raw: selectedSupplier,
+                        }
+                      : null
+                  }
+                  onChange={(nextSupplierId, nextSupplier) => {
+                    setSelectedSupplierOverride(
+                      nextSupplier && 'supplierId' in nextSupplier ? nextSupplier : null
+                    );
                     setValue('supplierId', nextSupplierId, { shouldValidate: true, shouldDirty: true });
                     clearErrors('supplierId');
                   }}

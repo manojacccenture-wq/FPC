@@ -19,6 +19,7 @@ export const BUSINESS_PARTNER_ENDPOINTS = {
 
 export const BUYER_ENDPOINTS = {
   LIST: '/buyers',
+  LOOKUP: '/buyers/lookup',
   BY_ID: (id: string) => `/buyers/${encodeSegment(id)}`,
   STATUS: (id: string) => `/buyers/${encodeSegment(id)}/status`,
   OVERVIEW: (id: string) => `/buyers/${encodeSegment(id)}/overview`,
@@ -29,6 +30,7 @@ export const BUYER_ENDPOINTS = {
 
 export const SUPPLIER_ENDPOINTS = {
   LIST: '/suppliers',
+  LOOKUP: '/suppliers/lookup',
   BY_ID: (id: string) => `/suppliers/${encodeSegment(id)}`,
   OVERVIEW: (id: string) => `/suppliers/${encodeSegment(id)}/overview`,
   STATUS: (id: string) => `/suppliers/${encodeSegment(id)}/status`,

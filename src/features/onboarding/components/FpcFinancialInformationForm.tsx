@@ -1,4 +1,4 @@
-import React, { forwardRef, useCallback, useImperativeHandle, useRef, useState, type FormEvent } from 'react';
+import React, { forwardRef, useCallback, useImperativeHandle, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useFieldArray, useWatch, Controller } from 'react-hook-form';
 import { ChevronRight, Plus, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 import { Card } from '../../../shared/components/Card';
@@ -7,6 +7,7 @@ import { Select } from '../../../shared/components/Select';
 import { Button } from '../../../shared/components/Button';
 import { useFpcForm, applyServerErrors, FormServerError } from '../../../shared/forms';
 import {
+  DEFAULT_FACE_VALUE_PER_SHARE,
   financialInformationSchema,
   type FinancialInformationFormValues,
 } from '../schemas/financialInformation.schema';
@@ -24,7 +25,13 @@ import {
   bankAccountGuidance,
   otherIncomeGuidance,
 } from '../constants/fieldGuidance';
-import { getLastCompletedFinancialYears } from '../../../shared/utils/financialYear';
+import {
+  getFinancialYearOptions,
+  getLatestTurnoverRecord,
+  normalizeTurnoverInput,
+} from '../../../shared/utils/financialYear';
+import { normalizeSavedTurnoverHistory } from '../utils/turnoverHistory';
+import { AnnualTurnoverSection } from './AnnualTurnoverSection';
 import { useStepValidationTarget } from '../hooks/useStepValidationTarget';
 
 export interface FpcFinancialInformationFormProps {
@@ -35,15 +42,8 @@ export interface FpcFinancialInformationFormProps {
   onNextStep?: () => void;
   stepErrors?: StepValidationError[];
   validationTarget?: ValidationTarget | null;
+  isSaving?: boolean;
 }
-
-const FINANCIAL_YEAR_OPTIONS = [
-  { value: '2025-26', label: '2025-26' },
-  { value: '2024-25', label: '2024-25' },
-  { value: '2023-24', label: '2023-24' },
-  { value: '2022-23', label: '2022-23' },
-  { value: '2026-27', label: '2026-27' },
-];
 
 const BANK_NAME_OPTIONS = [
   { value: 'State Bank of India', label: 'State Bank of India' },
@@ -94,8 +94,8 @@ const composeBranchAddress = (branch: string, address: string): string => {
 };
 
 const ACCOUNT_TYPE_OPTIONS = [
-  { value: 'Current', label: 'Current' },
   { value: 'Savings', label: 'Savings' },
+  { value: 'Current', label: 'Current' },
   { value: 'Cash Credit (CC)', label: 'Cash Credit (CC)' },
   { value: 'Overdraft (OD)', label: 'Overdraft (OD)' },
 ];
@@ -108,8 +108,15 @@ export const FpcFinancialInformationForm = forwardRef<StepFormHandle<FinancialIn
   onNextStep,
   stepErrors,
   validationTarget,
+  isSaving = false,
 }, ref) => {
-  const completedYears = getLastCompletedFinancialYears(5);
+  const dynamicYearOptions = useMemo(
+    () =>
+      getFinancialYearOptions({ pastYears: 15, includeCurrent: true, order: 'desc' }).map(
+        (fy) => ({ value: fy.key, label: fy.isCurrent ? `${fy.label} (Current)` : fy.label })
+      ),
+    []
+  );
 
   const defaultBankAccounts = isReadOnly
     ? []
@@ -121,32 +128,25 @@ export const FpcFinancialInformationForm = forwardRef<StepFormHandle<FinancialIn
         ifscCode: '',
         branchName: '',
         bankAddress: '',
-        accountType: 'Current',
+        accountType: 'Savings',
       },
     ];
 
-  const initialTurnoverMap = new Map<string, string>();
-  if (initialData?.turnoverHistory && initialData.turnoverHistory.length > 0) {
-    for (const record of initialData.turnoverHistory) {
-      if (record?.financialYear) {
-        initialTurnoverMap.set(record.financialYear, record.turnover ?? '');
-      }
-    }
-  } else if (initialData?.annualTurnover && initialData?.financialYear) {
-    initialTurnoverMap.set(initialData.financialYear, initialData.annualTurnover);
-  }
-
-  const initialTurnoverHistory = completedYears.map((fy) => ({
-    financialYear: fy.key,
-    turnover: initialTurnoverMap.get(fy.key) ?? '',
-  }));
+  // Preserve ALL previously saved historical financial years without truncating to a fixed 5-year window.
+  const { rows: initialTurnoverHistory, latest: latestInitialTurnover } =
+    normalizeSavedTurnoverHistory(initialData);
 
   const formValues: FinancialInformationFormValues = {
     authorizedCapital: initialData?.authorizedCapital || '',
     paidUpCapital: initialData?.paidUpCapital || '',
-    faceValuePerShare: initialData?.faceValuePerShare || '',
-    annualTurnover: initialData?.annualTurnover || initialTurnoverHistory[initialTurnoverHistory.length - 1]?.turnover || '',
-    financialYear: initialData?.financialYear || initialTurnoverHistory[initialTurnoverHistory.length - 1]?.financialYear || '2025-26',
+    faceValuePerShare:
+      initialData?.faceValuePerShare && initialData.faceValuePerShare.trim() !== ''
+        ? initialData.faceValuePerShare
+        : DEFAULT_FACE_VALUE_PER_SHARE,
+    annualTurnover: normalizeTurnoverInput(
+      initialData?.annualTurnover || latestInitialTurnover?.turnover || ''
+    ),
+    financialYear: initialData?.financialYear || latestInitialTurnover?.financialYear || '',
     turnoverHistory: initialTurnoverHistory,
     shareholders:
       initialData?.shareholders && initialData.shareholders.trim() !== ''
@@ -181,25 +181,22 @@ export const FpcFinancialInformationForm = forwardRef<StepFormHandle<FinancialIn
 
   const buildEnrichedValues = useCallback((): FinancialInformationFormValues => {
     const values = getValues();
-    const latestRecord =
-      values.turnoverHistory && values.turnoverHistory.length > 0
-        ? values.turnoverHistory[values.turnoverHistory.length - 1]
-        : undefined;
+    const normalizedHistory = (values.turnoverHistory ?? []).map((row) => ({
+      ...row,
+      turnover: normalizeTurnoverInput(row.turnover),
+    }));
+    const latestRecord = getLatestTurnoverRecord(normalizedHistory);
     return {
       ...values,
-      annualTurnover: latestRecord?.turnover ?? values.annualTurnover ?? '',
-      financialYear: latestRecord?.financialYear ?? values.financialYear ?? '2025-26',
+      turnoverHistory: normalizedHistory,
+      annualTurnover: latestRecord?.turnover ?? '',
+      financialYear: latestRecord?.financialYear ?? '',
     };
   }, [getValues]);
 
   useImperativeHandle(ref, () => ({
     getDraftValues: () => buildEnrichedValues(),
   }), [buildEnrichedValues]);
-
-  const { fields: turnoverFields } = useFieldArray({
-    control,
-    name: 'turnoverHistory',
-  });
 
   const { fields, append, remove } = useFieldArray({
     control,
@@ -379,6 +376,7 @@ export const FpcFinancialInformationForm = forwardRef<StepFormHandle<FinancialIn
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (isSaving) return;
     try {
       await onSubmit(buildEnrichedValues());
     } catch (err: unknown) {
@@ -518,66 +516,14 @@ export const FpcFinancialInformationForm = forwardRef<StepFormHandle<FinancialIn
           </div>
         </div>
 
-        {/* Annual Turnover History (Last 5 Financial Years) */}
-        <div className="space-y-3 pt-2">
-          <div>
-            <h4 className="font-semibold text-primary">
-              Annual turnover (Last 5 financial years)
-            </h4>
-            <p className="text-xs text-secondary mt-0.5">
-              Record annual turnover for each of the last 5 completed financial years. For newly incorporated FPCs or inactive periods, you may enter ₹0 or leave the field blank.
-            </p>
-          </div>
-
-          <div className="overflow-hidden rounded-xl border border-neutral-200/80 bg-white shadow-2xs">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-neutral-50/70 border-b border-neutral-200/80">
-                    <th className="py-3 px-4 text-xs font-semibold text-neutral-600 uppercase tracking-wider w-1/3 sm:w-48">
-                      Financial Year
-                    </th>
-                    <th className="py-3 px-4 text-xs font-semibold text-neutral-600 uppercase tracking-wider">
-                      Annual Turnover
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-neutral-200/60">
-                  {turnoverFields.map((field, index) => {
-                    const fyItem = completedYears.find((y) => y.key === field.financialYear) || {
-                      label: `FY ${field.financialYear}`,
-                    };
-                    const fieldError = errors.turnoverHistory?.[index]?.turnover?.message;
-
-                    return (
-                      <tr key={field.id} className="hover:bg-neutral-50/40 transition-colors">
-                        <td className="py-3 px-4 align-middle">
-                          <input
-                            type="hidden"
-                            {...register(`turnoverHistory.${index}.financialYear` as const)}
-                          />
-                          <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold bg-neutral-100 text-neutral-800 border border-neutral-200/60 tracking-wide">
-                            {fyItem.label}
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-4 align-middle">
-                          <Input
-                            id={`fpc-turnover-${index}`}
-                            disabled={isReadOnly}
-                            placeholder="₹0"
-                            error={fieldError}
-                            className="max-w-md h-9 text-sm"
-                            {...register(`turnoverHistory.${index}.turnover` as const)}
-                          />
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
+        {/* Dynamic Annual Turnover History */}
+        <AnnualTurnoverSection
+          control={control}
+          register={register}
+          setValue={setValue}
+          errors={errors}
+          isReadOnly={isReadOnly}
+        />
 
         {/* Primary bank account details section */}
         <div className="space-y-4 pt-2">
@@ -840,7 +786,11 @@ export const FpcFinancialInformationForm = forwardRef<StepFormHandle<FinancialIn
                         label="Financial year *"
                         required
                         disabled={isReadOnly}
-                        options={FINANCIAL_YEAR_OPTIONS}
+                        options={
+                          field.value && !dynamicYearOptions.some((opt) => opt.value === field.value)
+                            ? [{ value: field.value, label: `FY ${field.value}` }, ...dynamicYearOptions]
+                            : dynamicYearOptions
+                        }
                         placeholder="Select financial year"
                         trailingIcon={<ChevronRight className="w-4 h-4 text-neutral-400 stroke-[2]" />}
                         error={incomeErrors?.financialYear?.message}
@@ -913,7 +863,7 @@ export const FpcFinancialInformationForm = forwardRef<StepFormHandle<FinancialIn
           <Button
             type="submit"
             variant="primary"
-            isLoading={isSubmitting}
+            isLoading={isSubmitting || isSaving}
             loadingText="Saving records..."
             className="rounded-full bg-[#0F4C36] hover:bg-[#0B3B2A] text-white px-7 py-2.5 text-xs font-semibold flex items-center gap-1.5 shadow-2xs"
           >

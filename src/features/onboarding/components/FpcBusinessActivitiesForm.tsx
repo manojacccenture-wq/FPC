@@ -33,6 +33,7 @@ export interface FpcBusinessActivitiesFormProps {
   onNextStep?: () => void;
   stepErrors?: StepValidationError[];
   validationTarget?: ValidationTarget | null;
+  isSaving?: boolean;
 }
 
 const MISSING_COMMODITY_MESSAGE =
@@ -52,6 +53,7 @@ export const FpcBusinessActivitiesForm = forwardRef<
   onNextStep,
   stepErrors,
   validationTarget,
+  isSaving = false,
 }, ref) => {
   const {
     data: catalog,
@@ -280,6 +282,7 @@ export const FpcBusinessActivitiesForm = forwardRef<
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (isSaving) return;
     try {
       syncDerivedDisplayMirrors();
       await onSubmit(getValues());
@@ -687,7 +690,7 @@ export const FpcBusinessActivitiesForm = forwardRef<
           <Button
             type="submit"
             variant="primary"
-            isLoading={isSubmitting}
+            isLoading={isSubmitting || isSaving}
             loadingText="Saving activities..."
             className="rounded-full bg-[#0F4C36] hover:bg-[#0B3B2A] text-white px-7 py-2.5 text-xs font-semibold flex items-center gap-1.5 shadow-2xs"
           >

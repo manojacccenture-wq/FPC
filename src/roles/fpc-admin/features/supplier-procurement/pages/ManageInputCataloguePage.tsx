@@ -2,7 +2,6 @@ import { useCallback, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
-  Layers,
   Link2,
   Pencil,
   Plus,
@@ -23,14 +22,11 @@ import {
 } from '../../../../../shared/components';
 import { useApiErrorHandler } from '../../../../../shared/forms/useApiErrorHandler';
 import { useDebouncedValue } from '../../../../../shared/hooks/useDebouncedValue';
-import { formatDateToDMY } from '../../../../../shared/utils/date';
 import { formatIndianCurrency } from '../../../../../shared/utils/money';
 import {
   useGetInputProductsQuery,
-  useRemoveInputProductBatchMutation,
   useRemoveInputProductSupplierMutation,
 } from '../../../../../features/supplier-procurement/api/purchaseOrdersApi';
-import { AddBatchModal } from '../../../../../features/supplier-procurement/components/manage/AddBatchModal';
 import { InputProductFormModal } from '../../../../../features/supplier-procurement/components/manage/InputProductFormModal';
 import { LinkSupplierModal } from '../../../../../features/supplier-procurement/components/manage/LinkSupplierModal';
 import {
@@ -39,7 +35,6 @@ import {
 } from '../../../../../features/supplier-procurement/constants/catalogueCategories';
 import type {
   CatalogueCategoryFilter,
-  InputProductBatchDto,
   InputProductDto,
   InputProductSupplierDto,
 } from '../../../../../features/supplier-procurement/types/supplierProcurement.types';
@@ -58,11 +53,6 @@ type ActiveModalState =
       kind: 'supplier';
       product: InputProductDto;
       link: InputProductSupplierDto | null;
-    }
-  | {
-      kind: 'batch';
-      product: InputProductDto;
-      batch: InputProductBatchDto | null;
     };
 
 export function ManageInputCataloguePage() {
@@ -99,13 +89,11 @@ export function ManageInputCataloguePage() {
       pageSize: filters.pageSize,
     },
     {
-      refetchOnFocus: true,
-      refetchOnMountOrArgChange: true,
+      refetchOnMountOrArgChange: 30,
     }
   );
 
   const [removeSupplier] = useRemoveInputProductSupplierMutation();
-  const [removeBatch] = useRemoveInputProductBatchMutation();
 
   const products = productsPage?.items ?? [];
 
@@ -123,22 +111,6 @@ export function ManageInputCataloguePage() {
       }
     },
     [removeSupplier, resolveErrorMessage]
-  );
-
-  const handleRemoveBatch = useCallback(
-    async (productId: string, batchId: string) => {
-      setFeedback(null);
-      try {
-        await removeBatch({ productId, batchId }).unwrap();
-        setFeedback({ tone: 'success', message: 'Batch removed.' });
-      } catch (err) {
-        setFeedback({
-          tone: 'danger',
-          message: resolveErrorMessage(err, 'Could not remove batch.'),
-        });
-      }
-    },
-    [removeBatch, resolveErrorMessage]
   );
 
   const columns = useMemo<TableColumn<InputProductDto>[]>(
@@ -228,51 +200,39 @@ export function ManageInputCataloguePage() {
           ),
       },
       {
-        id: 'batches',
-        header: 'Batches & Availability',
-        cell: (row) =>
-          row.batches.length === 0 ? (
-            <span className="text-xs text-secondary">No batches</span>
-          ) : (
-            <div className="space-y-1">
-              {row.batches.map((batch) => (
-                <div
-                  key={batch.id}
-                  className="flex flex-wrap items-center gap-1.5 text-xs"
-                >
-                  <span className="font-medium text-primary">
-                    {batch.batchNumber}
-                  </span>
-                  <span className="text-secondary">
-                    · {batch.availableQuantity} {row.unit}
-                    {batch.expiryDate
-                      ? ` · Exp ${formatDateToDMY(batch.expiryDate)}`
-                      : ''}
-                  </span>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    aria-label={`Edit batch ${batch.batchNumber}`}
-                    onClick={() =>
-                      setModalState({ kind: 'batch', product: row, batch })
-                    }
-                  >
-                    <Pencil className="h-3 w-3" />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    aria-label={`Remove batch ${batch.batchNumber}`}
-                    onClick={() => void handleRemoveBatch(row.id, batch.id)}
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </Button>
-                </div>
-              ))}
+        id: 'tracking',
+        header: 'Receipt Tracking',
+        cell: (row) => {
+          const isBatch = row.isBatchTracked ?? true;
+          const isExpiry = row.isExpiryTracked ?? false;
+          const isMfg = row.isManufacturingDateTracked ?? false;
+          if (!isBatch && !isExpiry && !isMfg) {
+            return (
+              <Badge variant="neutral" size="sm">
+                Non-batch
+              </Badge>
+            );
+          }
+          return (
+            <div className="flex flex-wrap gap-1">
+              {isBatch && (
+                <Badge variant="brand" size="sm">
+                  Batch
+                </Badge>
+              )}
+              {isExpiry && (
+                <Badge variant="warning" size="sm">
+                  Expiry
+                </Badge>
+              )}
+              {isMfg && (
+                <Badge variant="neutral" size="sm">
+                  Mfg Date
+                </Badge>
+              )}
             </div>
-          ),
+          );
+        },
       },
       {
         id: 'status',
@@ -310,22 +270,11 @@ export function ManageInputCataloguePage() {
             >
               + Supplier
             </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              leftIcon={<Layers className="h-3 w-3" />}
-              onClick={() =>
-                setModalState({ kind: 'batch', product: row, batch: null })
-              }
-            >
-              + Batch
-            </Button>
           </div>
         ),
       },
     ],
-    [handleRemoveBatch, handleRemoveSupplier]
+    [handleRemoveSupplier]
   );
 
   return (
@@ -333,7 +282,7 @@ export function ManageInputCataloguePage() {
       <PageHeader
         eyebrow="AGRI BUSINESS · SERVICES & INPUT PROCUREMENT"
         title="Manage Input Catalogue"
-        description="Configure FPC input products, link verified suppliers with unit prices, and manage available batches."
+        description="Configure FPC input products, receipt batch/date tracking rules, and link verified suppliers with unit prices."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -445,17 +394,6 @@ export function ManageInputCataloguePage() {
           isOpen
           product={modalState.product}
           existingLink={modalState.link}
-          onClose={() => setModalState({ kind: 'none' })}
-          onSaved={(message) => setFeedback({ tone: 'success', message })}
-        />
-      )}
-
-      {modalState.kind === 'batch' && (
-        <AddBatchModal
-          key={`${modalState.product.id}-${modalState.batch?.id ?? 'new-batch'}`}
-          isOpen
-          product={modalState.product}
-          existingBatch={modalState.batch}
           onClose={() => setModalState({ kind: 'none' })}
           onSaved={(message) => setFeedback({ tone: 'success', message })}
         />

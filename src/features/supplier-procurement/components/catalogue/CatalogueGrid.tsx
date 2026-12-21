@@ -70,6 +70,7 @@ export function CatalogueGrid({
         <ProductCard
           key={product.productId}
           product={product}
+          orderWithoutStockCap
           categoryLabel={
             INPUT_CATEGORY_LABELS[product.category] ?? product.category
           }

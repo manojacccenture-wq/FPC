@@ -2,6 +2,7 @@ import { baseApi } from '../../../app/api/baseApi';
 import { TAG_TYPES } from '../../../app/api/tagTypes';
 import type { ApiResponse } from '../../fpc/api/fpcApi';
 import { SALES_ENDPOINTS } from '../../../shared/api/endpoints/sales.endpoints';
+import type { PagedResult } from '../../../shared/types/pagination.types';
 import type {
   SalesBuyerOptionDto,
   SalesDocumentDto,
@@ -22,6 +23,22 @@ export const salesApi = baseApi.injectEndpoints({
       }),
       transformResponse: (res: ApiResponse<SalesBuyerOptionDto[]>) => res.data ?? [],
       providesTags: [TAG_TYPES.Buyer],
+    }),
+
+    getSalesBuyerLookup: builder.query<
+      PagedResult<SalesBuyerOptionDto>,
+      { search?: string; pageNumber?: number; pageSize?: number }
+    >({
+      query: (params) => ({
+        url: SALES_ENDPOINTS.BUYER_LOOKUP,
+        params: {
+          search: params.search || undefined,
+          pageNumber: params.pageNumber ?? 1,
+          pageSize: params.pageSize ?? 20,
+        },
+      }),
+      transformResponse: (res: ApiResponse<PagedResult<SalesBuyerOptionDto>>) => res.data,
+      providesTags: [{ type: TAG_TYPES.Buyer, id: 'SALES_LOOKUP' }],
     }),
 
     getSalesProductOptions: builder.query<
@@ -92,6 +109,7 @@ export const salesApi = baseApi.injectEndpoints({
 
 export const {
   useGetSalesBuyerOptionsQuery,
+  useLazyGetSalesBuyerLookupQuery,
   useGetSalesProductOptionsQuery,
   useGetSalesStockAvailabilityQuery,
   useGetSalesOrderByIdQuery,

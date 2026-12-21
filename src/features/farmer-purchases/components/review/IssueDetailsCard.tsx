@@ -1,4 +1,9 @@
 import { NumberedSectionCard, Select, StoreSummaryCard } from '../../../../shared/components';
+import {
+  FarmerLookupSelect,
+  type FarmerLookupResultItem,
+} from '../../../farmers/components/lookup/FarmerLookupSelect';
+import type { EntityLookupOption } from '../../../../shared/types/entityLookup.types';
 
 export interface FarmerOption {
   id: string;
@@ -19,37 +24,36 @@ export interface StoreOption {
 export interface IssueDetailsCardProps {
   farmerId: string;
   storeId: string;
-  farmers: ReadonlyArray<FarmerOption>;
   stores: ReadonlyArray<StoreOption>;
-  onFarmerChange: (value: string) => void;
+  onFarmerChange: (value: string, farmer: FarmerLookupResultItem | null) => void;
   onStoreChange: (value: string) => void;
+  selectedFarmerFallback?: EntityLookupOption<FarmerLookupResultItem> | null;
   isLoadingOptions?: boolean;
 }
 
 export function IssueDetailsCard({
   farmerId,
   storeId,
-  farmers,
   stores,
   onFarmerChange,
   onStoreChange,
+  selectedFarmerFallback = null,
   isLoadingOptions = false,
 }: IssueDetailsCardProps) {
   const selectedStore = stores.find((store) => store.id === storeId);
   return (
     <NumberedSectionCard step={1} title="Issue details">
       <div className="grid gap-4 md:grid-cols-2">
-        <Select
+        <FarmerLookupSelect
+          variant="eligible"
           label="Farmer"
           required
           size="sm"
           value={farmerId}
           disabled={isLoadingOptions}
-          onChange={(event) => onFarmerChange(String(event.target.value))}
-          options={[
-            { value: '', label: isLoadingOptions ? 'Loading farmers...' : 'Select approved farmer' },
-            ...farmers.map((farmer) => ({ value: farmer.id, label: farmer.label })),
-          ]}
+          onChange={onFarmerChange}
+          selectedOptionFallback={selectedFarmerFallback}
+          placeholder="Select approved farmer"
         />
         <Select
           label="Issuing store"

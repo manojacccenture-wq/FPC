@@ -28,8 +28,8 @@ export const SUPPLIER_CATEGORY_OPTIONS: { value: SupplierCategory; label: string
 ];
 
 export const BANK_ACCOUNT_TYPE_OPTIONS: { value: string; label: string }[] = [
-  { value: 'Current', label: 'Current' },
   { value: 'Savings', label: 'Savings' },
+  { value: 'Current', label: 'Current' },
   { value: 'CC/OD', label: 'CC / OD' },
 ];
 

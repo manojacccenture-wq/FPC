@@ -12,6 +12,7 @@ export interface TabNavProps<K extends string = string> {
   onChange: (key: K) => void;
   ariaLabel?: string;
   className?: string;
+  dataTourPrefix?: string;
 }
 
 export function TabNav<K extends string = string>({
@@ -20,6 +21,7 @@ export function TabNav<K extends string = string>({
   onChange,
   ariaLabel = 'Tabs',
   className = '',
+  dataTourPrefix = 'tab',
 }: TabNavProps<K>) {
   return (
     <div className={`flex flex-wrap items-center gap-2 ${className}`} role="tablist" aria-label={ariaLabel}>
@@ -31,6 +33,7 @@ export function TabNav<K extends string = string>({
             type="button"
             role="tab"
             aria-selected={isActive}
+            data-tour={`${dataTourPrefix}-${item.key}`}
             disabled={item.disabled}
             onClick={() => onChange(item.key)}
             className={`inline-flex items-center rounded-xl px-4 py-2 text-sm font-medium transition-colors whitespace-nowrap ${

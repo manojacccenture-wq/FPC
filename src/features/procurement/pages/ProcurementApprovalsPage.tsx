@@ -261,7 +261,7 @@ export function ProcurementApprovalsPage() {
         title="Produce Purchase Approvals"
         description="Review submitted purchase vouchers, approve stock postings, and record settlements."
         actions={
-          <Link to="/fpc/procurement/new">
+          <Link to="/fpc/procurement/new" data-tour="proc-new-btn">
             <Button variant="primary" leftIcon={<Plus className="h-4 w-4" />}>
               New Purchase
             </Button>
@@ -273,7 +273,7 @@ export function ProcurementApprovalsPage() {
 
       {feedback && <Alert tone={feedback.tone}>{feedback.message}</Alert>}
 
-      <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
+      <Card className="flex flex-wrap items-center justify-between gap-3 p-4" data-tour="proc-filters">
         <TabNav
           ariaLabel="Filter vouchers by status"
           activeKey={filters.status}
@@ -297,7 +297,7 @@ export function ProcurementApprovalsPage() {
       </Card>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <Card className="overflow-hidden p-4 lg:col-span-7">
+        <Card className="overflow-hidden p-4 lg:col-span-7" data-tour="proc-table">
           <Table
             ariaLabel="Purchase approval queue"
             data={vouchers}

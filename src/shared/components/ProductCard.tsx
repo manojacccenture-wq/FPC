@@ -10,13 +10,18 @@ export interface ProductCardProduct {
   category: string;
   packDescription: string;
   unit: string;
-  unitPrice: number;
+  unitPrice: number | null;
+  requiresStoreSelection?: boolean;
   gstPercentage: number;
   gstConfigured: boolean;
   availableQuantity: number;
   supplierName?: string;
   batchNumber?: string | null;
   expiryDate?: string | null;
+  isBatchTracked?: boolean;
+  isExpiryTracked?: boolean;
+  isManufacturingDateTracked?: boolean;
+  storeOnHandQuantity?: number;
 }
 
 export interface ProductCardProps {
@@ -30,6 +35,7 @@ export interface ProductCardProps {
   onDecrement: () => void;
   disabled?: boolean;
   showSupplier?: boolean;
+  orderWithoutStockCap?: boolean;
 }
 
 export function ProductCard({
@@ -43,9 +49,12 @@ export function ProductCard({
   onDecrement,
   disabled = false,
   showSupplier = true,
+  orderWithoutStockCap = false,
 }: ProductCardProps) {
-  const isOutOfStock = product.availableQuantity <= 0;
-  const maxQuantity = Math.floor(product.availableQuantity);
+  const isStoreSelectionRequired = Boolean(product.requiresStoreSelection || product.unitPrice === null);
+  const isOutOfStock = orderWithoutStockCap ? false : product.availableQuantity <= 0;
+  const isActionDisabled = disabled || isOutOfStock || isStoreSelectionRequired;
+  const maxQuantity = orderWithoutStockCap ? undefined : Math.floor(product.availableQuantity);
   const displayBatch = product.batchNumber ? `Batch: ${product.batchNumber}` : 'Batch: N/A';
   const displayExpiry = product.expiryDate
     ? `Exp: ${new Date(product.expiryDate).toLocaleDateString('en-GB', {
@@ -61,10 +70,16 @@ export function ProductCard({
         <Badge variant="brand" size="sm" className="sp-category-chip">
           {categoryLabel.toUpperCase()}
         </Badge>
-        <StockAvailabilityLabel
-          availableQuantity={product.availableQuantity}
-          unit={product.unit}
-        />
+        {orderWithoutStockCap ? (
+          <Badge variant="neutral" size="sm">
+            {(product.isBatchTracked ?? true) ? 'Batch on receipt' : 'Non-batch'}
+          </Badge>
+        ) : (
+          <StockAvailabilityLabel
+            availableQuantity={product.availableQuantity}
+            unit={product.unit}
+          />
+        )}
       </div>
 
       <div className="sp-product-card__body">
@@ -73,17 +88,29 @@ export function ProductCard({
           {product.packDescription}
           {showSupplier && product.supplierName ? ` · ${product.supplierName}` : ''}
         </p>
-        <p className="sp-product-card__meta">
-          {displayBatch} · {displayExpiry}
-        </p>
+        {!orderWithoutStockCap ? (
+          <p className="sp-product-card__meta">
+            {displayBatch} · {displayExpiry}
+          </p>
+        ) : typeof product.storeOnHandQuantity === 'number' && product.storeOnHandQuantity > 0 ? (
+          <p className="sp-product-card__meta">
+            In FPC store: {product.storeOnHandQuantity.toLocaleString('en-IN', { maximumFractionDigits: 3 })} {product.unit}
+          </p>
+        ) : null}
       </div>
 
       <div className="sp-product-card__divider" />
 
       <div className="sp-product-card__price-row">
         <p className="sp-product-card__price">
-          {formatIndianCurrency(product.unitPrice, { stripZeroDecimals: true })}{' '}
-          <span className="sp-product-card__unit">/ {product.unit}</span>
+          {isStoreSelectionRequired || product.unitPrice === null ? (
+            <span className="text-sm font-medium text-amber-700">Select store for price</span>
+          ) : (
+            <>
+              {formatIndianCurrency(product.unitPrice, { stripZeroDecimals: true })}{' '}
+              <span className="sp-product-card__unit">/ {product.unit}</span>
+            </>
+          )}
         </p>
         <Badge
           variant={product.gstConfigured ? 'neutral' : 'warning'}
@@ -99,10 +126,10 @@ export function ProductCard({
         <QuantityStepper
           value={quantityInCart}
           max={maxQuantity}
-          disabled={disabled || isOutOfStock}
+          disabled={isActionDisabled}
           ariaLabel={`${product.name} quantity`}
           onChange={(next) => {
-            if (disabled || isOutOfStock) return;
+            if (isActionDisabled) return;
             if (quantityInCart === 0 && next > 0) {
               onAdd();
               return;
@@ -121,10 +148,10 @@ export function ProductCard({
             variant="outline"
             size="sm"
             onClick={onAdd}
-            disabled={disabled || isOutOfStock}
+            disabled={isActionDisabled}
             className="sp-add-button"
           >
-            + Add
+            {isStoreSelectionRequired ? 'Select store' : '+ Add'}
           </Button>
         )}
       </div>

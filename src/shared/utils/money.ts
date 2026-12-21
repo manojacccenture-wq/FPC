@@ -27,3 +27,14 @@ export function formatIndianCurrency(value: number, options?: { stripZeroDecimal
 export function roundMoney(value: number): number {
   return Math.round((Number.isFinite(value) ? value : 0) * 100) / 100;
 }
+
+/**
+ * Validates that a positive or zero decimal value has at most `maxDecimals` fractional digits
+ * without IEEE-754 floating-point multiplication errors (e.g. `1.005 * 1000 === 1004.9999999999999`).
+ */
+export function hasAtMostDecimals(value: string | number, maxDecimals: number): boolean {
+  const raw = typeof value === 'string' ? value.trim() : Number.isFinite(value) ? String(value) : '';
+  if (!raw || /[eE]/.test(raw)) return false;
+  const pattern = maxDecimals <= 0 ? /^\d+$/ : new RegExp(`^\\d+(?:\\.\\d{1,${maxDecimals}})?$`);
+  return pattern.test(raw);
+}

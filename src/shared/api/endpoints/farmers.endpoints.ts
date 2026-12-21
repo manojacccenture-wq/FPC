@@ -153,12 +153,21 @@ export interface AmendApprovedFarmerRequestDto {
   primaryBankAccountId?: string | null;
 }
 
+export interface FarmerLookupItemDto {
+  id: string;
+  memberCode: string;
+  fullName: string;
+  village: string;
+  status: string;
+}
+
 /**
  * Farmers API Endpoints.
  * Aligned with ASP.NET Core FarmersController (api/v1/farmers).
  */
 export const FARMER_ENDPOINTS = {
   ROOT: '/farmers',
+  LOOKUP: '/farmers/lookup',
   BY_ID: (id: string) => `/farmers/${encodeSegment(id)}`,
   DETAILS: (id: string) => `/farmers/${encodeSegment(id)}/details`,
   DRAFTS: '/farmers/drafts',

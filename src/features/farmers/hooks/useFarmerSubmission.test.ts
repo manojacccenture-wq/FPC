@@ -15,6 +15,8 @@ const mockCreateDraft = vi.fn();
 const mockSubmitFarmer = vi.fn();
 const mockSubmitSurvey = vi.fn();
 const mockSaveBaselineDraft = vi.fn();
+const mockCreateBankAccount = vi.fn();
+const mockSetPrimaryBankAccount = vi.fn();
 
 vi.mock('../api/farmersApi', () => ({
   useCreateFarmerDraftMutation: () => [mockCreateDraft, { isLoading: false }],
@@ -24,7 +26,8 @@ vi.mock('../api/farmersApi', () => ({
 }));
 
 vi.mock('../../identity/api/identityApi', () => ({
-  useCreateMemberBankAccountMutation: () => [vi.fn(), { isLoading: false }],
+  useCreateMemberBankAccountMutation: () => [mockCreateBankAccount, { isLoading: false }],
+  useSetPrimaryBankAccountMutation: () => [mockSetPrimaryBankAccount, { isLoading: false }],
 }));
 
 vi.mock('../../farmer-surveys/api/farmerSurveysApi', () => ({
@@ -68,17 +71,37 @@ describe('useFarmerSubmission — 9-section Baseline Survey navigation', () => {
     mockSaveBaselineDraft.mockResolvedValue({ id: 'survey-1' });
     mockSubmitSurvey.mockReturnValue({ unwrap: () => Promise.resolve({}) });
     mockSubmitFarmer.mockReturnValue({ unwrap: () => Promise.resolve({}) });
+    mockCreateBankAccount.mockReturnValue({
+      unwrap: () => Promise.resolve({ id: 'bank-new-1', isPrimary: true }),
+    });
+    mockSetPrimaryBankAccount.mockReturnValue({
+      unwrap: () => Promise.resolve({ id: 'bank-1', isPrimary: true }),
+    });
   });
 
-  const setup = (activeSectionId: string) => {
+  const setup = (
+    activeSectionId: string,
+    overrides?: {
+      primaryBankAccountId?: string | null;
+      farmerId?: string | null;
+      personId?: string | null;
+      accounts?: FarmerStepOneFormValues['accounts'];
+    }
+  ) => {
     const goToStep = vi.fn();
     const onSelectSection = vi.fn();
     const setStatusBanner = vi.fn();
     const clearActiveTarget = vi.fn();
+    const setPrimaryBankAccountId = vi.fn();
 
     const { result } = renderHook(
       () => {
-        const stepOneForm = useForm<FarmerStepOneFormValues>({ defaultValues: DEFAULT_STEP_ONE });
+        const stepOneForm = useForm<FarmerStepOneFormValues>({
+          defaultValues: {
+            ...DEFAULT_STEP_ONE,
+            accounts: overrides?.accounts ?? [],
+          },
+        });
         const surveyForm = useForm<SurveyFormValues>({
           defaultValues: {
             ...createEmptySurveyFormValues(),
@@ -91,15 +114,16 @@ describe('useFarmerSubmission — 9-section Baseline Survey navigation', () => {
           },
         });
         const submission = useFarmerSubmission({
-          farmerId: 'farmer-1',
+          farmerId: overrides?.farmerId === undefined ? 'farmer-1' : overrides.farmerId,
           setFarmerId: vi.fn(),
-          personId: 'person-1',
+          personId: overrides?.personId === undefined ? 'person-1' : overrides.personId,
           setPersonId: vi.fn(),
           assignedMemberCode: 'FRM-001',
           setAssignedMemberCode: vi.fn(),
           setMaskedAadhaarDisplay: vi.fn(),
-          primaryBankAccountId: 'bank-1',
-          setPrimaryBankAccountId: vi.fn(),
+          primaryBankAccountId:
+            overrides?.primaryBankAccountId === undefined ? 'bank-1' : overrides.primaryBankAccountId,
+          setPrimaryBankAccountId,
           stepOneForm,
           surveyForm,
           identityDecision: null,
@@ -120,12 +144,12 @@ describe('useFarmerSubmission — 9-section Baseline Survey navigation', () => {
           activeSectionId,
           onSelectSection,
         });
-        return { submission, surveyForm };
+        return { submission, surveyForm, stepOneForm };
       },
       { wrapper }
     );
 
-    return { result, goToStep, onSelectSection, setStatusBanner };
+    return { result, goToStep, onSelectSection, setStatusBanner, setPrimaryBankAccountId };
   };
 
   it('advances sequentially from sec-1 through sec-9 without jumping to Review & Submit', async () => {
@@ -220,5 +244,200 @@ describe('useFarmerSubmission — 9-section Baseline Survey navigation', () => {
     });
 
     expect(screen.queryByTestId('global-loading-overlay')).not.toBeInTheDocument();
+  });
+});
+
+describe('useFarmerSubmission — Step 1 bank account & primary selection', () => {
+  const NEW_ACCOUNT = {
+    accountHolderName: 'Ramesh Patel',
+    accountNumber: '123456789012',
+    ifscCode: 'SBIN0002054',
+    bankName: 'State Bank of India',
+    branchName: 'Danagadi',
+    accountType: 'Savings',
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUpdateDraft.mockReturnValue({
+      unwrap: () =>
+        Promise.resolve({
+          id: 'farmer-1',
+          personId: 'person-1',
+          memberCode: 'FRM-001',
+          maskedAadhaar: 'XXXX-XXXX-3210',
+        }),
+    });
+    mockCreateBankAccount.mockReturnValue({
+      unwrap: () => Promise.resolve({ id: 'bank-new-1', isPrimary: true }),
+    });
+    mockSetPrimaryBankAccount.mockReturnValue({
+      unwrap: () => Promise.resolve({ id: 'bank-1', isPrimary: true }),
+    });
+    mockSaveBaselineDraft.mockResolvedValue({ id: 'survey-1' });
+  });
+
+  const setupStepOne = (
+    overrides?: {
+      primaryBankAccountId?: string | null;
+      accounts?: FarmerStepOneFormValues['accounts'];
+    }
+  ) => {
+    const goToStep = vi.fn();
+    const setStatusBanner = vi.fn();
+    const setPrimaryBankAccountId = vi.fn();
+    const { result } = renderHook(
+      () => {
+        const stepOneForm = useForm<FarmerStepOneFormValues>({
+          defaultValues: { ...DEFAULT_STEP_ONE, accounts: overrides?.accounts ?? [] },
+        });
+        const surveyForm = useForm<SurveyFormValues>({
+          defaultValues: createEmptySurveyFormValues({ village: 'Danagadi' }),
+        });
+        const submission = useFarmerSubmission({
+          farmerId: 'farmer-1',
+          setFarmerId: vi.fn(),
+          personId: 'person-1',
+          setPersonId: vi.fn(),
+          assignedMemberCode: 'FRM-001',
+          setAssignedMemberCode: vi.fn(),
+          setMaskedAadhaarDisplay: vi.fn(),
+          primaryBankAccountId: overrides?.primaryBankAccountId ?? null,
+          setPrimaryBankAccountId,
+          stepOneForm,
+          surveyForm,
+          identityDecision: null,
+          isApproved: false,
+          isEditMode: true,
+          baselineSurveyId: null,
+          setBaselineSurveyId: vi.fn(),
+          resolvedBaselineSurveyId: null,
+          isOnline: true,
+          saveOfflineDraft: vi.fn().mockResolvedValue(true),
+          clearOfflineDraft: vi.fn().mockResolvedValue(undefined),
+          setDraftSaveState: vi.fn(),
+          setDraftSavedAt: vi.fn(),
+          setStatusBanner,
+          goToStep,
+          clearActiveTarget: vi.fn(),
+          navigateToError: vi.fn(),
+          activeSectionId: 'sec-1',
+          onSelectSection: vi.fn(),
+        });
+        return { submission, stepOneForm };
+      },
+      { wrapper }
+    );
+    return { result, goToStep, setStatusBanner, setPrimaryBankAccountId };
+  };
+
+  it('marks newly entered bank account as Primary (even when an older account exists) and navigates to Step 2', async () => {
+    const { result, goToStep, setPrimaryBankAccountId } = setupStepOne({
+      primaryBankAccountId: 'bank-old-1',
+      accounts: [NEW_ACCOUNT],
+    });
+
+    await act(async () => {
+      await result.current.submission.handleWizardNext(1);
+    });
+
+    expect(mockCreateBankAccount).toHaveBeenCalledWith(
+      expect.objectContaining({
+        personId: 'person-1',
+        accountNumber: '123456789012',
+        isPrimary: true,
+      })
+    );
+    expect(mockUpdateDraft).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'farmer-1',
+        body: expect.objectContaining({ primaryBankAccountId: 'bank-new-1' }),
+      })
+    );
+    expect(setPrimaryBankAccountId).toHaveBeenCalledWith('bank-new-1');
+    expect(mockSaveBaselineDraft).not.toHaveBeenCalled();
+    expect(goToStep).toHaveBeenCalledWith(2);
+  });
+
+  it('persists selected existing bank account as Primary and navigates to Step 2', async () => {
+    const { result, goToStep } = setupStepOne({
+      primaryBankAccountId: 'bank-existing-2',
+      accounts: [],
+    });
+
+    await act(async () => {
+      await result.current.submission.handleWizardNext(1);
+    });
+
+    expect(mockSetPrimaryBankAccount).toHaveBeenCalledWith({
+      id: 'bank-existing-2',
+      personId: 'person-1',
+    });
+    expect(mockUpdateDraft).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'farmer-1',
+        body: expect.objectContaining({ primaryBankAccountId: 'bank-existing-2' }),
+      })
+    );
+    expect(goToStep).toHaveBeenCalledWith(2);
+  });
+
+  it('stays on Step 1 and preserves entered bank account row when bank creation fails', async () => {
+    mockCreateBankAccount.mockReturnValue({
+      unwrap: () => Promise.reject({ status: 400, data: { detail: 'Invalid IFSC code.' } }),
+    });
+    const { result, goToStep, setStatusBanner } = setupStepOne({
+      accounts: [NEW_ACCOUNT],
+    });
+
+    await act(async () => {
+      await result.current.submission.handleWizardNext(1);
+    });
+
+    expect(goToStep).not.toHaveBeenCalled();
+    expect(result.current.stepOneForm.getValues('accounts')).toHaveLength(1);
+    expect(setStatusBanner).toHaveBeenCalledWith(
+      expect.objectContaining({ tone: 'danger', text: expect.stringMatching(/Invalid IFSC code/i) })
+    );
+  });
+
+  it('stays on Step 1 when primary bank selection fails', async () => {
+    mockSetPrimaryBankAccount.mockReturnValue({
+      unwrap: () => Promise.reject({ status: 500, data: { detail: 'Database error.' } }),
+    });
+    const { result, goToStep, setStatusBanner } = setupStepOne({
+      primaryBankAccountId: 'bank-existing-2',
+      accounts: [],
+    });
+
+    await act(async () => {
+      await result.current.submission.handleWizardNext(1);
+    });
+
+    expect(goToStep).not.toHaveBeenCalled();
+    expect(mockUpdateDraft).not.toHaveBeenCalled();
+    expect(setStatusBanner).toHaveBeenCalledWith(
+      expect.objectContaining({ tone: 'danger' })
+    );
+  });
+
+  it('stays on Step 1 and does not duplicate bank account on retry when draft update fails after bank creation', async () => {
+    mockUpdateDraft.mockReturnValueOnce({
+      unwrap: () => Promise.reject({ status: 500, data: { detail: 'Failed to update farmer.' } }),
+    });
+    const { result, goToStep, setStatusBanner } = setupStepOne({
+      accounts: [NEW_ACCOUNT],
+    });
+
+    await act(async () => {
+      await result.current.submission.handleWizardNext(1);
+    });
+
+    expect(goToStep).not.toHaveBeenCalled();
+    expect(result.current.stepOneForm.getValues('accounts')).toHaveLength(0);
+    expect(setStatusBanner).toHaveBeenCalledWith(
+      expect.objectContaining({ tone: 'danger', text: expect.stringMatching(/Failed to update farmer/i) })
+    );
+    expect(mockCreateBankAccount).toHaveBeenCalledTimes(1);
   });
 });

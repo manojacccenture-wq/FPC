@@ -2,7 +2,7 @@ import { useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { resolveErrorMessage } from '../../../shared/forms/apiErrors';
 import { usePageLoading } from '../../../shared/loading';
-import { useGetFarmersPagedQuery } from '../../farmers/api/farmersApi';
+import { useGetFarmerDetailByIdQuery } from '../../farmers/api/farmersApi';
 import {
   useCreateSurveyDraftMutation,
   useLazyGetPrefillPreviewQuery,
@@ -37,7 +37,9 @@ export function useCreateSurveyModal({
     prefillFromSource: true,
   }));
 
-  const { data: farmersData } = useGetFarmersPagedQuery({ pageNumber: 1, pageSize: 100 });
+  const { data: initialFarmerDetail } = useGetFarmerDetailByIdQuery(initialFarmerId, {
+    skip: !initialFarmerId,
+  });
   const [fetchPrefillPreview, { data: prefillPreview }] = useLazyGetPrefillPreviewQuery();
   const [createSurveyDraft, { isLoading: isCreating }] = useCreateSurveyDraftMutation();
 
@@ -126,7 +128,15 @@ export function useCreateSurveyModal({
 
   return {
     modalState,
-    farmers: farmersData?.items ?? [],
+    initialFarmerFallback:
+      initialFarmerDetail && initialFarmerDetail.id === modalState.selectedFarmerId
+        ? {
+            value: initialFarmerDetail.id,
+            label: `${initialFarmerDetail.fullName} · ${initialFarmerDetail.memberCode}`,
+            description: initialFarmerDetail.village || undefined,
+            badge: initialFarmerDetail.status,
+          }
+        : null,
     prefillPreview,
     approvedForSelectedFarmer,
     isCreating,

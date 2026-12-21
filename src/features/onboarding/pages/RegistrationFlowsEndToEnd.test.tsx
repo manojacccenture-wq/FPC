@@ -314,6 +314,11 @@ describe('End-to-End Registration Flows (Self-Registration & Invitation)', () =>
           coordinatesConfirmed: true,
         },
         step7: {
+          sectorIds: [],
+          primaryActivityIds: ['11111111-1111-4111-8111-111111111111'],
+          otherActivityIds: [],
+          commodityIds: ['22222222-2222-4222-8222-222222222222'],
+          focusedCommodityIds: [],
           primaryActivity: ['Produce Procurement'],
           commencementDate: '01-05-2026',
           commoditiesHandled: ['Paddy'],
@@ -623,6 +628,11 @@ describe('End-to-End Registration Flows (Self-Registration & Invitation)', () =>
       localStorage.setItem(
         `fpc_step7_${token}`,
         JSON.stringify({
+          sectorIds: [],
+          primaryActivityIds: ['11111111-1111-4111-8111-111111111111'],
+          otherActivityIds: [],
+          commodityIds: ['22222222-2222-4222-8222-222222222222'],
+          focusedCommodityIds: [],
           primaryActivity: ['Produce Procurement'],
           commencementDate: '01-05-2026',
           commoditiesHandled: ['Paddy'],
@@ -782,7 +792,12 @@ describe('End-to-End Registration Flows (Self-Registration & Invitation)', () =>
       await user.type(screen.getByRole('textbox', { name: /^CIN/i }), 'U01100OD2026PTC000001');
       await user.click(screen.getByRole('button', { name: /Save and Continue/i }));
 
-      expect(await screen.findByText(/CIN is already registered to another FPC\./i)).toBeInTheDocument();
+      expect(await screen.findByText(/Registration Conflict/i)).toBeInTheDocument();
+      const conflictMatches = await screen.findAllByText(
+        /The CIN entered is already registered to another FPC\. Please verify the CIN or contact the administrator if you believe this is incorrect\./i
+      );
+      expect(conflictMatches.length).toBeGreaterThan(0);
+      expect(screen.getByText(/Basic company details/i)).toBeInTheDocument();
       expect(screen.queryByText(/Failed to save progress to server\./i)).not.toBeInTheDocument();
     },
     15000

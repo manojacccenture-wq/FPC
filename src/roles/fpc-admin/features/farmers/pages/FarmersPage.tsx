@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Sprout } from 'lucide-react';
 import { Alert, Button } from '../../../../../shared/components';
+import { useDebouncedValue } from '../../../../../shared/hooks/useDebouncedValue';
 import { usePaginationState } from '../../../../../shared/hooks/usePaginationState';
 import { GlobalLoadingOverlay } from '../../../../../shared/loading';
 import { useGetFarmersPagedQuery } from '../../../../../features/farmers/api/farmersApi';
@@ -29,9 +30,11 @@ export const FarmersPage: React.FC = () => {
     paginationParams,
   } = usePaginationState({ initialPage: 1, initialPageSize: 10 });
 
+  const debouncedSearch = useDebouncedValue(filters.search, 300);
+
   const { data: pagedFarmers, isLoading, isFetching } = useGetFarmersPagedQuery({
     ...paginationParams,
-    search: filters.search.trim() || undefined,
+    search: debouncedSearch.trim() || undefined,
     status: filters.statusFilter === 'All' ? undefined : filters.statusFilter,
     village: filters.villageFilter.trim() || undefined,
   });
@@ -69,6 +72,7 @@ export const FarmersPage: React.FC = () => {
         <Button
           variant="primary"
           size="md"
+          data-tour="farmers-add-btn"
           leadingIcon={<Plus className="w-4 h-4" />}
           onClick={() => navigate('/fpc/farmers/new')}
         >
@@ -82,8 +86,9 @@ export const FarmersPage: React.FC = () => {
         </Alert>
       )}
 
-      <FarmersTableCard
-        filters={filters}
+      <div data-tour="farmers-table">
+        <FarmersTableCard
+          filters={filters}
         onSearchChange={(search) => {
           setFilters((prev) => ({ ...prev, search }));
           resetPagination();
@@ -111,6 +116,7 @@ export const FarmersPage: React.FC = () => {
         onDeleteDraft={setOptionBTarget}
         onDeleteApproved={setOptionATarget}
       />
+      </div>
 
       <FarmerDeletionModals
         targets={targets}

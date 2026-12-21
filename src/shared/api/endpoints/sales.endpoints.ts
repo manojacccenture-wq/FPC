@@ -1,5 +1,6 @@
 export const SALES_ENDPOINTS = {
   BUYER_OPTIONS: '/sales/buyers/options',
+  BUYER_LOOKUP: '/sales/buyers/lookup',
   PRODUCT_OPTIONS: '/sales/products/options',
   STOCK_AVAILABILITY: '/sales/stock/availability',
   ORDERS: '/sales/orders',

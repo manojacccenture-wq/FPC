@@ -1,11 +1,16 @@
 import {
-  Users,
   Building2,
-  Briefcase,
+  FileCheck2,
+  LayoutGrid,
+  ShoppingCart,
+  Store,
+  Truck,
+  Users,
+  Warehouse,
 } from 'lucide-react';
-import type { RoleNavigationConfig } from './navigation.types';
+import type { NavigationRole, RoleNavigationConfig } from './navigation.types';
 
-export const NAVIGATION_CONFIG: Record<'TsfAdmin' | 'FpcAdmin', RoleNavigationConfig> = {
+export const NAVIGATION_CONFIG: Record<NavigationRole, RoleNavigationConfig> = {
   TsfAdmin: {
     branding: {
       brandTitle: 'TSF Administration',
@@ -94,50 +99,208 @@ export const NAVIGATION_CONFIG: Record<'TsfAdmin' | 'FpcAdmin', RoleNavigationCo
     },
     groups: [
       {
-        id: 'workspace',
-        label: 'Workspace',
+        id: 'fpc-overview',
+        label: 'Overview',
         items: [
           {
-            id: 'fpc-organization',
-            name: 'Organization',
-            icon: Building2,
-            defaultOpen: true,
-            subItems: [
-              { id: 'fpc-dashboard', name: 'Profile', path: '/fpc/dashboard' },
-              { id: 'fpc-register', name: 'Statutory Registration', path: '/fpc/register' },
-            ],
+            id: 'fpc-dashboard',
+            name: 'Dashboard & Profile',
+            path: '/fpc/dashboard',
+            icon: LayoutGrid,
+            keywords: ['profile', 'organization', 'home', 'overview', 'company'],
+            breadcrumb: {
+              eyebrow: 'ENTERPRISE WORKSPACE',
+              trail: 'FPC Portal > Dashboard & Profile',
+            },
           },
+          {
+            id: 'fpc-register',
+            name: 'Statutory Registration',
+            path: '/fpc/register',
+            icon: FileCheck2,
+            keywords: [
+              'registration',
+              'onboarding',
+              'cin',
+              'pan',
+              'gst',
+              'directors',
+              'board',
+              'bank',
+              'documents',
+              'turnover',
+            ],
+            breadcrumb: {
+              eyebrow: 'STATUTORY ONBOARDING',
+              trail: 'FPC Portal > Statutory Registration',
+            },
+          },
+        ],
+      },
+      {
+        id: 'fpc-members-community-group',
+        label: 'Members & Community',
+        items: [
           {
             id: 'fpc-members-community',
-            name: 'Members & Community',
+            name: 'Members & Surveys',
             icon: Users,
             defaultOpen: true,
+            keywords: ['members', 'community', 'farmers', 'shareholders', 'surveys'],
             subItems: [
-              { id: 'fpc-farmers', name: 'Farmers', path: '/fpc/farmers' },
-              { id: 'fpc-shareholders', name: 'Shareholders', path: '/fpc/shareholders' },
-              { id: 'fpc-surveys', name: 'Baseline Surveys', path: '/fpc/surveys' },
+              {
+                id: 'fpc-farmers',
+                name: 'Farmers',
+                path: '/fpc/farmers',
+                allowedRoles: ['FpcAdmin'],
+                requiredPermissions: ['farmer:view'],
+                keywords: ['farmer registration', 'farmer directory', 'members', 'wallet', 'finance'],
+                breadcrumb: {
+                  eyebrow: 'MEMBERS & COMMUNITY',
+                  trail: 'FPC Portal > Farmers',
+                },
+              },
+              {
+                id: 'fpc-shareholders',
+                name: 'Shareholders',
+                path: '/fpc/shareholders',
+                keywords: ['shares', 'equity', 'capital', 'certificate', 'receipt'],
+                breadcrumb: {
+                  eyebrow: 'MEMBERS & COMMUNITY',
+                  trail: 'FPC Portal > Shareholders',
+                },
+              },
+              {
+                id: 'fpc-surveys',
+                name: 'Baseline Surveys',
+                path: '/fpc/surveys',
+                allowedRoles: ['FpcAdmin'],
+                requiredPermissions: ['survey:view'],
+                keywords: ['survey', 'baseline', 'annual', 'crops', 'livestock'],
+                breadcrumb: {
+                  eyebrow: 'MEMBERS & COMMUNITY',
+                  trail: 'FPC Portal > Baseline Surveys',
+                },
+              },
             ],
           },
+        ],
+      },
+      {
+        id: 'fpc-partners-stores',
+        label: 'Partners & Stores',
+        items: [
           {
-            id: 'fpc-business-operations',
-            name: 'Business Operations',
-            icon: Briefcase,
-            defaultOpen: true,
+            id: 'fpc-stores',
+            name: 'Stores',
+            path: '/fpc/stores',
+            icon: Warehouse,
+            allowedRoles: ['FpcAdmin'],
+            requiredPermissions: ['store:view'],
+            keywords: ['store management', 'warehouse', 'godown', 'inventory', 'stock'],
+            breadcrumb: {
+              eyebrow: 'PARTNERS & STORES',
+              trail: 'FPC Portal > Stores',
+            },
+          },
+          {
+            id: 'fpc-buyers',
+            name: 'Buyers',
+            path: '/fpc/buyers',
+            icon: Building2,
+            allowedRoles: ['FpcAdmin'],
+            requiredPermissions: ['buyer:view'],
+            keywords: ['customer', 'wholesaler', 'dealer', 'receivables', 'ledger'],
+            breadcrumb: {
+              eyebrow: 'PARTNERS & STORES',
+              trail: 'FPC Portal > Buyers',
+            },
+          },
+          {
+            id: 'fpc-suppliers',
+            name: 'Suppliers',
+            path: '/fpc/suppliers',
+            icon: Truck,
+            allowedRoles: ['FpcAdmin'],
+            requiredPermissions: ['supplier:view'],
+            keywords: ['vendor', 'distributor', 'payables', 'ledger'],
+            breadcrumb: {
+              eyebrow: 'PARTNERS & STORES',
+              trail: 'FPC Portal > Suppliers',
+            },
+          },
+        ],
+      },
+      {
+        id: 'fpc-trading-procurement',
+        label: 'Trading & Procurement',
+        items: [
+          {
+            id: 'fpc-buying',
+            name: 'Buying',
+            icon: ShoppingCart,
+            defaultOpen: false,
+            keywords: ['buying', 'procurement', 'purchase', 'inward', 'supplier orders'],
             subItems: [
-              { id: 'fpc-stores', name: 'Store Management', path: '/fpc/stores' },
-              { id: 'fpc-buyers', name: 'Buyers', path: '/fpc/buyers' },
-              { id: 'fpc-suppliers', name: 'Suppliers', path: '/fpc/suppliers' },
-              { id: 'fpc-procurement', name: 'Produce Purchases', path: '/fpc/procurement' },
-              { id: 'fpc-buyer-sales', name: 'Buyer Buy Commodity', path: '/fpc/sales/orders/new' },
+              {
+                id: 'fpc-procurement',
+                name: 'Produce Purchases',
+                path: '/fpc/procurement',
+                matchExact: true,
+                activePaths: ['/fpc/procurement/new'],
+                allowedRoles: ['FpcAdmin'],
+                requiredPermissions: ['procurement:view'],
+                keywords: ['farmer produce', 'voucher', 'settlement', 'approval', 'inward'],
+                breadcrumb: {
+                  eyebrow: 'TRADING & PROCUREMENT',
+                  trail: 'Buying > Produce Purchases',
+                },
+              },
               {
                 id: 'fpc-purchase-orders',
                 name: 'Purchase Orders',
                 path: '/fpc/procurement/purchase-orders',
                 activePaths: ['/fpc/procurement/input-catalogue'],
+                requiredPermissions: ['supplier_procurement:view'],
+                keywords: [
+                  'order stock from supplier',
+                  'supplier po',
+                  'input catalogue',
+                  'manage input catalogue',
+                  'goods receipt',
+                  'grn',
+                  'gst',
+                ],
+                breadcrumb: {
+                  eyebrow: 'TRADING & PROCUREMENT',
+                  trail: 'Buying > Purchase Orders',
+                },
+              },
+            ],
+          },
+          {
+            id: 'fpc-selling',
+            name: 'Selling',
+            icon: Store,
+            defaultOpen: false,
+            keywords: ['selling', 'sales', 'orders', 'outward', 'dispatch'],
+            subItems: [
+              {
+                id: 'fpc-buyer-sales',
+                name: 'Commodity Sales (Buyers)',
+                path: '/fpc/sales/orders/new',
+                activePaths: ['/fpc/sales/orders'],
+                allowedRoles: ['FpcAdmin'],
+                requiredPermissions: ['sales:view'],
+                keywords: ['buyer buy commodity', 'sales order', 'sell produce', 'outward sale'],
+                breadcrumb: {
+                  eyebrow: 'TRADING & PROCUREMENT',
+                  trail: 'Selling > Commodity Sales (Buyers)',
+                },
               },
               {
                 id: 'fpc-farmer-orders',
-                name: 'Farmer Order Products',
+                name: 'Farmer Input Orders',
                 path: '/fpc/procurement/farmer-orders',
                 activePaths: [
                   '/fpc/procurement/farmer-orders/review',
@@ -145,6 +308,19 @@ export const NAVIGATION_CONFIG: Record<'TsfAdmin' | 'FpcAdmin', RoleNavigationCo
                   '/fpc/procurement/farmer-orders/manage',
                   '/fpc/procurement/farmer-orders/reversals',
                 ],
+                requiredPermissions: ['farmer_sale:view'],
+                keywords: [
+                  'farmer order products',
+                  'sell inputs to farmers',
+                  'pricing',
+                  'approvals',
+                  'history',
+                  'reversal',
+                ],
+                breadcrumb: {
+                  eyebrow: 'TRADING & PROCUREMENT',
+                  trail: 'Selling > Farmer Input Orders',
+                },
               },
             ],
           },
@@ -153,4 +329,3 @@ export const NAVIGATION_CONFIG: Record<'TsfAdmin' | 'FpcAdmin', RoleNavigationCo
     ],
   },
 };
-

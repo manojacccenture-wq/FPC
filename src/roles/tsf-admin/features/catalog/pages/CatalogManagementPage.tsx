@@ -318,6 +318,7 @@ export const CatalogManagementPage: React.FC = () => {
           type="button"
           variant="primary"
           size="sm"
+          data-tour="cat-add-btn"
           onClick={() => {
             if (activeTab === 'commodities') openCreateCommodity();
             else if (activeTab === 'activities') openCreateActivity();
@@ -340,6 +341,8 @@ export const CatalogManagementPage: React.FC = () => {
           type="button"
           size="sm"
           variant={activeTab === 'commodities' ? 'primary' : 'outline'}
+          aria-selected={activeTab === 'commodities'}
+          data-tour="cat-tab-commodities"
           onClick={() => setActiveTab('commodities')}
           className="rounded-full text-xs h-8 px-4 flex items-center gap-1.5"
         >
@@ -350,6 +353,8 @@ export const CatalogManagementPage: React.FC = () => {
           type="button"
           size="sm"
           variant={activeTab === 'activities' ? 'primary' : 'outline'}
+          aria-selected={activeTab === 'activities'}
+          data-tour="cat-tab-activities"
           onClick={() => setActiveTab('activities')}
           className="rounded-full text-xs h-8 px-4 flex items-center gap-1.5"
         >
@@ -360,6 +365,8 @@ export const CatalogManagementPage: React.FC = () => {
           type="button"
           size="sm"
           variant={activeTab === 'taxConfigs' ? 'primary' : 'outline'}
+          aria-selected={activeTab === 'taxConfigs'}
+          data-tour="cat-tab-tax"
           onClick={() => setActiveTab('taxConfigs')}
           className="rounded-full text-xs h-8 px-4 flex items-center gap-1.5"
         >
@@ -377,7 +384,7 @@ export const CatalogManagementPage: React.FC = () => {
       ) : activeTab === 'commodities' ? (
         <Card className="card-padding space-y-4">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div className="w-full md:max-w-xs">
+            <div className="w-full md:max-w-xs" data-tour="cat-search">
               <Input
                 size="sm"
                 placeholder="Search by exact name, display name, code or alias"
@@ -505,7 +512,7 @@ export const CatalogManagementPage: React.FC = () => {
       ) : (
         <Card className="card-padding space-y-4">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div className="w-full md:max-w-xs">
+            <div className="w-full md:max-w-xs" data-tour="cat-search">
               <Input
                 size="sm"
                 placeholder="Search by activity name, code or group"

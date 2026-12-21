@@ -11,6 +11,12 @@ import { usePageLoading } from '../../../shared/loading';
 import { createUploadItemId, useUploadQueue } from '../../../shared/hooks/useUploadQueue';
 import { OnboardingStepper } from '../components/OnboardingStepper';
 import { ValidationErrorSummary } from '../components/ValidationErrorSummary';
+import { RegistrationErrorAlert } from '../components/RegistrationErrorAlert';
+import {
+  formatRegistrationError,
+  type FormattedRegistrationError,
+} from '../utils/registrationErrors';
+import { emitGlobalNotification } from '../../../shared/notifications/NotificationProvider';
 import {
   FpcRegistrationForm,
   type FpcRegistrationFormHandle,
@@ -112,7 +118,7 @@ export const FpcRegistrationPage: React.FC = () => {
   const isValidationBypassed = VALIDATION_TOGGLE_ENABLED && !storedValidationEnabled;
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [stepSuccessMessage, setStepSuccessMessage] = useState<string | null>(null);
-  const [finalErrorMessage, setFinalErrorMessage] = useState<string | null>(null);
+  const [finalApiError, setFinalApiError] = useState<FormattedRegistrationError | null>(null);
   const [pendingFiles, setPendingFiles] = useState<RegistrationPendingFiles>({});
 
   // Synchronous pre-read of stored step data in a single key resolution pass
@@ -241,7 +247,13 @@ export const FpcRegistrationPage: React.FC = () => {
     if (currentStep !== err.step) {
       captureActiveStepToMemory();
     }
-    setFinalErrorMessage(`Step ${err.step} (${err.stepTitle}): ${err.message}`);
+    setFinalApiError({
+      title: 'Validation Failed',
+      message: `Step ${err.step} (${err.stepTitle}): ${err.message}`,
+      category: 'validation',
+      status: 400,
+      shouldNotifyToast: false,
+    });
     navigateToError(err, goToStep);
   };
 
@@ -553,7 +565,7 @@ export const FpcRegistrationPage: React.FC = () => {
 
     setIsFinalSubmitting(true);
     setStepSuccessMessage(null);
-    setFinalErrorMessage(null);
+    setFinalApiError(null);
     const releasePageLoading = showPageLoading({
       message: 'Submitting your registration application…',
     });
@@ -782,9 +794,14 @@ export const FpcRegistrationPage: React.FC = () => {
         setSubmissionErrors(serverStepErrors);
         navigateToValidationError(serverStepErrors[0]);
       } else {
-        setFinalErrorMessage(
-          resolveErrorMessage(err, 'We could not submit your onboarding application. Please try again.')
+        const formatted = formatRegistrationError(
+          err,
+          'We could not submit your onboarding application. Please try again.'
         );
+        setFinalApiError(formatted);
+        if (formatted.shouldNotifyToast) {
+          emitGlobalNotification(formatted.message, 'danger', formatted.title);
+        }
       }
     } finally {
       releasePageLoading();
@@ -957,15 +974,11 @@ export const FpcRegistrationPage: React.FC = () => {
           {/* Unified 8-Step Registration Form */}
           {!isSubmitted && (
             <>
-              {finalErrorMessage && (
-                <Alert
-                  tone="danger"
-                  variant="card"
-                  title="Submission failed"
-                  onClose={() => setFinalErrorMessage(null)}
-                >
-                  {finalErrorMessage}
-                </Alert>
+              {finalApiError && (
+                <RegistrationErrorAlert
+                  error={finalApiError}
+                  onClose={() => setFinalApiError(null)}
+                />
               )}
 
               <ValidationErrorSummary

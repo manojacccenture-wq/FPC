@@ -3,7 +3,6 @@ import { z } from 'zod';
 export const storeFormSchema = z
   .object({
     storeName: z.string().trim().min(2, 'Store name must be at least 2 characters').max(150),
-    storeCode: z.string().trim().max(32).optional().or(z.literal('')),
     storeType: z.enum(['Retail', 'Warehouse', 'CollectionCentre']),
     addressLine: z.string().trim().min(3, 'Store address is required').max(300),
     stateCode: z.number().int().positive('State is required'),

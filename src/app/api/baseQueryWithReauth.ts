@@ -2,6 +2,8 @@ import { fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 import type { BaseQueryFn, FetchArgs, FetchBaseQueryError } from '@reduxjs/toolkit/query';
 import { API_BASE_URL } from '../../shared/config/env';
 import { AUTH_ENDPOINTS } from '../../shared/api/endpoints/auth.endpoints';
+import { isDemoModeActive } from '../../features/home-tour/demo/demoMode';
+import { handleDemoApiRequest } from '../../features/home-tour/demo/demoApiBackend';
 
 /**
  * Utility to extract cookie value by name (used for non-HttpOnly XSRF-TOKEN)
@@ -115,6 +117,22 @@ export const baseQueryWithReauth: BaseQueryFn<
     args.body instanceof FormData;
 
   const endpoint = typeof args === 'string' ? args : args.url;
+
+  // Route-based DEMO MODE: answer every business request from the in-memory demo backend.
+  // Auth and user-tour endpoints stay real. Never fall back to the real API.
+  if (
+    isDemoModeActive() &&
+    !endpoint.includes('/auth/') &&
+    !endpoint.includes('/user-tours') &&
+    !endpoint.includes('/email-verification/')
+  ) {
+    const demoResult = handleDemoApiRequest(args);
+    if ('data' in demoResult) {
+      return { data: demoResult.data };
+    }
+    return { error: demoResult.error as FetchBaseQueryError };
+  }
+
   const isPlatformOrAuth =
     endpoint.includes('/auth/') ||
     endpoint.includes('/catalog/') ||
@@ -130,6 +148,7 @@ export const baseQueryWithReauth: BaseQueryFn<
     : extraOptions;
 
   let result = await rawBaseQuery(args, api, mergedExtra);
+  let loggedOutDuringRefresh = false;
 
   // If 401 Unauthorized occurs and not already on the refresh/login endpoint, attempt single-flight token refresh.
   // 403 responses are handled separately as authorization/tenant failures and never trigger refresh or logout.
@@ -165,6 +184,7 @@ export const baseQueryWithReauth: BaseQueryFn<
         result = await rawBaseQuery(args, api, mergedExtra);
       } else {
         // Refresh token expired or revoked - trigger client-side logout
+        loggedOutDuringRefresh = true;
         api.dispatch({ type: 'auth/loggedOut' });
       }
     }
@@ -172,7 +192,7 @@ export const baseQueryWithReauth: BaseQueryFn<
 
   // In-flight workspace drift protection: discard tenant response if active workspace changed while request was in-flight
   const currentWorkspace = (api.getState() as { auth?: { activeFpcId?: string | null } }).auth?.activeFpcId;
-  if (!isPlatformOrAuth && requestWorkspace !== currentWorkspace) {
+  if (!isPlatformOrAuth && !loggedOutDuringRefresh && requestWorkspace !== currentWorkspace) {
     if (import.meta.env.DEV) {
       console.warn('[TenantIsolation] Workspace switched during in-flight request; discarded stale tenant response for:', endpoint);
     }

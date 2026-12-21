@@ -222,16 +222,16 @@ export const financialInformationGuidance: Record<
     example: '30,00,000',
   },
   financialYear: {
-    description: 'The financial year the turnover figure belongs to.',
+    description: 'The financial year the turnover figure belongs to (April 1 to March 31).',
     purpose: 'Ensures turnover is compared against the correct reporting period.',
-    expectedFormat: 'Select the completed financial year being reported.',
-    example: '2025-26',
+    expectedFormat: 'Select the financial year being reported; start and end dates are calculated automatically.',
+    example: 'YYYY-YY',
   },
   turnoverHistory: {
-    description: 'Annual turnover records for the last five completed financial years.',
-    purpose: 'Enables financial trend analysis and statutory compliance verification over the past 5 reporting periods.',
-    expectedFormat: 'Enter annual turnover in Indian rupees for each completed financial year. Newly incorporated FPCs or inactive periods can be entered as ₹0 or left blank.',
-    example: 'FY 2021–22: ₹10,00,000; FY 2022–23: ₹15,00,000; FY 2023–24: ₹20,00,000; FY 2024–25: ₹25,00,000; FY 2025–26: ₹30,00,000',
+    description: 'Annual turnover records across selected Indian financial years (April 1 to March 31).',
+    purpose: 'Enables financial trend analysis and statutory compliance verification over up to the last 5 completed reporting periods or any earlier/current year.',
+    expectedFormat: 'Add each financial year and enter its annual turnover in Indian rupees. Newly incorporated FPCs or inactive periods can be entered as ₹0 or left blank.',
+    example: '1000000, 0, or blank',
   },
   shareholders: {
     description: 'The number of shareholders of the company.',

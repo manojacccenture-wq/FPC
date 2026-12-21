@@ -5,15 +5,14 @@ import {
   Badge,
   Button,
   ConfirmationModal,
-  EntitySelect,
   FilterPills,
   Input,
   PageHeader,
   Pagination,
 } from '../../../../../shared/components';
+import { SupplierLookupSelect } from '../../../../../features/business-partners/components/lookup/SupplierLookupSelect';
 import { useHasPermission } from '../../../../../shared/guards/permissions';
 import { emitGlobalNotification } from '../../../../../shared/notifications/NotificationProvider';
-import { useGetSuppliersQuery } from '../../../../../features/business-partners/api/businessPartnersApi';
 import { PURCHASE_ORDER_STATUS_FILTERS } from '../../../../../features/supplier-procurement/constants/catalogueCategories';
 import { PurchaseOrderSummaryCards } from '../../../../../features/supplier-procurement/components/orders/PurchaseOrderSummaryCards';
 import { PurchaseOrderTable } from '../../../../../features/supplier-procurement/components/orders/PurchaseOrderTable';
@@ -56,21 +55,6 @@ export function PurchaseOrdersPage() {
     setPage,
     setPageSize,
   } = usePurchaseOrderFilters();
-
-  const { data: suppliersData } = useGetSuppliersQuery({
-    status: 'Active',
-    pageNumber: 1,
-    pageSize: 100,
-    sortBy: 'businessName',
-    sortDirection: 'asc',
-  });
-  const supplierOptions = [
-    { value: '', label: 'All Suppliers' },
-    ...(suppliersData?.items ?? []).map((supplier) => ({
-      value: supplier.id,
-      label: `${supplier.businessName} (${supplier.supplierCode})`,
-    })),
-  ];
 
   const {
     data: ordersPage,
@@ -130,6 +114,7 @@ export function PurchaseOrdersPage() {
               type="button"
               variant="primary"
               size="sm"
+              data-tour="po-new-btn"
               leftIcon={<Plus className="h-3.5 w-3.5" />}
               onClick={() => navigate('/fpc/procurement/input-catalogue')}
             >
@@ -139,7 +124,7 @@ export function PurchaseOrdersPage() {
         }
       />
 
-      <div className="sp-catalogue-tabs" role="tablist" aria-label="Purchase order workspaces">
+      <div className="sp-catalogue-tabs" role="tablist" aria-label="Purchase order workspaces" data-tour="po-tabs">
         <button
           type="button"
           role="tab"
@@ -165,10 +150,12 @@ export function PurchaseOrdersPage() {
         </button>
       </div>
 
-      <PurchaseOrderSummaryCards summary={summary} />
+      <div data-tour="po-summary-cards">
+        <PurchaseOrderSummaryCards summary={summary} />
+      </div>
 
-      <div className="sp-orders-toolbar">
-        <div className="sp-orders-search">
+      <div className="sp-orders-toolbar" data-tour="po-filters">
+        <div className="sp-orders-search" data-tour="po-search">
           <Input
             type="search"
             size="sm"
@@ -180,13 +167,16 @@ export function PurchaseOrdersPage() {
           />
         </div>
         <div className="sp-orders-supplier-filter">
-          <EntitySelect
+          <SupplierLookupSelect
+            variant="directory"
+            status="Active"
             id="po-supplier-filter"
             aria-label="Filter by supplier"
             value={filters.supplierId}
-            options={supplierOptions}
-            onChange={setSupplierId}
+            onChange={(nextSupplierId) => setSupplierId(nextSupplierId)}
             placeholder="All Suppliers"
+            allowClear
+            clearLabel="All Suppliers"
           />
         </div>
         <FilterPills

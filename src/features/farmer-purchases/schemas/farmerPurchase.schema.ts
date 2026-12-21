@@ -64,6 +64,7 @@ export const cancelFarmerPurchaseSchema = z
     confirmImmediateRefund: z.boolean().optional(),
     refundReference: z.string().trim().max(120).nullable().optional(),
     refundRemarks: z.string().trim().max(500).nullable().optional(),
+    writeOffReason: z.string().trim().max(500).nullable().optional(),
   })
   .superRefine((value, ctx) => {
     if (value.confirmImmediateRefund && !(value.refundReference ?? '').trim()) {

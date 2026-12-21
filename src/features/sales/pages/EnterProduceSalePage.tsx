@@ -10,12 +10,15 @@ import { getCurrentFinancialYearStart } from '../../../shared/utils/financialYea
 import { formatIndianCurrency } from '../../../shared/utils/money';
 import { toNormalizedKg } from '../../../shared/utils/units';
 import { useGetEligibleWarehousesQuery } from '../../procurement/api/procurementApi';
+import { useGetBuyerByIdQuery } from '../../business-partners/api/businessPartnersApi';
 import {
-  useGetSalesBuyerOptionsQuery,
   useGetSalesOrderByIdQuery,
   useGetSalesProductOptionsQuery,
   useSaveSalesOrderDraftMutation,
 } from '../api/salesApi';
+import type { BuyerLookupResultItem } from '../../business-partners/components/lookup/BuyerLookupSelect';
+import type { EntityLookupOption } from '../../../shared/types/entityLookup.types';
+import type { SalesBuyerOptionDto } from '../types/sales.types';
 import { salesLineComposerSchema, salesOrderHeaderSchema } from '../schemas/salesOrder.schema';
 import type {
   LineComposerState,
@@ -81,7 +84,10 @@ export function EnterProduceSalePage() {
   const [feedback, setFeedback] = useState<SalesFeedbackState | null>(null);
   const [pendingStoreId, setPendingStoreId] = useState<string | null>(null);
 
-  const { data: buyers = [] } = useGetSalesBuyerOptionsQuery();
+  const [selectedBuyerState, setSelectedBuyerState] = useState<SalesBuyerOptionDto | null>(null);
+  const { data: hydratedBuyerProfile } = useGetBuyerByIdQuery(header.buyerId, {
+    skip: !header.buyerId || selectedBuyerState?.buyerId === header.buyerId,
+  });
   const { data: warehouses = [] } = useGetEligibleWarehousesQuery();
   const {
     data: products = [],
@@ -131,10 +137,33 @@ export function EnterProduceSalePage() {
   const minDate = `${fyStart}-04-01`;
   const maxDate = getTodayIso();
 
-  const selectedBuyer = useMemo(
-    () => buyers.find((b) => b.buyerId === header.buyerId) ?? null,
-    [buyers, header.buyerId]
-  );
+  const selectedBuyer = useMemo<SalesBuyerOptionDto | null>(() => {
+    if (!header.buyerId) return null;
+    if (selectedBuyerState?.buyerId === header.buyerId) return selectedBuyerState;
+    if (hydratedBuyerProfile && hydratedBuyerProfile.id === header.buyerId) {
+      return {
+        buyerId: hydratedBuyerProfile.id,
+        buyerCode: hydratedBuyerProfile.buyerCode,
+        businessName: hydratedBuyerProfile.partner.businessName,
+        label: `${hydratedBuyerProfile.buyerCode} — ${hydratedBuyerProfile.partner.businessName}`,
+        creditLimit: hydratedBuyerProfile.creditLimit,
+        paymentTermsDays: hydratedBuyerProfile.paymentTermsDays,
+        status: hydratedBuyerProfile.status,
+      };
+    }
+    return null;
+  }, [header.buyerId, hydratedBuyerProfile, selectedBuyerState]);
+
+  const selectedBuyerFallback = useMemo<EntityLookupOption<BuyerLookupResultItem> | null>(() => {
+    if (!selectedBuyer) return null;
+    return {
+      value: selectedBuyer.buyerId,
+      label: selectedBuyer.label,
+      description: `Terms: ${selectedBuyer.paymentTermsDays} days`,
+      badge: selectedBuyer.status,
+      raw: selectedBuyer,
+    };
+  }, [selectedBuyer]);
 
   const totals = useMemo(() => computeSalesOrderTotals(lines), [lines]);
 
@@ -303,7 +332,7 @@ export function EnterProduceSalePage() {
             <Button variant="secondary" onClick={() => navigate(-1)}>
               Back
             </Button>
-            <Button variant="primary" onClick={handleReviewOrder} disabled={isSaving}>
+            <Button variant="primary" data-tour="sales-review-btn" onClick={handleReviewOrder} disabled={isSaving}>
               {isSaving ? 'Saving...' : 'Review order'}
             </Button>
           </>
@@ -322,17 +351,24 @@ export function EnterProduceSalePage() {
         </Alert>
       )}
 
-      <SalesOrderDetailsCard
-        header={header}
-        buyers={buyers}
-        warehouses={warehouses}
-        minDate={minDate}
-        maxDate={maxDate}
-        onChange={updateHeader}
-        onGodownSelect={handleGodownSelect}
-      />
+      <div data-tour="sales-details-card">
+        <SalesOrderDetailsCard
+          header={header}
+          selectedBuyerFallback={selectedBuyerFallback}
+          warehouses={warehouses}
+          minDate={minDate}
+          maxDate={maxDate}
+          onChange={updateHeader}
+          onBuyerSelect={(nextBuyerId, buyer) => {
+            updateHeader('buyerId', nextBuyerId);
+            setSelectedBuyerState(buyer && 'buyerId' in buyer ? buyer : null);
+          }}
+          onGodownSelect={handleGodownSelect}
+        />
+      </div>
 
-      <SalesOrderItemsCard
+      <div data-tour="sales-items-card">
+        <SalesOrderItemsCard
         storeSelected={Boolean(header.dispatchStoreId)}
         products={products}
         isLoadingProducts={isProductsLoading || isProductsFetching}
@@ -359,13 +395,16 @@ export function EnterProduceSalePage() {
         }}
         onRemoveLine={(clientId) => setLines((prev) => prev.filter((l) => l.clientId !== clientId))}
       />
+      </div>
 
-      <SalesOrderTotalsCard
-        subtotalAmount={totals.subtotalAmount}
-        totalGstAmount={totals.totalGstAmount}
-        grandTotalAmount={totals.grandTotalAmount}
-        totalQuantityKg={totals.totalQuantityKg}
-      />
+      <div data-tour="sales-totals-card">
+        <SalesOrderTotalsCard
+          subtotalAmount={totals.subtotalAmount}
+          totalGstAmount={totals.totalGstAmount}
+          grandTotalAmount={totals.grandTotalAmount}
+          totalQuantityKg={totals.totalQuantityKg}
+        />
+      </div>
 
       <ConfirmationModal
         isOpen={pendingStoreId !== null}

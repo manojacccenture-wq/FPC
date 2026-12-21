@@ -30,6 +30,7 @@ import {
 import { useAppSelector } from '../../../../../app/store/hooks';
 import { useNotification } from '../../../../../shared/notifications';
 import { resolveErrorMessage } from '../../../../../shared/forms';
+import { isDemoModeActive } from '../../../../../features/home-tour/demo/demoMode';
 
 interface FpcRecord {
   id: string;
@@ -221,7 +222,7 @@ export const OnboardNewFpcPage: React.FC = () => {
       try {
         const urlObj = new URL(result.registrationUrl, window.location.origin);
         const rawToken = urlObj.searchParams.get('token');
-        if (rawToken && result.id) {
+        if (rawToken && result.id && !isDemoModeActive()) {
           localStorage.setItem(`fpc_token_map_${result.id}`, rawToken);
           if (result.companyName) {
             localStorage.setItem(`fpc_token_map_${result.companyName.toLowerCase()}`, rawToken);

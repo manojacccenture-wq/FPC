@@ -5,6 +5,7 @@ import type { PagedResult, PaginationParams } from '../../../shared/types/pagina
 import {
   FARMER_ENDPOINTS,
   type FarmerDto,
+  type FarmerLookupItemDto,
   type FarmerDetailDto,
   type SaveFarmerDraftRequestDto,
   type AmendApprovedFarmerRequestDto,
@@ -32,6 +33,22 @@ export const farmersApi = baseApi.injectEndpoints({
           : [{ type: TAG_TYPES.Farmer, id: 'LIST' }],
     }),
 
+    lookupFarmers: builder.query<
+      PagedResult<FarmerLookupItemDto>,
+      { search?: string; status?: string; isActive?: boolean; pageNumber?: number; pageSize?: number }
+    >({
+      query: (args) =>
+        buildUrl(FARMER_ENDPOINTS.LOOKUP, {
+          search: args.search || undefined,
+          status: args.status || undefined,
+          isActive: args.isActive,
+          pageNumber: args.pageNumber ?? 1,
+          pageSize: args.pageSize ?? 20,
+        }),
+      transformResponse: (res: ApiResponse<PagedResult<FarmerLookupItemDto>>) => res.data,
+      providesTags: [{ type: TAG_TYPES.Farmer, id: 'LOOKUP' }],
+    }),
+
     getFarmerDetailById: builder.query<FarmerDetailDto, string>({
       query: (id) => FARMER_ENDPOINTS.DETAILS(id),
       transformResponse: (res: ApiResponse<FarmerDetailDto>) => res.data,
@@ -45,7 +62,17 @@ export const farmersApi = baseApi.injectEndpoints({
         body,
       }),
       transformResponse: (res: ApiResponse<FarmerDetailDto>) => res.data,
-      invalidatesTags: [{ type: TAG_TYPES.Farmer, id: 'LIST' }, TAG_TYPES.Fpc],
+      invalidatesTags: (result, error, arg) =>
+        error || !result
+          ? []
+          : [
+              { type: TAG_TYPES.Farmer, id: 'LIST' },
+              { type: TAG_TYPES.Farmer, id: result.id },
+              TAG_TYPES.Fpc,
+              ...(arg.primaryBankAccountId && result.personId
+                ? [{ type: TAG_TYPES.BankAccount, id: result.personId }]
+                : []),
+            ],
     }),
 
     updateFarmerDraft: builder.mutation<FarmerDetailDto, { id: string; body: SaveFarmerDraftRequestDto }>({
@@ -55,7 +82,16 @@ export const farmersApi = baseApi.injectEndpoints({
         body,
       }),
       transformResponse: (res: ApiResponse<FarmerDetailDto>) => res.data,
-      invalidatesTags: (_res, _err, arg) => [{ type: TAG_TYPES.Farmer, id: arg.id }, { type: TAG_TYPES.Farmer, id: 'LIST' }],
+      invalidatesTags: (result, error, arg) =>
+        error
+          ? []
+          : [
+              { type: TAG_TYPES.Farmer, id: arg.id },
+              { type: TAG_TYPES.Farmer, id: 'LIST' },
+              ...(arg.body.primaryBankAccountId && result?.personId
+                ? [{ type: TAG_TYPES.BankAccount, id: result.personId }]
+                : []),
+            ],
     }),
 
     submitFarmer: builder.mutation<FarmerDetailDto, { id: string; remarks?: string; directApprove?: boolean }>({
@@ -65,7 +101,10 @@ export const farmersApi = baseApi.injectEndpoints({
         body: { remarks, directApprove },
       }),
       transformResponse: (res: ApiResponse<FarmerDetailDto>) => res.data,
-      invalidatesTags: (_res, _err, arg) => [{ type: TAG_TYPES.Farmer, id: arg.id }, { type: TAG_TYPES.Farmer, id: 'LIST' }, TAG_TYPES.Fpc],
+      invalidatesTags: (_res, error, arg) =>
+        error
+          ? []
+          : [{ type: TAG_TYPES.Farmer, id: arg.id }, { type: TAG_TYPES.Farmer, id: 'LIST' }, TAG_TYPES.Fpc],
     }),
 
     amendApprovedFarmer: builder.mutation<FarmerDetailDto, { id: string; body: AmendApprovedFarmerRequestDto }>({
@@ -75,7 +114,16 @@ export const farmersApi = baseApi.injectEndpoints({
         body,
       }),
       transformResponse: (res: ApiResponse<FarmerDetailDto>) => res.data,
-      invalidatesTags: (_res, _err, arg) => [{ type: TAG_TYPES.Farmer, id: arg.id }, { type: TAG_TYPES.Farmer, id: 'LIST' }],
+      invalidatesTags: (result, error, arg) =>
+        error
+          ? []
+          : [
+              { type: TAG_TYPES.Farmer, id: arg.id },
+              { type: TAG_TYPES.Farmer, id: 'LIST' },
+              ...(arg.body.primaryBankAccountId && result?.personId
+                ? [{ type: TAG_TYPES.BankAccount, id: result.personId }]
+                : []),
+            ],
     }),
 
     deleteApprovedFarmer: builder.mutation<void, { id: string; reason: string }>({
@@ -84,7 +132,7 @@ export const farmersApi = baseApi.injectEndpoints({
         method: 'DELETE',
         body: { reason },
       }),
-      invalidatesTags: [{ type: TAG_TYPES.Farmer, id: 'LIST' }, TAG_TYPES.Fpc],
+      invalidatesTags: (_res, error) => (error ? [] : [{ type: TAG_TYPES.Farmer, id: 'LIST' }, TAG_TYPES.Fpc]),
     }),
 
     deleteDraftFarmer: builder.mutation<void, string>({
@@ -92,7 +140,7 @@ export const farmersApi = baseApi.injectEndpoints({
         url: FARMER_ENDPOINTS.DRAFT_BY_ID(id),
         method: 'DELETE',
       }),
-      invalidatesTags: [{ type: TAG_TYPES.Farmer, id: 'LIST' }, TAG_TYPES.Fpc],
+      invalidatesTags: (_res, error) => (error ? [] : [{ type: TAG_TYPES.Farmer, id: 'LIST' }, TAG_TYPES.Fpc]),
     }),
 
     revealFarmerAadhaar: builder.mutation<RevealAadhaarResponseDto, { id: string; reason: string }>({
@@ -109,6 +157,8 @@ export const farmersApi = baseApi.injectEndpoints({
 export const {
   useGetFarmersPagedQuery,
   useLazyGetFarmersPagedQuery,
+  useLookupFarmersQuery,
+  useLazyLookupFarmersQuery,
   useGetFarmerDetailByIdQuery,
   useCreateFarmerDraftMutation,
   useUpdateFarmerDraftMutation,

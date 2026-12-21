@@ -1,9 +1,18 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Bell, Menu, HelpCircle } from 'lucide-react';
+import { Bell, Menu, HelpCircle, Compass, Headphones, PlayCircle } from 'lucide-react';
 import { Button, Modal, NetworkStatusBadge } from '../components';
 import { APP_CONFIG } from '../config/appConfig';
-import { useAppSelector } from '../../app/store/hooks';
+import { useAppDispatch, useAppSelector } from '../../app/store/hooks';
+import {
+  requestTourReplay,
+  getTourDefinitionForRole,
+  getAvailableFeatureTours,
+  startTour,
+} from '../../features/home-tour';
+import { resetFlow03Demo } from '../../features/home-tour/demo/demoSlice';
+import { NAVIGATION_CONFIG } from './navigation.config';
+import { resolveBreadcrumbFromConfig } from './navigationMatcher';
 
 export interface AppHeaderProps {
   onToggleMobileMenu?: () => void;
@@ -13,30 +22,48 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onToggleMobileMenu,
 }) => {
   const [isHelpModalOpen, setIsHelpModalOpen] = useState(false);
+  const [isHelpMenuOpen, setIsHelpMenuOpen] = useState(false);
+  const helpMenuRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
+  const dispatch = useAppDispatch();
   const activeRole = useAppSelector((state) => state.auth.activeRole);
+  const currentUser = useAppSelector((state) => state.auth.currentUser);
+  const hasHomeTour = Boolean(getTourDefinitionForRole(activeRole));
+  const availableFeatureTours = useMemo(
+    () => getAvailableFeatureTours(activeRole, currentUser?.permissions),
+    [activeRole, currentUser?.permissions]
+  );
+
+  useEffect(() => {
+    if (!isHelpMenuOpen) return;
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (helpMenuRef.current && !helpMenuRef.current.contains(event.target as Node)) {
+        setIsHelpMenuOpen(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsHelpMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [isHelpMenuOpen]);
 
   // Dynamic role-aware breadcrumb mapping matching application location
   const { eyebrow, breadcrumb } = useMemo(() => {
     const pathname = location.pathname;
 
-    // FPC Workspace Routes
-    if (pathname.startsWith('/fpc/dashboard')) {
+    // FPC Workspace Routes — resolved from centralized navigation config (single source of truth)
+    const fpcBreadcrumb = resolveBreadcrumbFromConfig(pathname, NAVIGATION_CONFIG.FpcAdmin.groups);
+    if (fpcBreadcrumb) {
       return {
-        eyebrow: 'ENTERPRISE WORKSPACE',
-        breadcrumb: 'FPC Portal > Dashboard',
-      };
-    }
-    if (pathname.startsWith('/fpc/register')) {
-      return {
-        eyebrow: 'STATUTORY ONBOARDING',
-        breadcrumb: 'FPC Portal > Statutory Registration',
-      };
-    }
-    if (pathname.startsWith('/fpc/farmers')) {
-      return {
-        eyebrow: 'FARMER ONBOARDING',
-        breadcrumb: 'FPC Portal > Farmer Registration',
+        eyebrow: fpcBreadcrumb.eyebrow,
+        breadcrumb: fpcBreadcrumb.trail,
       };
     }
 
@@ -145,22 +172,107 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
       </div>
 
       {/* Right: Actions (Connectivity Status + Help + English Pill + Notification Bell) */}
-      <div className="flex items-center gap-2.5 sm:gap-3.5">
+      <div className="flex items-center gap-2.5 sm:gap-3.5" data-tour="header-actions">
         {/* Global Connectivity Indicator (Offline persistent / Online 4s transient) */}
         <NetworkStatusBadge />
 
-        {/* Global Help & Support Action */}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          leadingIcon={<HelpCircle className="w-3.5 h-3.5 text-secondary" />}
-          onClick={() => setIsHelpModalOpen(true)}
-          className="h-8 px-3 sm:px-3.5 text-xs font-medium rounded-control border-default hover:bg-neutral-50 shadow-2xs"
-          aria-label="Help and Support"
-        >
-          Help
-        </Button>
+        {/* Global Help Dropdown (Home Tour + Help & Support Desk) */}
+        <div className="relative" ref={helpMenuRef} data-tour="header-help">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            leadingIcon={<HelpCircle className="w-3.5 h-3.5 text-secondary" />}
+            onClick={() => setIsHelpMenuOpen((prev) => !prev)}
+            className="h-8 px-3 sm:px-3.5 text-xs font-medium rounded-control border-default hover:bg-neutral-50 shadow-2xs"
+            aria-label="Help and Support"
+            aria-haspopup="menu"
+            aria-expanded={isHelpMenuOpen}
+          >
+            Help
+          </Button>
+
+          {isHelpMenuOpen && (
+            <div className="fpc-tour-help-menu" role="menu" aria-label="Help menu">
+              {hasHomeTour && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="fpc-tour-help-item"
+                  onClick={() => {
+                    setIsHelpMenuOpen(false);
+                    dispatch(requestTourReplay());
+                  }}
+                >
+                  <Compass className="w-4 h-4 text-brand shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>
+                    <span className="fpc-tour-help-item-title">Home Tour</span>
+                    <span className="fpc-tour-help-item-desc">
+                      Replay the guided app walkthrough
+                    </span>
+                  </span>
+                </button>
+              )}
+              {availableFeatureTours.length > 0 && (
+                <>
+                  <div className="fpc-tour-help-divider" role="separator" />
+                  <div className="fpc-tour-help-section-label">Feature Tours (Guided Walkthroughs)</div>
+                  {availableFeatureTours.map((tour) => (
+                    <button
+                      key={tour.id}
+                      type="button"
+                      role="menuitem"
+                      className="fpc-tour-help-item"
+                      onClick={() => {
+                        setIsHelpMenuOpen(false);
+                        if (tour.demoId === 'flow03-supplier-procurement') {
+                          dispatch(resetFlow03Demo());
+                        }
+                        dispatch(
+                          startTour({
+                            tourId: tour.id,
+                            tourVersion: tour.version,
+                            mode: 'replay',
+                            demoId: tour.demoId ?? null,
+                            startIndex: 0,
+                          })
+                        );
+                      }}
+                    >
+                      <PlayCircle className="w-4 h-4 text-brand shrink-0 mt-0.5" aria-hidden="true" />
+                      <span>
+                        <span className="fpc-tour-help-item-title">
+                          {tour.moduleLabel || tour.title}
+                        </span>
+                        <span className="fpc-tour-help-item-desc">
+                          {tour.summary || 'Interactive walkthrough with sample data'}
+                        </span>
+                      </span>
+                    </button>
+                  ))}
+                  <div className="fpc-tour-help-divider" role="separator" />
+                </>
+              )}
+              <button
+                type="button"
+                role="menuitem"
+                className="fpc-tour-help-item"
+                onClick={() => {
+                  setIsHelpMenuOpen(false);
+                  setIsHelpModalOpen(true);
+                }}
+              >
+                <Headphones className="w-4 h-4 text-secondary shrink-0 mt-0.5" aria-hidden="true" />
+                <span>
+                  <span className="fpc-tour-help-item-title">Help & Support Desk</span>
+                  <span className="fpc-tour-help-item-desc">
+                    Helpline and operational support
+                  </span>
+                </span>
+              </button>
+            </div>
+          )}
+        </div>
 
         {/* English Pill Button */}
         <Button

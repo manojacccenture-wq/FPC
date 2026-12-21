@@ -7,6 +7,7 @@ export const SUPPLIER_PROCUREMENT_ENDPOINTS = {
   VALIDATE_CART: '/supplier-procurement/catalogue/validate-cart',
   NEXT_PO_NUMBER: '/supplier-procurement/next-po-number',
   ELIGIBLE_SUPPLIERS: '/supplier-procurement/purchase-orders/eligible-suppliers',
+  ELIGIBLE_SUPPLIERS_LOOKUP: '/supplier-procurement/purchase-orders/eligible-suppliers/lookup',
   PURCHASE_ORDER_PREVIEW_TAX: '/supplier-procurement/purchase-orders/preview-tax',
   PURCHASE_ORDERS: '/supplier-procurement/purchase-orders',
   PURCHASE_ORDER_SUMMARY: '/supplier-procurement/purchase-orders/summary',

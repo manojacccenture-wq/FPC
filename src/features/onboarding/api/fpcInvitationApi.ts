@@ -151,7 +151,7 @@ export const fpcInvitationApi = baseApi.injectEndpoints({
         body,
       }),
       transformResponse: (response: ApiResponse<FpcInvitationDto>) => response.data,
-      invalidatesTags: [TAG_TYPES.FpcInvitation],
+      invalidatesTags: (_result, error) => (error ? [] : [TAG_TYPES.FpcInvitation]),
     }),
 
     revokeFpcInvitation: builder.mutation<{ success: boolean; message?: string }, string>({
@@ -159,7 +159,7 @@ export const fpcInvitationApi = baseApi.injectEndpoints({
         url: INVITATION_ENDPOINTS.BY_ID(id),
         method: 'DELETE',
       }),
-      invalidatesTags: [TAG_TYPES.FpcInvitation],
+      invalidatesTags: (_result, error) => (error ? [] : [TAG_TYPES.FpcInvitation]),
     }),
 
     /**
@@ -199,7 +199,8 @@ export const fpcInvitationApi = baseApi.injectEndpoints({
         method: 'POST',
         body,
       }),
-      invalidatesTags: [TAG_TYPES.FpcInvitation, TAG_TYPES.Fpc],
+      invalidatesTags: (result, error) =>
+        error || result?.success === false ? [] : [TAG_TYPES.FpcInvitation, TAG_TYPES.Fpc],
     }),
   }),
   overrideExisting: false,

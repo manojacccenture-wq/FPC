@@ -25,6 +25,7 @@ export const WizardSubSectionRail: React.FC<WizardSubSectionRailProps> = ({
   return (
     <nav
       aria-label="Form sub-sections"
+      data-tour="survey-section-rail"
       className={cn(
         'flex lg:flex-col gap-2 overflow-x-auto lg:overflow-x-visible pb-2 lg:pb-0 scrollbar-none',
         className
@@ -40,6 +41,8 @@ export const WizardSubSectionRail: React.FC<WizardSubSectionRailProps> = ({
             type="button"
             disabled={disabled}
             onClick={() => onSelect(item.id)}
+            data-tour={`sub-${item.id}`}
+            aria-selected={isActive}
             aria-current={isActive ? 'step' : undefined}
             className={cn(
               'flex items-center gap-3 rounded-xl border p-3 text-left transition-all cursor-pointer shrink-0 lg:shrink lg:w-full',

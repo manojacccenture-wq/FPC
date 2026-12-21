@@ -19,6 +19,9 @@ export function useFarmerCart() {
     items,
     totals,
     addProduct: (product: FarmerCatalogueItemDto) => {
+      if (product.requiresStoreSelection || product.unitPrice === null) {
+        return;
+      }
       dispatch(
         addFarmerCartItem({
           productId: product.productId,

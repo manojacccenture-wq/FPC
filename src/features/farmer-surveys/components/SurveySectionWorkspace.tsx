@@ -40,7 +40,7 @@ export const SurveySectionWorkspace: React.FC<SurveySectionWorkspaceProps> = ({
         onSelect={onSelectSection}
       />
     </div>
-    <div className="lg:col-span-8 space-y-6">
+    <div className="lg:col-span-8 space-y-6" data-tour="survey-section-body">
       <SurveySectionBodySwitch
         sectionId={activeSectionId}
         control={control}

@@ -61,12 +61,6 @@ export const storesApi = baseApi.injectEndpoints({
       providesTags: [{ type: TAG_TYPES.Store, id: 'DASHBOARD' }],
     }),
 
-    getNextStoreCode: builder.query<string, void>({
-      query: () => STORE_ENDPOINTS.NEXT_CODE,
-      transformResponse: (res: ApiResponse<string>) => res.data,
-      providesTags: [{ type: TAG_TYPES.Store, id: 'NEXT_CODE' }],
-    }),
-
     getStoreById: builder.query<StoreDetailsDto, string>({
       query: (id) => STORE_ENDPOINTS.BY_ID(id),
       transformResponse: (res: ApiResponse<StoreDetailsDto>) => res.data,
@@ -83,7 +77,6 @@ export const storesApi = baseApi.injectEndpoints({
       invalidatesTags: [
         { type: TAG_TYPES.Store, id: 'LIST' },
         { type: TAG_TYPES.Store, id: 'DASHBOARD' },
-        { type: TAG_TYPES.Store, id: 'NEXT_CODE' },
       ],
     }),
 
@@ -124,7 +117,6 @@ export const storesApi = baseApi.injectEndpoints({
         { type: TAG_TYPES.Store, id },
         { type: TAG_TYPES.Store, id: 'LIST' },
         { type: TAG_TYPES.Store, id: 'DASHBOARD' },
-        { type: TAG_TYPES.Store, id: 'NEXT_CODE' },
       ],
     }),
   }),
@@ -133,7 +125,6 @@ export const storesApi = baseApi.injectEndpoints({
 export const {
   useGetStoresQuery,
   useGetStoreDashboardQuery,
-  useGetNextStoreCodeQuery,
   useGetStoreByIdQuery,
   useCreateStoreMutation,
   useUpdateStoreMutation,

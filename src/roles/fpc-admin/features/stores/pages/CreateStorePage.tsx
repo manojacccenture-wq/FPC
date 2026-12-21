@@ -4,7 +4,6 @@ import { ArrowLeft } from 'lucide-react';
 import { Alert, Button } from '../../../../../shared/components';
 import {
   useCreateStoreMutation,
-  useGetNextStoreCodeQuery,
   useGetStoreByIdQuery,
   useUpdateStoreMutation,
 } from '../../../../../features/stores/api/storesApi';
@@ -19,9 +18,6 @@ export const CreateStorePage: React.FC = () => {
 
   const { data: existingStore, isLoading: isLoadingStore } = useGetStoreByIdQuery(storeId!, {
     skip: !isEditMode,
-  });
-  const { data: nextCode } = useGetNextStoreCodeQuery(undefined, {
-    skip: isEditMode,
   });
 
   const [createStore, { isLoading: isCreating }] = useCreateStoreMutation();
@@ -82,7 +78,6 @@ export const CreateStorePage: React.FC = () => {
       <StoreForm
         mode={isEditMode ? 'edit' : 'create'}
         initialData={existingStore}
-        suggestedCode={nextCode}
         isSubmitting={isCreating || isUpdating}
         onSubmit={handleSubmit}
         onCancel={() => navigate(isEditMode && storeId ? `/fpc/stores/${storeId}` : '/fpc/stores')}

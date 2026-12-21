@@ -360,6 +360,7 @@ const ShareholderWizardForm: React.FC<ShareholderWizardFormProps> = ({
       />
 
       {/* Active Step Form */}
+      <div data-tour="shareholder-wizard-content">
       <ShareholderRegistrationForm
         step={currentStep}
         form={form}
@@ -376,6 +377,7 @@ const ShareholderWizardForm: React.FC<ShareholderWizardFormProps> = ({
         readOnly={readOnly}
         validationErrors={validationErrors}
       />
+      </div>
 
       {/* Wizard Footer (Steps 1 – 4) */}
       {currentStep < 5 && (

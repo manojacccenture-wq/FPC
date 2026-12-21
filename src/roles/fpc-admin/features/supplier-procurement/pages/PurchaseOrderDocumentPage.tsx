@@ -144,6 +144,7 @@ export function PurchaseOrderDocumentPage() {
             const accepted = line.acceptedQuantity ?? line.receivedQuantity;
             const rejected = line.rejectedQuantity ?? 0;
             const damaged = line.damagedQuantity ?? 0;
+            const lineBatches = line.batches ?? [];
             return (
               <div key={line.id} className="sp-receipt-history-line">
                 <span className="font-medium text-primary">{line.productName}:</span>{' '}
@@ -154,8 +155,33 @@ export function PurchaseOrderDocumentPage() {
                     ? ` · Rej ${formatUnitQuantity(rejected, line.unit)}${damaged > 0 ? ` (Dmg ${formatUnitQuantity(damaged, line.unit)})` : ''}`
                     : ''}
                 </span>
-                {line.rejectionReason && (
-                  <p className="text-[11px] text-danger">Reason: {line.rejectionReason}</p>
+                {lineBatches.length > 0 ? (
+                  <div className="sp-receipt-batch-list">
+                    {lineBatches.map((b) => (
+                      <div key={b.id} className="sp-receipt-batch-chip">
+                        <span className="font-medium text-primary">
+                          {b.batchNumber ? `Batch ${b.batchNumber}` : 'Non-batch'}
+                        </span>
+                        {b.manufacturingDate && ` · Mfg ${displayIsoDate(b.manufacturingDate)}`}
+                        {b.expiryDate && ` · Exp ${displayIsoDate(b.expiryDate)}`}
+                        {b.isExpiredAtReceipt ? ' (Expired - Rejected)' : ''}
+                        {` · Rec ${formatUnitQuantity(b.receivedQuantity, line.unit)} / Acc ${formatUnitQuantity(b.acceptedQuantity, line.unit)}`}
+                        {b.rejectedQuantity > 0
+                          ? ` / Rej ${formatUnitQuantity(b.rejectedQuantity, line.unit)}${b.damagedQuantity > 0 ? ` (Dmg ${formatUnitQuantity(b.damagedQuantity, line.unit)})` : ''}`
+                          : ''}
+                        {b.rejectionReason ? ` · Reason: ${b.rejectionReason}` : ''}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <>
+                    {line.batchNumber && (
+                      <p className="text-[11px] text-secondary">Batch: {line.batchNumber}</p>
+                    )}
+                    {line.rejectionReason && (
+                      <p className="text-[11px] text-danger">Reason: {line.rejectionReason}</p>
+                    )}
+                  </>
                 )}
               </div>
             );
