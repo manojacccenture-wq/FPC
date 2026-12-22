@@ -1,4 +1,5 @@
 import {
+  Boxes,
   Building2,
   FileCheck2,
   LayoutGrid,
@@ -228,6 +229,45 @@ export const NAVIGATION_CONFIG: Record<NavigationRole, RoleNavigationConfig> = {
               eyebrow: 'PARTNERS & STORES',
               trail: 'FPC Portal > Suppliers',
             },
+          },
+        ],
+      },
+      {
+        id: 'fpc-inventory-group',
+        items: [
+          {
+            id: 'fpc-inventory',
+            name: 'Inventory',
+            icon: Boxes,
+            path: '/fpc/inventory',
+            matchExact: true,
+            defaultOpen: true,
+            requiredPermissions: ['inventory:view'],
+            keywords: ['stock', 'warehouse', 'godown', 'commodity', 'farmer product'],
+            subItems: [
+              {
+                id: 'fpc-inventory-commodity',
+                name: 'Commodity',
+                path: '/fpc/inventory/commodity',
+                requiredPermissions: ['inventory:view'],
+                keywords: ['commodity inventory', 'produce stock', 'stock items'],
+                breadcrumb: {
+                  eyebrow: 'INVENTORY',
+                  trail: 'FPC Portal > Inventory > Commodity',
+                },
+              },
+              {
+                id: 'fpc-inventory-farmer-products',
+                name: 'Farmer Product',
+                path: '/fpc/inventory/farmer-products',
+                requiredPermissions: ['inventory:view'],
+                keywords: ['farmer products inventory', 'input stock', 'seeds', 'fertiliser'],
+                breadcrumb: {
+                  eyebrow: 'INVENTORY',
+                  trail: 'FPC Portal > Inventory > Farmer Product',
+                },
+              },
+            ],
           },
         ],
       },

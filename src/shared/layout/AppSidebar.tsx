@@ -401,7 +401,8 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                       }
 
                       const activeSubItem = findActiveSubItem(location.pathname, item.subItems);
-                      const isAccordionActive = Boolean(activeSubItem);
+                      const isAccordionActive =
+                        Boolean(activeSubItem) || activeMatch?.item.id === item.id;
                       const isAccordionOpen = isAccordionExpanded(
                         item.id,
                         item.defaultOpen,
@@ -423,6 +424,10 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                             aria-controls={submenuId}
                             className={`sidebar-link sidebar-accordion${
                               isAccordionActive ? ' has-active-route' : ''
+                            }${
+                              activeMatch?.item.id === item.id && !activeMatch.subItem
+                                ? ' is-active'
+                                : ''
                             }`}
                           >
                             <Icon className="sidebar-link-icon" aria-hidden="true" />

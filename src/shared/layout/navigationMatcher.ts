@@ -63,6 +63,12 @@ export function findActiveNavigationMatch(
             bestMatch = { group, item, subItem: sub, matchedLength: length };
           }
         }
+
+        // Allow an accordion parent to own an overview route directly.
+        const parentLength = getBestMatchLength(pathname, item.path, item.activePaths, item.matchExact);
+        if (parentLength > (bestMatch?.matchedLength ?? -1)) {
+          bestMatch = { group, item, matchedLength: parentLength };
+        }
       } else {
         const length = getBestMatchLength(pathname, item.path, item.activePaths, item.matchExact);
         if (length > (bestMatch?.matchedLength ?? -1)) {

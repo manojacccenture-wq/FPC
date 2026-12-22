@@ -72,12 +72,14 @@ describe('navigation.config & navigationMatcher', () => {
       'fpc-buyer-sales',
       'fpc-purchase-orders',
       'fpc-farmer-orders',
+      'fpc-inventory-commodity',
+      'fpc-inventory-farmer-products',
     ];
 
     for (const id of expectedIds) {
       expect(ids.has(id)).toBe(true);
     }
-    expect(ids.size).toBe(12);
+    expect(ids.size).toBe(14);
     expect(NAVIGATION_CONFIG.TsfAdmin.groups[0].items[0].id).toBe('fpc-management');
   });
 
@@ -109,6 +111,15 @@ describe('navigation.config & navigationMatcher', () => {
       'fpc-farmer-orders'
     );
     expect(findActiveNavigationMatch('/fpc/stores/s-1/edit', groups)?.item.id).toBe('fpc-stores');
+    expect(findActiveNavigationMatch('/fpc/inventory', groups)?.item.id).toBe('fpc-inventory');
+    expect(findActiveNavigationMatch('/fpc/inventory', groups)?.subItem).toBeUndefined();
+    expect(findActiveNavigationMatch('/fpc/inventory/commodity', groups)?.item.id).toBe('fpc-inventory');
+    expect(findActiveNavigationMatch('/fpc/inventory/commodity', groups)?.subItem?.id).toBe(
+      'fpc-inventory-commodity'
+    );
+    expect(findActiveNavigationMatch('/fpc/inventory/farmer-products', groups)?.subItem?.id).toBe(
+      'fpc-inventory-farmer-products'
+    );
   });
 
   it('filters items by role and permissions and drops empty accordions/groups', () => {

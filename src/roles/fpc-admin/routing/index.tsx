@@ -153,6 +153,14 @@ const FarmerPricingAndApprovalsPage = lazyWithRetry(
   () => import('../features/farmer-purchases/pages/FarmerPricingAndApprovalsPage'),
   'FarmerPricingAndApprovalsPage'
 );
+const InventoryOverviewPage = lazyWithRetry(
+  () => import('../../../features/inventory/pages/InventoryOverviewPage'),
+  'InventoryOverviewPage'
+);
+const InventoryItemsPage = lazyWithRetry(
+  () => import('../../../features/inventory/pages/InventoryItemsPage'),
+  'InventoryItemsPage'
+);
 
 export const fpcAdminRoutes: RouteObject = {
   path: 'fpc',
@@ -261,6 +269,39 @@ export const fpcAdminRoutes: RouteObject = {
         <RoleGuard allowedRoles={['FpcAdmin']} fallbackUrl="/fpc/dashboard">
           <CreateStorePage />
         </RoleGuard>
+      ),
+    },
+    {
+      path: 'inventory',
+      element: (
+        <PermissionGuard
+          requiredPermissions={['inventory:view']}
+          fallbackUrl="/fpc/dashboard"
+        >
+          <InventoryOverviewPage />
+        </PermissionGuard>
+      ),
+    },
+    {
+      path: 'inventory/commodity',
+      element: (
+        <PermissionGuard
+          requiredPermissions={['inventory:view']}
+          fallbackUrl="/fpc/dashboard"
+        >
+          <InventoryItemsPage itemType="Commodity" />
+        </PermissionGuard>
+      ),
+    },
+    {
+      path: 'inventory/farmer-products',
+      element: (
+        <PermissionGuard
+          requiredPermissions={['inventory:view']}
+          fallbackUrl="/fpc/dashboard"
+        >
+          <InventoryItemsPage itemType="FarmerProduct" />
+        </PermissionGuard>
       ),
     },
     {

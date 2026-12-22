@@ -198,6 +198,11 @@
     font-weight: 600;
   }
 
+  .sidebar-accordion.has-active-route {
+    color: #ffffff;
+    font-weight: 600;
+  }
+
   .sidebar-link-icon {
     width: 20px;
     height: 20px;
