@@ -77,6 +77,8 @@ export const storesApi = baseApi.injectEndpoints({
       invalidatesTags: [
         { type: TAG_TYPES.Store, id: 'LIST' },
         { type: TAG_TYPES.Store, id: 'DASHBOARD' },
+        { type: TAG_TYPES.Stock, id: 'INVENTORY_GODOWNS' },
+        { type: TAG_TYPES.Stock, id: 'INVENTORY_OVERVIEW' },
       ],
     }),
 
@@ -91,6 +93,8 @@ export const storesApi = baseApi.injectEndpoints({
         { type: TAG_TYPES.Store, id },
         { type: TAG_TYPES.Store, id: 'LIST' },
         { type: TAG_TYPES.Store, id: 'DASHBOARD' },
+        { type: TAG_TYPES.Stock, id: 'INVENTORY_GODOWNS' },
+        { type: TAG_TYPES.Stock, id: 'INVENTORY_OVERVIEW' },
       ],
     }),
 
@@ -105,6 +109,26 @@ export const storesApi = baseApi.injectEndpoints({
         { type: TAG_TYPES.Store, id },
         { type: TAG_TYPES.Store, id: 'LIST' },
         { type: TAG_TYPES.Store, id: 'DASHBOARD' },
+        { type: TAG_TYPES.Stock, id: 'INVENTORY_GODOWNS' },
+        { type: TAG_TYPES.Stock, id: 'INVENTORY_OVERVIEW' },
+      ],
+    }),
+
+    updateStoreQuarantine: builder.mutation<
+      StoreDetailsDto,
+      { id: string; isQuarantineLocation: boolean; reason?: string }
+    >({
+      query: ({ id, isQuarantineLocation, reason }) => ({
+        url: STORE_ENDPOINTS.UPDATE_QUARANTINE(id),
+        method: 'PATCH',
+        body: { isQuarantineLocation, reason },
+      }),
+      transformResponse: (res: ApiResponse<StoreDetailsDto>) => res.data,
+      invalidatesTags: (_res, _err, { id }) => [
+        { type: TAG_TYPES.Store, id },
+        { type: TAG_TYPES.Store, id: 'LIST' },
+        { type: TAG_TYPES.Store, id: 'DASHBOARD' },
+        { type: TAG_TYPES.Stock, id: 'INVENTORY_GODOWNS' },
       ],
     }),
 
@@ -117,6 +141,8 @@ export const storesApi = baseApi.injectEndpoints({
         { type: TAG_TYPES.Store, id },
         { type: TAG_TYPES.Store, id: 'LIST' },
         { type: TAG_TYPES.Store, id: 'DASHBOARD' },
+        { type: TAG_TYPES.Stock, id: 'INVENTORY_GODOWNS' },
+        { type: TAG_TYPES.Stock, id: 'INVENTORY_OVERVIEW' },
       ],
     }),
   }),
@@ -129,5 +155,6 @@ export const {
   useCreateStoreMutation,
   useUpdateStoreMutation,
   useUpdateStoreStatusMutation,
+  useUpdateStoreQuarantineMutation,
   useDeleteStoreMutation,
 } = storesApi;

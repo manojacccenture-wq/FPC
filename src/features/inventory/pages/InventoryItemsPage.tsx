@@ -1,470 +1,235 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  Alert,
-  Button,
-  ConfirmationModal,
-  Input,
-  Modal,
-  Pagination,
-  Select,
-} from '../../../shared/components';
 import { useDebouncedValue } from '../../../shared/hooks/useDebouncedValue';
 import { usePaginationState } from '../../../shared/hooks/usePaginationState';
-import { hasAnyPermission, useHasPermission } from '../../../shared/guards/permissions';
-import { useAppSelector } from '../../../app/store/hooks';
-import { formatIndianCurrency } from '../../../shared/utils/money';
-import { useGetStoresQuery } from '../../stores/api/storesApi';
-import {
-  useDeleteInventoryItemMutation,
-  useGetInventoryItemsQuery,
-} from '../api/inventoryApi';
-import { InventoryItemModal } from '../components/InventoryItemModal';
+import { useGetInventoryFarmerProductsQuery } from '../api/inventoryApi';
+import { INVENTORY_ROUTES } from '../constants/inventoryRoutes';
 import {
   InventoryPageTabs,
   type InventoryTabKey,
 } from '../components/InventoryPageTabs';
 import { MovementHistoryModal } from '../components/MovementHistoryModal';
-import { StockMovementModal } from '../components/StockMovementModal';
-import type { InventoryItemDto, InventoryItemType } from '../types/inventory.types';
+import { FarmerProductDetailModal } from '../components/farmer-products/FarmerProductDetailModal';
 import {
-  formatInventoryDateTime,
-  formatInventoryQuantity,
-} from '../utils/inventoryFormat';
+  FarmerProductFilterBar,
+  type FarmerProductFiltersState,
+} from '../components/farmer-products/FarmerProductFilterBar';
+import { FarmerProductKpiGrid } from '../components/farmer-products/FarmerProductKpiGrid';
+import { FarmerProductSettingsModal } from '../components/farmer-products/FarmerProductSettingsModal';
+import { FarmerProductsTable } from '../components/farmer-products/FarmerProductsTable';
+import { FarmerProductUnitCards } from '../components/farmer-products/FarmerProductUnitCards';
+import { useInventoryGodownOptions } from '../hooks/useInventoryGodownOptions';
+import { useInventoryPermissions } from '../hooks/useInventoryPermissions';
+import type {
+  FarmerProductDatePreset,
+  InventoryFarmerProductDetailDto,
+} from '../types/inventory.types';
+import { resolveDatePresetRange } from '../utils/farmerProductFormat';
+import { getInventoryTabRoute } from '../utils/inventoryNavigation';
 
-interface InventoryItemsPageProps {
-  itemType: InventoryItemType;
-}
-
-interface ItemFiltersState {
-  search: string;
-  storeId: string;
-  status: string;
-}
-
-interface ItemUiState {
-  formOpen: boolean;
-  editingItem: InventoryItemDto | null;
-  viewItem: InventoryItemDto | null;
-  deletingItem: InventoryItemDto | null;
-  adjustmentOpen: boolean;
-  transferOpen: boolean;
+interface FarmerProductUiState {
+  selectedProductId: string | null;
+  settingsProduct: InventoryFarmerProductDetailDto | null;
   historyOpen: boolean;
-  errorMessage: string | null;
+  historyItemId: string | null;
 }
 
-const INITIAL_FILTERS: ItemFiltersState = { search: '', storeId: '', status: '' };
-const INITIAL_UI: ItemUiState = {
-  formOpen: false,
-  editingItem: null,
-  viewItem: null,
-  deletingItem: null,
-  adjustmentOpen: false,
-  transferOpen: false,
-  historyOpen: false,
-  errorMessage: null,
+const INITIAL_FILTERS: FarmerProductFiltersState = {
+  search: '',
+  category: '',
+  storeId: '',
+  stockStatus: '',
+  supplierId: '',
+  supplierFallback: null,
+  unit: '',
+  datePreset: 'all',
+  dateFrom: '',
+  dateTo: '',
 };
 
-function apiErrorMessage(err: unknown, fallback: string): string {
-  const apiErr = err as { data?: { message?: string } };
-  return apiErr?.data?.message || fallback;
-}
+const INITIAL_UI: FarmerProductUiState = {
+  selectedProductId: null,
+  settingsProduct: null,
+  historyOpen: false,
+  historyItemId: null,
+};
 
-export const InventoryItemsPage: React.FC<InventoryItemsPageProps> = ({ itemType }) => {
+export const InventoryItemsPage: React.FC = () => {
   const navigate = useNavigate();
-  const currentUser = useAppSelector((state) => state.auth.currentUser);
-  const canCreate = useHasPermission('inventory:create');
-  const canUpdate = useHasPermission('inventory:update');
-  const canDelete = useHasPermission('inventory:delete');
-  const canView = hasAnyPermission(currentUser, ['inventory:view']);
+  const { canView, canUpdate, canViewSupplierReceipts } = useInventoryPermissions();
 
-  const [filters, setFilters] = useState<ItemFiltersState>(INITIAL_FILTERS);
-  const [ui, setUi] = useState<ItemUiState>(INITIAL_UI);
+  const [filters, setFilters] = useState<FarmerProductFiltersState>(INITIAL_FILTERS);
+  const [ui, setUi] = useState<FarmerProductUiState>(INITIAL_UI);
 
   const debouncedSearch = useDebouncedValue(filters.search, 300);
-  const { pageNumber, pageSize, setPage, changePageSize, resetPagination } = usePaginationState({
+  const paging = usePaginationState({
     initialPageSize: 10,
+    initialSortBy: 'name',
+    initialSortDescending: false,
   });
 
-  const { data: itemsPage, isLoading, refetch, isFetching } = useGetInventoryItemsQuery({
-    itemType,
-    search: debouncedSearch || undefined,
-    storeId: filters.storeId || undefined,
-    isActive: filters.status === 'Active' ? true : filters.status === 'Inactive' ? false : undefined,
-    pageNumber,
-    pageSize,
-  });
-  const { data: storesPage } = useGetStoresQuery({ pageNumber: 1, pageSize: 100 });
-
-  const items = itemsPage?.items ?? [];
-  const totalCount = itemsPage?.totalCount ?? 0;
-  const totalPages = itemsPage?.totalPages ?? 1;
-  const stores = useMemo(() => storesPage?.items ?? [], [storesPage?.items]);
-
-  const storeOptions = useMemo(
-    () => [
-      { value: '', label: 'All godowns' },
-      ...stores.map((store) => ({
-        value: store.id,
-        label: `${store.storeName} · ${store.storeCode}`,
-      })),
-    ],
-    [stores]
+  const {
+    data: register,
+    isLoading,
+    isError,
+    refetch,
+  } = useGetInventoryFarmerProductsQuery(
+    {
+      search: debouncedSearch || undefined,
+      category: filters.category || undefined,
+      storeId: filters.storeId || undefined,
+      stockStatus: filters.stockStatus || undefined,
+      supplierId: filters.supplierId || undefined,
+      unit: filters.unit || undefined,
+      dateFrom: filters.dateFrom || undefined,
+      dateTo: filters.dateTo || undefined,
+      ...paging.paginationParams,
+    },
+    { skip: !canView }
   );
 
-  const patchFilters = (patch: Partial<ItemFiltersState>) => {
+  const godownOptions = useInventoryGodownOptions({
+    includeCode: true,
+    allLabel: 'Godown',
+    skip: !canView,
+  });
+
+  const items = register?.items ?? [];
+  const totalCount = register?.totalCount ?? 0;
+  const totalPages = register?.totalPages ?? 1;
+  const availableUnits = register?.availableUnits ?? ['kg', 'bag', 'litre', 'unit', 'nos', 'kit', 'pack'];
+
+  const patchFilters = (patch: Partial<FarmerProductFiltersState>) => {
     setFilters((prev) => ({ ...prev, ...patch }));
-    resetPagination();
+    paging.resetPagination();
   };
 
-  const patchUi = (patch: Partial<ItemUiState>) =>
+  const handleDatePresetChange = (preset: FarmerProductDatePreset) => {
+    if (preset === 'custom') {
+      setFilters((prev) => ({ ...prev, datePreset: 'custom' }));
+      return;
+    }
+    const range = resolveDatePresetRange(preset);
+    patchFilters({
+      datePreset: preset,
+      dateFrom: range.dateFrom,
+      dateTo: range.dateTo,
+    });
+  };
+
+  const handleResetFilters = () => {
+    setFilters(INITIAL_FILTERS);
+    paging.resetPagination();
+  };
+
+  const patchUi = (patch: Partial<FarmerProductUiState>) =>
     setUi((prev) => ({ ...prev, ...patch }));
 
-  const isCommodity = itemType === 'Commodity';
-  const singularLabel = isCommodity ? 'Commodity' : 'Farmer Product';
-  const pageTitle = isCommodity ? 'Commodity Inventory' : 'Farmer Products Inventory';
-  const pageSubtitle = isCommodity
-    ? 'Manage commodity stock across all FPC godowns.'
-    : 'Manage farmer product stock across all FPC godowns.';
-
-  const godownLabel = (item: InventoryItemDto): string => {
-    if (item.stocks.length === 0) return '—';
-    if (item.stocks.length === 1) return item.stocks[0].storeName;
-    return `${item.stocks[0].storeName} +${item.stocks.length - 1}`;
-  };
-
-  const openCreate = () => patchUi({ formOpen: true, editingItem: null });
-  const openEdit = (item: InventoryItemDto) => patchUi({ formOpen: true, editingItem: item });
-  const closeForm = () => patchUi({ formOpen: false, editingItem: null });
-
-  const [deleteItem, { isLoading: isDeleting }] = useDeleteInventoryItemMutation();
-
-  const handleConfirmDelete = async () => {
-    const target = ui.deletingItem;
-    if (!target) return;
-    patchUi({ errorMessage: null });
-    try {
-      await deleteItem(target.id).unwrap();
-      patchUi({ deletingItem: null });
-    } catch (err: unknown) {
-      patchUi({
-        deletingItem: null,
-        errorMessage: apiErrorMessage(err, 'Could not delete the item.'),
-      });
-    }
-  };
-
+  // DEC-01 (7 global tabs) & DEC-08 (Farmer Products is strictly read-only for stock movements).
   const handleTabNavigate = (key: InventoryTabKey) => {
-    if (key === 'overview') {
-      navigate('/fpc/inventory');
+    if (key === 'farmer-products') {
       return;
     }
-    if (key === 'godowns') {
-      navigate('/fpc/stores');
-      return;
-    }
-    if (key === 'transfers') {
-      patchUi({ transferOpen: true });
+    const route = getInventoryTabRoute(key);
+    if (route) {
+      navigate(route);
       return;
     }
     if (key === 'movements') {
-      patchUi({ historyOpen: true });
+      patchUi({ historyOpen: true, historyItemId: null });
       return;
     }
-    patchUi({ adjustmentOpen: true });
+    // Adjustments remain Produce-only on Commodity Inventory; Transfers routes directly via getInventoryTabRoute.
+    navigate(INVENTORY_ROUTES.commodity);
   };
 
   return (
     <div className="inventory-page">
-      <InventoryPageTabs onNavigate={handleTabNavigate} />
+      <InventoryPageTabs activeKey="farmer-products" onNavigate={handleTabNavigate} />
 
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="inventory-page-eyebrow">INVENTORY MANAGEMENT</p>
-          <h1 className="inventory-page-title">{pageTitle}</h1>
-          <p className="inventory-page-subtitle">{pageSubtitle}</p>
-        </div>
-        {canCreate && (
-          <div className="inventory-toolbar-actions">
-            <button
-              type="button"
-              className="inventory-pill-button is-soft"
-              onClick={() => patchUi({ adjustmentOpen: true })}
-            >
-              New Stock Adjustment
-            </button>
-            <button
-              type="button"
-              className="inventory-pill-button is-solid"
-              onClick={openCreate}
-            >
-              Add {singularLabel}
-            </button>
-          </div>
-        )}
+      <div>
+        <p className="inventory-page-eyebrow">INVENTORY MANAGEMENT</p>
+        <h1 className="inventory-page-title">Farmer Products Inventory</h1>
+        <p className="inventory-page-subtitle">
+          Manage seeds, fertilisers, pesticides and agricultural equipment.
+        </p>
       </div>
 
-      {ui.errorMessage && (
-        <Alert tone="danger" title="Action failed">
-          {ui.errorMessage}
-        </Alert>
-      )}
+      {!canView ? (
+        <p className="inventory-empty-state">You do not have permission to view inventory.</p>
+      ) : (
+        <>
+          <FarmerProductKpiGrid summary={register?.summary} isLoading={isLoading} />
 
-      <div className="inventory-filter-row">
-        <div className="inventory-search-field">
-          <Input
-            label="Search"
-            size="sm"
-            value={filters.search}
-            onChange={(e) => patchFilters({ search: e.target.value })}
-            placeholder={`Search ${isCommodity ? 'commodities' : 'farmer products'} by name or code`}
-          />
-        </div>
-        <div className="w-full sm:w-56">
-          <Select
-            label="Godown"
-            size="sm"
-            value={filters.storeId}
-            onChange={(e) => patchFilters({ storeId: String(e.target.value) })}
-            options={storeOptions}
-            searchable
-          />
-        </div>
-        <div className="w-full sm:w-40">
-          <Select
-            label="Status"
-            size="sm"
-            value={filters.status}
-            onChange={(e) => patchFilters({ status: String(e.target.value) })}
-            options={[
-              { value: '', label: 'All statuses' },
-              { value: 'Active', label: 'Active' },
-              { value: 'Inactive', label: 'Inactive' },
-            ]}
-          />
-        </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => refetch()}
-          disabled={isFetching}
-        >
-          Refresh
-        </Button>
-      </div>
-
-      <div className="inventory-table-card">
-        <div className="inventory-table-scroll">
-          <table className="inventory-table" aria-label={`${pageTitle} table`}>
-            <thead>
-              <tr>
-                <th>Code</th>
-                <th>Item</th>
-                <th>Category</th>
-                <th>Godown</th>
-                <th>On hand</th>
-                <th>Unit value</th>
-                <th>Stock value</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {isLoading ? (
-                <tr>
-                  <td colSpan={9} className="inventory-table__empty">
-                    Loading inventory items…
-                  </td>
-                </tr>
-              ) : items.length === 0 ? (
-                <tr>
-                  <td colSpan={9} className="inventory-table__empty">
-                    No inventory items found.
-                  </td>
-                </tr>
-              ) : (
-                items.map((item) => (
-                  <tr key={item.id}>
-                    <td className="is-muted">{item.code}</td>
-                    <td className="is-strong">{item.name}</td>
-                    <td className="is-muted">{item.category || '—'}</td>
-                    <td className="is-muted">{godownLabel(item)}</td>
-                    <td>
-                      {formatInventoryQuantity(item.quantityOnHand)} {item.unit}
-                    </td>
-                    <td>{formatIndianCurrency(item.unitPrice)}</td>
-                    <td>{formatIndianCurrency(item.stockValue)}</td>
-                    <td>
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className={`inventory-status ${
-                            item.isActive ? 'is-active' : 'is-inactive'
-                          }`}
-                        >
-                          {item.isActive ? 'Active' : 'Inactive'}
-                        </span>
-                        {item.isLowStock && (
-                          <span className="inventory-status is-low">Low stock</span>
-                        )}
-                      </div>
-                    </td>
-                    <td>
-                      <div className="inventory-actions">
-                        <button
-                          type="button"
-                          className="inventory-link-button"
-                          onClick={() => patchUi({ viewItem: item })}
-                        >
-                          View
-                        </button>
-                        {canUpdate && (
-                          <button
-                            type="button"
-                            className="inventory-link-button"
-                            onClick={() => openEdit(item)}
-                          >
-                            Edit
-                          </button>
-                        )}
-                        {canDelete && (
-                          <button
-                            type="button"
-                            className="inventory-link-button is-danger"
-                            onClick={() => patchUi({ deletingItem: item })}
-                          >
-                            Delete
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="px-3 pb-3">
-          <Pagination
-            pageNumber={pageNumber}
-            pageSize={pageSize}
-            totalCount={totalCount}
-            totalPages={totalPages}
-            onPageChange={setPage}
-            onPageSizeChange={changePageSize}
+          <FarmerProductUnitCards
+            groups={register?.unitGroups ?? []}
             isLoading={isLoading}
           />
-        </div>
-      </div>
 
-      {ui.formOpen && (
-        <InventoryItemModal
-          key={ui.editingItem?.id ?? `new-${itemType}`}
-          isOpen
-          itemType={itemType}
-          item={ui.editingItem}
-          stores={stores}
-          onClose={closeForm}
-        />
+          <FarmerProductFilterBar
+            filters={filters}
+            storeOptions={godownOptions.options}
+            godownsLoading={godownOptions.isLoading}
+            godownsError={godownOptions.isError}
+            onRetryGodowns={() => {
+              void godownOptions.refetch();
+            }}
+            availableUnits={availableUnits}
+            onPatchFilters={patchFilters}
+            onDatePresetChange={handleDatePresetChange}
+            onReset={handleResetFilters}
+          />
+
+          <FarmerProductsTable
+            items={items}
+            totalCount={totalCount}
+            pageNumber={paging.pageNumber}
+            pageSize={paging.pageSize}
+            totalPages={totalPages}
+            isLoading={isLoading}
+            isError={isError}
+            sortBy={paging.sortBy}
+            sortDescending={paging.sortDescending}
+            canViewSupplierReceipts={canViewSupplierReceipts}
+            onSort={paging.toggleSort}
+            onPageChange={paging.setPage}
+            onPageSizeChange={paging.changePageSize}
+            onRetry={() => refetch()}
+            onView={(item) => patchUi({ selectedProductId: item.inputProductId })}
+            onOpenMovementHistory={() => patchUi({ historyOpen: true, historyItemId: null })}
+            onOpenSupplierReceipts={() => navigate('/fpc/procurement/purchase-orders')}
+          />
+        </>
       )}
 
-      {ui.adjustmentOpen && (
-        <StockMovementModal
-          isOpen
-          mode="adjust"
-          onClose={() => patchUi({ adjustmentOpen: false })}
-        />
-      )}
-      {ui.transferOpen && (
-        <StockMovementModal
-          isOpen
-          mode="transfer"
-          onClose={() => patchUi({ transferOpen: false })}
-        />
-      )}
-      {ui.historyOpen && (
-        <MovementHistoryModal isOpen onClose={() => patchUi({ historyOpen: false })} />
-      )}
-
-      <ConfirmationModal
-        isOpen={Boolean(ui.deletingItem)}
-        onClose={() => patchUi({ deletingItem: null })}
-        onConfirm={handleConfirmDelete}
-        title={`Delete ${singularLabel}`}
-        description={
-          ui.deletingItem
-            ? `Are you sure you want to delete "${ui.deletingItem.name}" (${ui.deletingItem.code})? Items with stock on hand cannot be deleted.`
-            : ''
+      <FarmerProductDetailModal
+        inputProductId={ui.selectedProductId}
+        storeId={filters.storeId || undefined}
+        canUpdate={canUpdate}
+        onClose={() => patchUi({ selectedProductId: null })}
+        onEditSettings={(detail) => patchUi({ settingsProduct: detail })}
+        onOpenFullMovements={(inputProductId) =>
+          patchUi({ selectedProductId: null, historyOpen: true, historyItemId: inputProductId })
         }
-        confirmLabel="Delete Item"
-        variant="destructive"
-        isLoading={isDeleting}
       />
 
-      <Modal
-        isOpen={Boolean(ui.viewItem)}
-        onClose={() => patchUi({ viewItem: null })}
-        title={`${singularLabel} Details`}
-        description={ui.viewItem ? `${ui.viewItem.name} · ${ui.viewItem.code}` : undefined}
-        size="md"
-        showCloseButton
-        footer={
-          <Button
-            type="button"
-            variant="primary"
-            size="sm"
-            onClick={() => patchUi({ viewItem: null })}
-          >
-            Close
-          </Button>
-        }
-      >
-        {ui.viewItem && (
-          <dl className="inventory-detail-list">
-            <dt>Code</dt>
-            <dd>{ui.viewItem.code}</dd>
-            <dt>Name</dt>
-            <dd>{ui.viewItem.name}</dd>
-            <dt>Category</dt>
-            <dd>{ui.viewItem.category || '—'}</dd>
-            <dt>Status</dt>
-            <dd>{ui.viewItem.isActive ? 'Active' : 'Inactive'}</dd>
-            <dt>Unit</dt>
-            <dd>{ui.viewItem.unit}</dd>
-            <dt>On hand</dt>
-            <dd>
-              {formatInventoryQuantity(ui.viewItem.quantityOnHand)} {ui.viewItem.unit}
-            </dd>
-            <dt>Unit value</dt>
-            <dd>{formatIndianCurrency(ui.viewItem.unitPrice)}</dd>
-            <dt>Stock value</dt>
-            <dd>{formatIndianCurrency(ui.viewItem.stockValue)}</dd>
-            <dt>Low-stock limit</dt>
-            <dd>
-              {formatInventoryQuantity(ui.viewItem.lowStockThreshold)} {ui.viewItem.unit}
-            </dd>
-            <dt>Godown stock</dt>
-            <dd>
-              {ui.viewItem.stocks.length === 0
-                ? '—'
-                : ui.viewItem.stocks
-                    .map(
-                      (stock) =>
-                        `${stock.storeName}: ${formatInventoryQuantity(stock.quantityOnHand)} ${ui.viewItem?.unit ?? ''}`
-                    )
-                    .join(' · ')}
-            </dd>
-            <dt>Last updated</dt>
-            <dd>
-              {formatInventoryDateTime(ui.viewItem.lastModifiedAtUtc ?? ui.viewItem.createdAtUtc)}
-            </dd>
-          </dl>
-        )}
-      </Modal>
+      {ui.settingsProduct && (
+        <FarmerProductSettingsModal
+          product={ui.settingsProduct}
+          onClose={() => patchUi({ settingsProduct: null })}
+        />
+      )}
 
-      {!canView && (
-        <p className="inventory-empty-state">You do not have permission to view inventory.</p>
+      {ui.historyOpen && (
+        <MovementHistoryModal
+          isOpen
+          itemType="FarmerProduct"
+          itemId={ui.historyItemId ?? undefined}
+          storeId={filters.storeId || undefined}
+          title="Farmer Product Movement History"
+          description="Read-only ledger history from goods receipts and farmer purchases."
+          onClose={() => patchUi({ historyOpen: false, historyItemId: null })}
+        />
       )}
     </div>
   );

@@ -272,6 +272,13 @@ function resolveNestedBreadcrumbSuffix(pathname: string, navId: string): string 
         return pathname.endsWith('/new') ? 'New Shareholder' : 'Shareholder Details';
       }
       return undefined;
+    case 'fpc-inventory-transfers':
+      if (pathname === '/fpc/inventory/transfers/new') return 'New Transfer';
+      if (pathname.endsWith('/edit')) return 'Edit Transfer';
+      if (pathname !== '/fpc/inventory/transfers' && pathname.startsWith('/fpc/inventory/transfers/')) {
+        return 'Transfer Details';
+      }
+      return undefined;
     case 'fpc-stores':
       if (pathname.endsWith('/new')) return 'Add Store';
       if (pathname.endsWith('/edit')) return 'Edit Store';

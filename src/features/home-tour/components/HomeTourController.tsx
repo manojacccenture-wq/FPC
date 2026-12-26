@@ -23,7 +23,7 @@ import { Flow03DemoWorkspace } from '../demo/flow03/Flow03DemoWorkspace';
 import { baseApi } from '../../../app/api/baseApi';
 import { ALL_TAG_TYPES, TAG_TYPES } from '../../../app/api/tagTypes';
 import { clearDemoMode, setDemoModeActive } from '../demo/demoMode';
-import { resetDemoApiBackend } from '../demo/demoApiBackend';
+import { resetDemoApiBackendIfLoaded } from '../demo/demoApiLoader';
 import { TourOverlay, type TargetRect } from './TourOverlay';
 
 const BUSINESS_CACHE_TAGS = ALL_TAG_TYPES.filter(
@@ -238,14 +238,14 @@ export const HomeTourController: React.FC = () => {
 
   useLayoutEffect(() => {
     if (!isRouteDemo) return;
-    resetDemoApiBackend();
+    resetDemoApiBackendIfLoaded();
     if (activeTourIdRef.current) {
       setDemoModeActive(activeTourIdRef.current);
     }
     dispatch(baseApi.util.invalidateTags(BUSINESS_CACHE_TAGS));
     return () => {
       clearDemoMode();
-      resetDemoApiBackend();
+      resetDemoApiBackendIfLoaded();
       dispatch(baseApi.util.invalidateTags(BUSINESS_CACHE_TAGS));
     };
   }, [isRouteDemo, dispatch]);

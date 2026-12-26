@@ -1,6 +1,8 @@
 import React from 'react';
-import { Button, Modal } from '../../../shared/components';
+import { Button, Modal, Pagination } from '../../../shared/components';
+import { usePaginationState } from '../../../shared/hooks/usePaginationState';
 import { useGetInventoryMovementsQuery } from '../api/inventoryApi';
+import type { InventoryItemType, InventoryMovementKind } from '../types/inventory.types';
 import {
   formatInventoryDateTime,
   formatInventoryQuantity,
@@ -9,14 +11,40 @@ import {
 interface MovementHistoryModalProps {
   isOpen: boolean;
   onClose: () => void;
+  itemType?: InventoryItemType;
+  itemId?: string;
+  storeId?: string;
+  movementType?: '' | InventoryMovementKind;
+  referenceId?: string;
+  title?: string;
+  description?: string;
 }
 
 export const MovementHistoryModal: React.FC<MovementHistoryModalProps> = ({
   isOpen,
   onClose,
+  itemType,
+  itemId,
+  storeId,
+  movementType,
+  referenceId,
+  title = 'Stock Movement History',
+  description = 'All posted stock in, stock out, and transfer records.',
 }) => {
-  const { data, isLoading, isError } = useGetInventoryMovementsQuery(
-    { pageNumber: 1, pageSize: 50 },
+  const { pageNumber, pageSize, setPage, changePageSize } = usePaginationState({
+    initialPageSize: 20,
+  });
+
+  const { data, isLoading, isError, refetch } = useGetInventoryMovementsQuery(
+    {
+      itemType,
+      itemId: itemId || undefined,
+      storeId: storeId || undefined,
+      movementType,
+      referenceId: referenceId || undefined,
+      pageNumber,
+      pageSize,
+    },
     { skip: !isOpen }
   );
   const movements = data?.items ?? [];
@@ -25,8 +53,8 @@ export const MovementHistoryModal: React.FC<MovementHistoryModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Stock Movement History"
-      description="All posted stock in, stock out, and transfer records."
+      title={title}
+      description={description}
       size="2xl"
       showCloseButton
       footer={
@@ -38,7 +66,10 @@ export const MovementHistoryModal: React.FC<MovementHistoryModalProps> = ({
       {isLoading && <p className="inventory-empty-state">Loading stock movements…</p>}
       {isError && (
         <p className="inventory-form-error" role="alert">
-          Could not load stock movement history.
+          Could not load stock movement history.{' '}
+          <button type="button" className="inventory-link-button" onClick={() => refetch()}>
+            Retry
+          </button>
         </p>
       )}
       {!isLoading && !isError && movements.length === 0 && (
@@ -47,7 +78,7 @@ export const MovementHistoryModal: React.FC<MovementHistoryModalProps> = ({
       {!isLoading && !isError && movements.length > 0 && (
         <div className="inventory-table-card">
           <div className="inventory-table-scroll">
-            <table className="inventory-table">
+            <table className="inventory-table" aria-label={title}>
               <thead>
                 <tr>
                   <th>Reference</th>
@@ -55,7 +86,7 @@ export const MovementHistoryModal: React.FC<MovementHistoryModalProps> = ({
                   <th>Movement</th>
                   <th>Quantity</th>
                   <th>Godown</th>
-                  <th>Status</th>
+                  <th>Source</th>
                   <th>Date</th>
                 </tr>
               </thead>
@@ -69,12 +100,23 @@ export const MovementHistoryModal: React.FC<MovementHistoryModalProps> = ({
                       {formatInventoryQuantity(movement.quantity)} {movement.unit}
                     </td>
                     <td className="is-muted">{movement.godownLabel}</td>
-                    <td>{movement.status}</td>
+                    <td className="is-muted">{movement.sourceType || movement.status}</td>
                     <td className="is-muted">{formatInventoryDateTime(movement.createdAtUtc)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
+          </div>
+          <div className="px-3 pb-3">
+            <Pagination
+              pageNumber={pageNumber}
+              pageSize={pageSize}
+              totalCount={data?.totalCount ?? 0}
+              totalPages={data?.totalPages ?? 1}
+              onPageChange={setPage}
+              onPageSizeChange={changePageSize}
+              isLoading={isLoading}
+            />
           </div>
         </div>
       )}

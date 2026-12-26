@@ -3,7 +3,7 @@ import type { BaseQueryFn, FetchArgs, FetchBaseQueryError } from '@reduxjs/toolk
 import { API_BASE_URL } from '../../shared/config/env';
 import { AUTH_ENDPOINTS } from '../../shared/api/endpoints/auth.endpoints';
 import { isDemoModeActive } from '../../features/home-tour/demo/demoMode';
-import { handleDemoApiRequest } from '../../features/home-tour/demo/demoApiBackend';
+import { handleDemoApiRequestLazy } from '../../features/home-tour/demo/demoApiLoader';
 
 /**
  * Utility to extract cookie value by name (used for non-HttpOnly XSRF-TOKEN)
@@ -126,7 +126,7 @@ export const baseQueryWithReauth: BaseQueryFn<
     !endpoint.includes('/user-tours') &&
     !endpoint.includes('/email-verification/')
   ) {
-    const demoResult = handleDemoApiRequest(args);
+    const demoResult = await handleDemoApiRequestLazy(args);
     if ('data' in demoResult) {
       return { data: demoResult.data };
     }

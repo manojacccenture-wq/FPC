@@ -157,9 +157,33 @@ const InventoryOverviewPage = lazyWithRetry(
   () => import('../../../features/inventory/pages/InventoryOverviewPage'),
   'InventoryOverviewPage'
 );
+const CommodityInventoryPage = lazyWithRetry(
+  () => import('../../../features/inventory/pages/CommodityInventoryPage'),
+  'CommodityInventoryPage'
+);
 const InventoryItemsPage = lazyWithRetry(
   () => import('../../../features/inventory/pages/InventoryItemsPage'),
   'InventoryItemsPage'
+);
+const GodownManagementPage = lazyWithRetry(
+  () => import('../../../features/inventory/pages/GodownManagementPage'),
+  'GodownManagementPage'
+);
+const GodownDetailPage = lazyWithRetry(
+  () => import('../../../features/inventory/pages/GodownDetailPage'),
+  'GodownDetailPage'
+);
+const StockTransfersPage = lazyWithRetry(
+  () => import('../../../features/inventory/pages/StockTransfersPage'),
+  'StockTransfersPage'
+);
+const CreateStockTransferPage = lazyWithRetry(
+  () => import('../../../features/inventory/pages/CreateStockTransferPage'),
+  'CreateStockTransferPage'
+);
+const StockTransferDetailPage = lazyWithRetry(
+  () => import('../../../features/inventory/pages/StockTransferDetailPage'),
+  'StockTransferDetailPage'
 );
 
 export const fpcAdminRoutes: RouteObject = {
@@ -289,7 +313,7 @@ export const fpcAdminRoutes: RouteObject = {
           requiredPermissions={['inventory:view']}
           fallbackUrl="/fpc/dashboard"
         >
-          <InventoryItemsPage itemType="Commodity" />
+          <CommodityInventoryPage />
         </PermissionGuard>
       ),
     },
@@ -300,7 +324,73 @@ export const fpcAdminRoutes: RouteObject = {
           requiredPermissions={['inventory:view']}
           fallbackUrl="/fpc/dashboard"
         >
-          <InventoryItemsPage itemType="FarmerProduct" />
+          <InventoryItemsPage />
+        </PermissionGuard>
+      ),
+    },
+    {
+      path: 'inventory/godowns',
+      element: (
+        <PermissionGuard
+          requiredPermissions={['inventory:view']}
+          fallbackUrl="/fpc/dashboard"
+        >
+          <GodownManagementPage />
+        </PermissionGuard>
+      ),
+    },
+    {
+      path: 'inventory/godowns/:storeId',
+      element: (
+        <PermissionGuard
+          requiredPermissions={['inventory:view']}
+          fallbackUrl="/fpc/dashboard"
+        >
+          <GodownDetailPage />
+        </PermissionGuard>
+      ),
+    },
+    {
+      path: 'inventory/transfers',
+      element: (
+        <PermissionGuard
+          requiredPermissions={['inventory:view']}
+          fallbackUrl="/fpc/dashboard"
+        >
+          <StockTransfersPage />
+        </PermissionGuard>
+      ),
+    },
+    {
+      path: 'inventory/transfers/new',
+      element: (
+        <PermissionGuard
+          requiredPermissions={['inventory:create']}
+          fallbackUrl="/fpc/inventory/transfers"
+        >
+          <CreateStockTransferPage />
+        </PermissionGuard>
+      ),
+    },
+    {
+      path: 'inventory/transfers/:id/edit',
+      element: (
+        <PermissionGuard
+          requiredPermissions={['inventory:update']}
+          fallbackUrl="/fpc/inventory/transfers"
+        >
+          <CreateStockTransferPage />
+        </PermissionGuard>
+      ),
+    },
+    {
+      path: 'inventory/transfers/:id',
+      element: (
+        <PermissionGuard
+          requiredPermissions={['inventory:view']}
+          fallbackUrl="/fpc/inventory/transfers"
+        >
+          <StockTransferDetailPage />
         </PermissionGuard>
       ),
     },

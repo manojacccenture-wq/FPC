@@ -24,6 +24,8 @@ export interface TableColumn<T> {
   headerClassName?: string;
   /** Escape hatch merged after the defaults, for genuinely column-specific styling. */
   cellClassName?: string;
+  /** Optional sort state applied to the column header. */
+  ariaSort?: 'ascending' | 'descending' | 'none';
   /** Stops cell clicks (including padding around interactive controls) from bubbling to `onRowClick`. */
   stopRowClickPropagation?: boolean;
 }
@@ -127,6 +129,7 @@ export function Table<T>({
                 <th
                   key={column.id}
                   scope="col"
+                  aria-sort={column.ariaSort}
                   className={cn(
                     'table-th-padding uppercase tracking-wider',
                     column.align && alignClasses[column.align],

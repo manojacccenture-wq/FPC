@@ -18,6 +18,9 @@ import type { SalesOrderDetailDto } from '../../sales/types/sales.types';
 import type { InputProductDto, PurchaseOrderDetailDto } from '../../supplier-procurement/types/supplierProcurement.types';
 import type { FarmerPurchaseDetailDto } from '../../farmer-purchases/types/farmerPurchase.types';
 import type {
+  InventoryCommodityRegisterDto,
+  InventoryCommodityRowDto,
+  InventoryCommoditySummaryDto,
   InventoryItemDto,
   InventoryItemType,
   InventoryMovementDto,
@@ -4505,28 +4508,33 @@ function handleLocations(req: ParsedRequest): DemoResult | null {
 
 interface DemoInventoryStock {
   storeId: string;
-  storeName: string;
-  storeCode: string;
   quantityOnHand: number;
+  reservedQuantity: number;
 }
 
-interface DemoInventoryItem {
+interface DemoCommodityInventory {
+  commodityId: string;
+  code: string;
+  name: string;
+  unit: string;
+  valuationRatePerKg: number | null;
+  reorderLevelKg: number | null;
+  stocks: DemoInventoryStock[];
+}
+
+interface DemoFarmerProductInventory {
   id: string;
-  itemType: InventoryItemType;
   code: string;
   name: string;
   category: string;
   unit: string;
-  unitPrice: number;
-  lowStockThreshold: number;
   isActive: boolean;
   stocks: DemoInventoryStock[];
-  createdAtUtc: string;
-  lastModifiedAtUtc: string;
 }
 
 interface DemoInventoryState {
-  items: DemoInventoryItem[];
+  commodities: DemoCommodityInventory[];
+  farmerProducts: DemoFarmerProductInventory[];
   movements: InventoryMovementDto[];
   nextNumber: number;
 }
@@ -4539,129 +4547,137 @@ function demoInvStore(storeId: string): { storeName: string; storeCode: string }
   };
 }
 
-function demoInvStock(storeId: string, quantityOnHand: number): DemoInventoryStock {
-  const info = demoInvStore(storeId);
-  return { storeId, ...info, quantityOnHand };
+function demoInvStock(
+  storeId: string,
+  quantityOnHand: number,
+  reservedQuantity = 0
+): DemoInventoryStock {
+  return { storeId, quantityOnHand, reservedQuantity };
 }
 
-function demoInvItem(
+function demoInvCommodity(
+  commodityId: string,
+  code: string,
+  name: string,
+  unit: string,
+  valuationRatePerKg: number | null,
+  reorderLevelKg: number | null,
+  stocks: DemoInventoryStock[]
+): DemoCommodityInventory {
+  return { commodityId, code, name, unit, valuationRatePerKg, reorderLevelKg, stocks };
+}
+
+function demoInvFarmerProduct(
   id: string,
-  itemType: InventoryItemType,
   code: string,
   name: string,
   category: string,
   unit: string,
-  unitPrice: number,
-  lowStockThreshold: number,
   stocks: DemoInventoryStock[]
-): DemoInventoryItem {
-  return {
-    id,
-    itemType,
-    code,
-    name,
-    category,
-    unit,
-    unitPrice,
-    lowStockThreshold,
-    isActive: true,
-    stocks,
-    createdAtUtc: DEMO_TS,
-    lastModifiedAtUtc: DEMO_TS,
-  };
+): DemoFarmerProductInventory {
+  return { id, code, name, category, unit, isActive: true, stocks };
 }
 
 function demoInvMovement(
   id: string,
   referenceNumber: string,
-  itemId: string,
+  commodityId: string,
   itemType: InventoryItemType,
   itemName: string,
   unit: string,
   movementType: InventoryMovementKind,
-  movementLabel: string,
   quantity: number,
   godownLabel: string,
-  note: string,
-  createdAtUtc: string
+  note: string | null,
+  createdAtUtc: string,
+  sourceType: string,
+  fromStoreId: string | null = null,
+  toStoreId: string | null = null
 ): InventoryMovementDto {
+  const movementLabel =
+    movementType === 'StockIn' ? 'Stock IN' : movementType === 'StockOut' ? 'Stock OUT' : 'Transfer';
   return {
     id,
     referenceNumber,
-    itemId,
+    itemId: commodityId,
+    commodityId,
     itemType,
     itemName,
     unit,
     movementType,
     movementLabel,
     quantity,
-    fromStoreId: null,
-    fromStoreName: null,
-    toStoreId: null,
-    toStoreName: null,
+    fromStoreId,
+    fromStoreName: fromStoreId ? demoInvStore(fromStoreId).storeName : null,
+    toStoreId,
+    toStoreName: toStoreId ? demoInvStore(toStoreId).storeName : null,
     godownLabel,
     status: 'Posted',
     note,
+    sourceType,
     createdAtUtc,
   };
 }
 
 function createInitialDemoInventoryState(): DemoInventoryState {
-  const items: DemoInventoryItem[] = [
-    demoInvItem('demo-inv-com-1', 'Commodity', 'COM-001', 'Paddy', 'Cereal', 'kg', 33, 5000, [
-      demoInvStock('demo-store-1', 42100),
+  const commodities: DemoCommodityInventory[] = [
+    demoInvCommodity('demo-inv-com-1', 'COM-001', 'Paddy', 'kg', 33, 5000, [
+      demoInvStock('demo-store-1', 42100, 1200),
     ]),
-    demoInvItem('demo-inv-com-2', 'Commodity', 'COM-002', 'Grade A', 'Cereal', 'kg', 30, 2000, [
+    demoInvCommodity('demo-inv-com-2', 'COM-002', 'Grade A', 'kg', 30, 2000, [
       demoInvStock('demo-store-2', 19000),
     ]),
-    demoInvItem('demo-inv-com-3', 'Commodity', 'COM-003', 'Maize', 'Cereal', 'kg', 20, 1000, [
+    demoInvCommodity('demo-inv-com-3', 'COM-003', 'Maize', 'kg', 20, 1000, [
       demoInvStock('demo-store-3', 7850),
     ]),
-    demoInvItem('demo-inv-com-4', 'Commodity', 'COM-004', 'Arhar', 'Pulse', 'kg', 26.2, 1000, [
+    demoInvCommodity('demo-inv-com-4', 'COM-004', 'Arhar', 'kg', 26.2, 1000, [
       demoInvStock('demo-store-2', 850),
       demoInvStock('demo-store-3', 2650),
     ]),
-    demoInvItem('demo-inv-com-5', 'Commodity', 'COM-005', 'Ragi', 'Millet', 'kg', 20, 1000, [
+    demoInvCommodity('demo-inv-com-5', 'COM-005', 'Ragi', 'kg', 20, 1000, [
       demoInvStock('demo-store-3', 2400),
     ]),
-    demoInvItem('demo-inv-com-6', 'Commodity', 'COM-006', 'Mustard', 'Oilseed', 'kg', 25, 3000, [
+    demoInvCommodity('demo-inv-com-6', 'COM-006', 'Mustard', 'kg', 25, 3000, [
       demoInvStock('demo-store-3', 2100),
     ]),
-    demoInvItem('demo-inv-fp-1', 'FarmerProduct', 'FRP-001', 'Paddy seed', 'Seeds', 'kg', 48, 0, [
+  ];
+
+  const farmerProducts: DemoFarmerProductInventory[] = [
+    demoInvFarmerProduct('demo-inv-fp-1', 'FRP-001', 'Paddy seed', 'Seeds', 'kg', [
       demoInvStock('demo-store-1', 500),
       demoInvStock('demo-store-2', 275),
     ]),
-    demoInvItem('demo-inv-fp-2', 'FarmerProduct', 'FRP-002', 'Maize seed', 'Seeds', 'kg', 52, 100, [
+    demoInvFarmerProduct('demo-inv-fp-2', 'FRP-002', 'Maize seed', 'Seeds', 'kg', [
       demoInvStock('demo-store-1', 59),
     ]),
-    demoInvItem('demo-inv-fp-3', 'FarmerProduct', 'FRP-003', 'Urea', 'Fertiliser', 'bags', 300, 0, [
+    demoInvFarmerProduct('demo-inv-fp-3', 'FRP-003', 'Urea', 'Fertiliser', 'bags', [
       demoInvStock('demo-store-1', 401),
     ]),
-    demoInvItem('demo-inv-fp-4', 'FarmerProduct', 'FRP-004', 'DAP', 'Fertiliser', 'bags', 1350, 150, [
+    demoInvFarmerProduct('demo-inv-fp-4', 'FRP-004', 'DAP', 'Fertiliser', 'bags', [
       demoInvStock('demo-store-2', 120),
     ]),
-    demoInvItem('demo-inv-fp-5', 'FarmerProduct', 'FRP-005', 'Compost', 'Organic', 'bags', 180, 0, [
+    demoInvFarmerProduct('demo-inv-fp-5', 'FRP-005', 'Compost', 'Organic', 'bags', [
       demoInvStock('demo-store-1', 258),
     ]),
-    demoInvItem('demo-inv-fp-6', 'FarmerProduct', 'FRP-006', 'Neem oil', 'Pesticide', 'litre', 420, 0, [
+    demoInvFarmerProduct('demo-inv-fp-6', 'FRP-006', 'Neem oil', 'Pesticide', 'litre', [
       demoInvStock('demo-store-2', 40),
     ]),
-    demoInvItem('demo-inv-fp-7', 'FarmerProduct', 'FRP-007', 'Bio pesticide', 'Pesticide', 'litre', 510, 0, [
+    demoInvFarmerProduct('demo-inv-fp-7', 'FRP-007', 'Bio pesticide', 'Pesticide', 'litre', [
       demoInvStock('demo-store-2', 25),
     ]),
-    demoInvItem('demo-inv-fp-8', 'FarmerProduct', 'FRP-008', 'Hand sprayer', 'Equipment', 'piece', 780, 0, [
+    demoInvFarmerProduct('demo-inv-fp-8', 'FRP-008', 'Hand sprayer', 'Equipment', 'piece', [
       demoInvStock('demo-store-3', 12),
     ]),
-    demoInvItem('demo-inv-fp-9', 'FarmerProduct', 'FRP-009', 'Hand tools', 'Equipment', 'piece', 350, 0, [
+    demoInvFarmerProduct('demo-inv-fp-9', 'FRP-009', 'Hand tools', 'Equipment', 'piece', [
       demoInvStock('demo-store-3', 30),
     ]),
-    demoInvItem('demo-inv-fp-10', 'FarmerProduct', 'FRP-010', 'Seed kit', 'Kits', 'kit', 950, 0, [
+    demoInvFarmerProduct('demo-inv-fp-10', 'FRP-010', 'Seed kit', 'Kits', 'kit', [
       demoInvStock('demo-store-2', 20),
     ]),
-    demoInvItem('demo-inv-fp-11', 'FarmerProduct', 'FRP-011', 'Nutrient pack', 'Nutrition', 'pack', 260, 0, [
+    demoInvFarmerProduct('demo-inv-fp-11', 'FRP-011', 'Nutrient pack', 'Nutrition', 'pack', [
       demoInvStock('demo-store-3', 15),
     ]),
-    demoInvItem('demo-inv-fp-12', 'FarmerProduct', 'FRP-012', 'Micronutrient', 'Nutrition', 'pack', 320, 0, [
+    demoInvFarmerProduct('demo-inv-fp-12', 'FRP-012', 'Micronutrient', 'Nutrition', 'pack', [
       demoInvStock('demo-store-3', 10),
     ]),
   ];
@@ -4672,28 +4688,32 @@ function createInitialDemoInventoryState(): DemoInventoryState {
       'FP-2026-00125',
       'demo-inv-com-1',
       'Commodity',
-      'Paddy Common',
+      'Paddy',
       'kg',
       'StockIn',
-      'Stock IN',
       500,
       'Central',
       'Sample farmer purchase inward',
-      DEMO_TS
+      DEMO_TS,
+      'Produce Purchase',
+      null,
+      'demo-store-1'
     ),
     demoInvMovement(
       'demo-inv-mov-2',
       'SO-2026-00045',
       'demo-inv-com-1',
       'Commodity',
-      'Paddy Common',
+      'Paddy',
       'kg',
       'StockOut',
-      'Stock OUT',
       200,
       'North',
       'Sample sales order dispatch',
-      DEMO_TS
+      DEMO_TS,
+      'Sales Dispatch',
+      'demo-store-2',
+      null
     ),
     demoInvMovement(
       'demo-inv-mov-3',
@@ -4703,51 +4723,262 @@ function createInitialDemoInventoryState(): DemoInventoryState {
       'Urea',
       'bags',
       'StockIn',
-      'Stock IN',
       97,
       'Central',
       'Sample goods receipt inward',
-      DEMO_TS
+      DEMO_TS,
+      'Goods Receipt',
+      null,
+      'demo-store-1'
     ),
   ];
 
-  return { items, movements, nextNumber: 1 };
+  return { commodities, farmerProducts, movements, nextNumber: 1 };
 }
 
-function toDemoInventoryDto(item: DemoInventoryItem): InventoryItemDto {
-  const quantity = item.stocks.reduce((sum, stock) => sum + stock.quantityOnHand, 0);
+function demoCommodityTotals(item: DemoCommodityInventory): {
+  onHand: number;
+  reserved: number;
+  available: number;
+  godownCount: number;
+} {
+  const onHand = item.stocks.reduce((sum, stock) => sum + stock.quantityOnHand, 0);
+  const reserved = item.stocks.reduce((sum, stock) => sum + stock.reservedQuantity, 0);
   return {
-    id: item.id,
-    fpcId: DEMO_FPC_ID,
-    itemType: item.itemType,
-    code: item.code,
-    name: item.name,
-    category: item.category,
-    unit: item.unit,
-    unitPrice: item.unitPrice,
-    lowStockThreshold: item.lowStockThreshold,
-    quantityOnHand: quantity,
-    stockValue: quantity * item.unitPrice,
-    isLowStock: item.lowStockThreshold > 0 && quantity <= item.lowStockThreshold,
-    isActive: item.isActive,
-    stocks: item.stocks.map((stock) => ({
-      storeId: stock.storeId,
-      storeName: stock.storeName,
-      storeCode: stock.storeCode,
-      quantityOnHand: stock.quantityOnHand,
-    })),
-    createdAtUtc: item.createdAtUtc,
-    lastModifiedAtUtc: item.lastModifiedAtUtc,
+    onHand,
+    reserved,
+    available: onHand - reserved,
+    godownCount: item.stocks.filter(
+      (stock) => stock.quantityOnHand > 0 || stock.reservedQuantity > 0
+    ).length,
   };
 }
 
-function demoInventoryItemQuantity(item: DemoInventoryItem): number {
-  return item.stocks.reduce((sum, stock) => sum + stock.quantityOnHand, 0);
+function toDemoCommodityRow(item: DemoCommodityInventory): InventoryCommodityRowDto {
+  const totals = demoCommodityTotals(item);
+  const isOutOfStock = totals.onHand <= 0;
+  const isLowStock =
+    totals.onHand > 0 && item.reorderLevelKg != null && totals.available <= item.reorderLevelKg;
+  return {
+    commodityId: item.commodityId,
+    fpcId: DEMO_FPC_ID,
+    fpcName: 'Sample FPC (Demo)',
+    code: item.code,
+    name: item.name,
+    unit: item.unit,
+    godownCount: totals.godownCount,
+    onHandQuantity: totals.onHand,
+    reservedQuantity: totals.reserved,
+    availableQuantity: totals.available,
+    valuationRatePerKg: item.valuationRatePerKg,
+    stockValue:
+      item.valuationRatePerKg == null ? null : totals.onHand * item.valuationRatePerKg,
+    reorderLevelKg: item.reorderLevelKg,
+    isOutOfStock,
+    isLowStock,
+    stockStatus: isOutOfStock ? 'OutOfStock' : isLowStock ? 'LowStock' : 'InStock',
+    settingsUpdatedAtUtc: null,
+  };
 }
 
-function demoInventoryNextRef(): string {
+function buildDemoCommodityRows(query: URLSearchParams): InventoryCommodityRowDto[] {
+  const search = queryText(query, 'search');
+  const storeId = queryText(query, 'storeId');
+  const stockStatus = queryText(query, 'stockStatus').toLowerCase();
+  const sortBy = queryText(query, 'sortBy').toLowerCase();
+  const sortDescending =
+    queryText(query, 'sortDirection').toLowerCase() === 'desc' ||
+    (!queryText(query, 'sortDirection') && queryText(query, 'sortDescending') === 'true');
+
+  let rows = demoInventory.commodities.map(toDemoCommodityRow);
+
+  if (search) {
+    rows = rows.filter(
+      (row) => includesText(row.name, search) || includesText(row.code, search)
+    );
+  }
+  if (storeId) {
+    const storeIds = new Set(
+      demoInventory.commodities
+        .filter((item) =>
+          item.stocks.some(
+            (stock) =>
+              stock.storeId === storeId &&
+              (stock.quantityOnHand > 0 || stock.reservedQuantity > 0)
+          )
+        )
+        .map((item) => item.commodityId)
+    );
+    rows = rows.filter((row) => storeIds.has(row.commodityId));
+  }
+  if (stockStatus && stockStatus !== 'all') {
+    if (stockStatus === 'instock') rows = rows.filter((row) => row.stockStatus === 'InStock');
+    else if (stockStatus === 'lowstock') rows = rows.filter((row) => row.stockStatus === 'LowStock');
+    else if (stockStatus === 'outofstock') rows = rows.filter((row) => row.stockStatus === 'OutOfStock');
+    else if (stockStatus === 'reordernotconfigured') {
+      rows = rows.filter((row) => row.reorderLevelKg == null);
+    }
+  }
+
+  const statusRank = (row: InventoryCommodityRowDto) =>
+    row.stockStatus === 'OutOfStock' ? 0 : row.stockStatus === 'LowStock' ? 1 : 2;
+  const valueFor = (row: InventoryCommodityRowDto): string | number => {
+    switch (sortBy) {
+      case 'code':
+        return row.code.toLowerCase();
+      case 'godowns':
+      case 'godowncount':
+        return row.godownCount;
+      case 'onhand':
+        return row.onHandQuantity;
+      case 'reserved':
+        return row.reservedQuantity;
+      case 'available':
+        return row.availableQuantity;
+      case 'valuationrate':
+        return row.valuationRatePerKg ?? -1;
+      case 'stockvalue':
+        return row.stockValue ?? -1;
+      case 'reorderlevel':
+        return row.reorderLevelKg ?? -1;
+      case 'status':
+        return statusRank(row);
+      default:
+        return row.name.toLowerCase();
+    }
+  };
+
+  rows.sort((a, b) => {
+    const av = valueFor(a);
+    const bv = valueFor(b);
+    const diff =
+      typeof av === 'number' && typeof bv === 'number'
+        ? av - bv
+        : String(av).localeCompare(String(bv));
+    return sortDescending ? -diff : diff;
+  });
+
+  return rows;
+}
+
+function summarizeDemoCommodities(rows: InventoryCommodityRowDto[]): InventoryCommoditySummaryDto {
+  const valuationConfiguredCount = rows.filter((row) => row.valuationRatePerKg != null).length;
+  const valuationNotConfiguredCount = rows.length - valuationConfiguredCount;
+  return {
+    totalCommodities: rows.length,
+    totalOnHandKg: rows.reduce((sum, row) => sum + row.onHandQuantity, 0),
+    totalReservedKg: rows.reduce((sum, row) => sum + row.reservedQuantity, 0),
+    totalAvailableKg: rows.reduce((sum, row) => sum + row.availableQuantity, 0),
+    inStockCount: rows.filter((row) => row.stockStatus === 'InStock').length,
+    lowStockCount: rows.filter((row) => row.stockStatus === 'LowStock').length,
+    outOfStockCount: rows.filter((row) => row.stockStatus === 'OutOfStock').length,
+    valuationConfiguredCount,
+    valuationNotConfiguredCount,
+    valuationPartial: valuationConfiguredCount > 0 && valuationNotConfiguredCount > 0,
+    totalStockValue: rows.reduce((sum, row) => sum + (row.stockValue ?? 0), 0),
+    reorderConfiguredCount: rows.filter((row) => row.reorderLevelKg != null).length,
+    reorderNotConfiguredCount: rows.filter((row) => row.reorderLevelKg == null).length,
+  };
+}
+
+function buildDemoCommodityRegister(query: URLSearchParams): InventoryCommodityRegisterDto {
+  const filteredRows = buildDemoCommodityRows(query);
+  const paged = pageResult(filteredRows, query, 10);
+  const summary = summarizeDemoCommodities(filteredRows);
+  return { ...paged, summary };
+}
+
+function toDemoInventoryItemDto(
+  item: DemoCommodityInventory | DemoFarmerProductInventory,
+  itemType: InventoryItemType
+): InventoryItemDto {
+  const isCommodity = itemType === 'Commodity';
+  const totals = isCommodity
+    ? demoCommodityTotals(item as DemoCommodityInventory)
+    : (() => {
+        const stocks = (item as DemoFarmerProductInventory).stocks;
+        const onHand = stocks.reduce((sum, stock) => sum + stock.quantityOnHand, 0);
+        const reserved = stocks.reduce((sum, stock) => sum + stock.reservedQuantity, 0);
+        return { onHand, reserved, available: onHand - reserved };
+      })();
+  const commodity = isCommodity ? (item as DemoCommodityInventory) : null;
+  const valuationRatePerKg = commodity?.valuationRatePerKg ?? null;
+  const reorderLevelKg = commodity?.reorderLevelKg ?? null;
+  const isOutOfStock = totals.onHand <= 0;
+  const isLowStock =
+    totals.onHand > 0 && reorderLevelKg != null && totals.available <= reorderLevelKg;
+  return {
+    id: commodity ? commodity.commodityId : (item as DemoFarmerProductInventory).id,
+    fpcId: DEMO_FPC_ID,
+    itemType,
+    code: item.code,
+    name: item.name,
+    category: commodity ? 'Produce' : (item as DemoFarmerProductInventory).category,
+    unit: item.unit,
+    quantityOnHand: totals.onHand,
+    reservedQuantity: totals.reserved,
+    availableQuantity: totals.available,
+    valuationRatePerKg,
+    stockValue: valuationRatePerKg == null ? null : totals.onHand * valuationRatePerKg,
+    reorderLevelKg,
+    isLowStock,
+    isOutOfStock,
+    isActive: commodity ? true : (item as DemoFarmerProductInventory).isActive,
+    stocks: item.stocks.map((stock) => {
+      const info = demoInvStore(stock.storeId);
+      return {
+        storeId: stock.storeId,
+        storeName: info.storeName,
+        storeCode: info.storeCode,
+        quantityOnHand: stock.quantityOnHand,
+        reservedQuantity: stock.reservedQuantity,
+        availableQuantity: stock.quantityOnHand - stock.reservedQuantity,
+      };
+    }),
+    createdAtUtc: DEMO_TS,
+    lastModifiedAtUtc: DEMO_TS,
+  };
+}
+
+function demoInventoryNextRef(prefix: string): string {
   const number = demoInventory.nextNumber++;
-  return `STK-2026-${String(number).padStart(4, '0')}`;
+  return `${prefix}-2026-${String(number).padStart(4, '0')}`;
+}
+
+function demoCsvCell(value: string | number | null): string {
+  if (value == null) return 'Not configured';
+  return `"${String(value).replace(/"/g, '""')}"`;
+}
+
+function buildDemoCommodityCsv(query: URLSearchParams): string {
+  const rows = buildDemoCommodityRows(query);
+  const header = [
+    'Commodity',
+    'Code',
+    'Godowns',
+    'On Hand (kg)',
+    'Reserved (kg)',
+    'Available (kg)',
+    'Valuation Rate (INR/kg)',
+    'Stock Value (INR)',
+    'Reorder Level (kg)',
+    'Status',
+  ];
+  const lines = rows.map((row) => [
+    demoCsvCell(row.name),
+    demoCsvCell(row.code),
+    demoCsvCell(row.godownCount),
+    demoCsvCell(row.onHandQuantity),
+    demoCsvCell(row.reservedQuantity),
+    demoCsvCell(row.availableQuantity),
+    demoCsvCell(row.valuationRatePerKg),
+    demoCsvCell(row.stockValue),
+    demoCsvCell(row.reorderLevelKg),
+    demoCsvCell(row.isOutOfStock ? 'OutOfStock' : row.isLowStock ? 'LowStock' : 'InStock'),
+  ]);
+  return [header.map((cell) => demoCsvCell(cell)).join(','), ...lines.map((line) => line.join(','))].join(
+    '\n'
+  );
 }
 
 function handleInventory(req: ParsedRequest): DemoResult | null {
@@ -4756,33 +4987,33 @@ function handleInventory(req: ParsedRequest): DemoResult | null {
 
   if (method === 'GET' && path === '/inventory/overview') {
     const days = toNumber(queryText(query, 'days'), 7);
-    const commodityItems = demoInventory.items.filter((i) => i.itemType === 'Commodity');
-    const farmerItems = demoInventory.items.filter((i) => i.itemType === 'FarmerProduct');
-    const qtyOf = (item: DemoInventoryItem) => demoInventoryItemQuantity(item);
-    const isLow = (item: DemoInventoryItem) =>
-      item.lowStockThreshold > 0 && qtyOf(item) <= item.lowStockThreshold;
+    const commodityItems = demoInventory.commodities;
+    const commodityRows = commodityItems.map(toDemoCommodityRow);
+    const summary = summarizeDemoCommodities(commodityRows);
+    const farmerItems = demoInventory.farmerProducts;
+    const farmerQty = (item: DemoFarmerProductInventory) =>
+      item.stocks.reduce((sum, stock) => sum + stock.quantityOnHand, 0);
 
-    const commodityDistributionMap = new Map<string, { quantity: number; unit: string }>();
-    for (const item of commodityItems) {
-      const previous = commodityDistributionMap.get(item.name);
-      commodityDistributionMap.set(item.name, {
-        quantity: (previous?.quantity ?? 0) + qtyOf(item),
-        unit: item.unit,
-      });
-    }
-
-    const unitBuckets = new Map<string, { total: number; items: { name: string; quantity: number; unit: string }[] }>();
+    const unitBuckets = new Map<
+      string,
+      { total: number; items: { commodityId: string; name: string; quantity: number; unit: string }[] }
+    >();
     for (const item of farmerItems) {
       const normalized = item.unit.toLowerCase();
       const bucket =
         ['kg', 'kgs', 'kilogram', 'kilograms'].includes(normalized)
           ? 'KG'
           : ['bag', 'bags'].includes(normalized)
-          ? 'BAGS'
-          : 'OTHER UNITS';
+            ? 'BAGS'
+            : 'OTHER UNITS';
       const current = unitBuckets.get(bucket) ?? { total: 0, items: [] };
-      current.total += qtyOf(item);
-      current.items.push({ name: item.name, quantity: qtyOf(item), unit: item.unit });
+      current.total += farmerQty(item);
+      current.items.push({
+        commodityId: item.id,
+        name: item.name,
+        quantity: farmerQty(item),
+        unit: item.unit,
+      });
       unitBuckets.set(bucket, current);
     }
 
@@ -4796,10 +5027,13 @@ function handleInventory(req: ParsedRequest): DemoResult | null {
     });
 
     const storeIds = ['demo-store-1', 'demo-store-2', 'demo-store-3'];
-    const inputByStore = [1255, 550, 320];
-    const godownDistribution = storeIds.map((storeId, index) => {
+    const godownDistribution = storeIds.map((storeId) => {
       const store = demoInvStore(storeId);
       const commodityQuantity = commodityItems.reduce((sum, item) => {
+        const stock = item.stocks.find((s) => s.storeId === storeId);
+        return sum + (stock?.quantityOnHand ?? 0);
+      }, 0);
+      const farmerProductQuantity = farmerItems.reduce((sum, item) => {
         const stock = item.stocks.find((s) => s.storeId === storeId);
         return sum + (stock?.quantityOnHand ?? 0);
       }, 0);
@@ -4808,37 +5042,47 @@ function handleInventory(req: ParsedRequest): DemoResult | null {
         storeName: store.storeName,
         commodityQuantity,
         commodityUnit: 'kg',
-        farmerProductQuantity: inputByStore[index] ?? 0,
-        farmerProductUnit: 'bags',
+        farmerProductQuantity,
+        farmerProductUnit: 'units',
       };
     });
 
+    const activeReservationCount = commodityItems.reduce(
+      (count, item) => count + item.stocks.filter((stock) => stock.reservedQuantity > 0).length,
+      0
+    );
+
     const overview: InventoryOverviewDto = {
-      totalCommodityItems: commodityItems.length,
-      totalCommodityQuantity: commodityItems.reduce((sum, item) => sum + qtyOf(item), 0),
+      totalCommodityItems: summary.totalCommodities,
+      totalCommodityQuantity: summary.totalOnHandKg,
       commodityUnit: 'kg',
-      lowStockCommodityCount: commodityItems.filter(isLow).length,
+      lowStockCommodityCount: summary.lowStockCount,
       totalFarmerProducts: farmerItems.length,
-      lowStockFarmerProductCount: farmerItems.filter(isLow).length,
+      lowStockFarmerProductCount: 0,
+      farmerProductLowStockConfigured: false,
       totalGodowns: Math.max(3, state.stores.length),
       activeGodowns: Math.max(3, state.stores.length),
-      pendingStockOperations: 4,
-      pendingReceipts: 2,
-      pendingTransfers: 2,
-      commodityInventoryValue: commodityItems.reduce((sum, item) => sum + qtyOf(item) * item.unitPrice, 0),
-      farmerProductInventoryValue: farmerItems.reduce((sum, item) => sum + qtyOf(item) * item.unitPrice, 0),
+      activeReservationCount,
+      totalReservedQuantity: summary.totalReservedKg,
+      commodityInventoryValue: summary.valuationConfiguredCount === 0 ? null : summary.totalStockValue,
+      commodityValuationPartial: summary.valuationPartial,
+      unconfiguredCommodityValuationCount: summary.valuationNotConfiguredCount,
+      farmerProductInventoryValue: null,
       stockInTodayQuantity: 2500,
       stockOutTodayQuantity: 1200,
       todayUnit: 'kg',
       farmerProductUnit: 'bags',
       farmerProductStockInTodayQuantity: 120,
       farmerProductStockOutTodayQuantity: 35,
-      pendingFarmerProductReceipts: 2,
-      commodityDistribution: Array.from(commodityDistributionMap.entries()).map(([name, value]) => ({
-        name,
-        quantity: value.quantity,
-        unit: value.unit,
-      })),
+      commodityDistribution: commodityRows
+        .slice()
+        .sort((a, b) => b.onHandQuantity - a.onHandQuantity)
+        .map((row) => ({
+          commodityId: row.commodityId,
+          name: row.name,
+          quantity: row.onHandQuantity,
+          unit: row.unit,
+        })),
       farmerProductsByUnit: Array.from(unitBuckets.entries()).map(([unit, value]) => ({
         unit,
         totalQuantity: value.total,
@@ -4857,188 +5101,186 @@ function handleInventory(req: ParsedRequest): DemoResult | null {
     return ok(overview);
   }
 
+  if (method === 'GET' && path === '/inventory/commodities') {
+    return ok(buildDemoCommodityRegister(query));
+  }
+
+  if (method === 'GET' && path === '/inventory/commodities/export') {
+    return { data: buildDemoCommodityCsv(query) };
+  }
+
+  if ((m = path.match(/^\/inventory\/commodities\/([^/]+)\/settings$/)) && method === 'PUT') {
+    const commodity = demoInventory.commodities.find((item) => item.commodityId === m![1]);
+    if (!commodity) return fail(404, 'Sample demo commodity not found.');
+    const parseSetting = (value: unknown): number | null => {
+      if (value === null || value === undefined || value === '') return null;
+      return toNumber(value, 0);
+    };
+    const valuationRatePerKg = parseSetting(body.valuationRatePerKg);
+    const reorderLevelKg = parseSetting(body.reorderLevelKg);
+    if (valuationRatePerKg != null && (valuationRatePerKg < 0 || !Number.isFinite(valuationRatePerKg))) {
+      return fail(400, 'Valuation rate must be zero or greater.');
+    }
+    if (reorderLevelKg != null && (reorderLevelKg < 0 || !Number.isFinite(reorderLevelKg))) {
+      return fail(400, 'Reorder level must be zero or greater.');
+    }
+    commodity.valuationRatePerKg = valuationRatePerKg;
+    commodity.reorderLevelKg = reorderLevelKg;
+    return ok({
+      commodityId: commodity.commodityId,
+      fpcId: DEMO_FPC_ID,
+      commodityCode: commodity.code,
+      commodityName: commodity.name,
+      valuationRatePerKg: commodity.valuationRatePerKg,
+      reorderLevelKg: commodity.reorderLevelKg,
+      lastModifiedAtUtc: new Date().toISOString(),
+      lastModifiedByUserId: null,
+    });
+  }
+
   if (method === 'GET' && path === '/inventory/items') {
     const itemType = queryText(query, 'itemType');
     const search = queryText(query, 'search');
     const storeId = queryText(query, 'storeId');
     const isActive = queryText(query, 'isActive');
-    let items = demoInventory.items.slice();
-    if (itemType) items = items.filter((i) => i.itemType === itemType);
+    let items: InventoryItemDto[] = [
+      ...(itemType === 'Commodity' || !itemType
+        ? demoInventory.commodities.map((item) => toDemoInventoryItemDto(item, 'Commodity'))
+        : []),
+      ...(itemType === 'FarmerProduct' || !itemType
+        ? demoInventory.farmerProducts.map((item) => toDemoInventoryItemDto(item, 'FarmerProduct'))
+        : []),
+    ];
+    if (itemType) items = items.filter((item) => item.itemType === itemType);
     if (search) {
-      items = items.filter((i) =>
-        [i.name, i.code, i.category, i.unit].some((value) => includesText(value, search))
+      items = items.filter((item) =>
+        [item.name, item.code, item.category, item.unit].some((value) => includesText(value, search))
       );
     }
-    if (storeId) items = items.filter((i) => i.stocks.some((stock) => stock.storeId === storeId && stock.quantityOnHand > 0));
-    if (isActive === 'true') items = items.filter((i) => i.isActive);
-    if (isActive === 'false') items = items.filter((i) => !i.isActive);
-    return ok(pageResult(items.map(toDemoInventoryDto), query, 10));
+    if (storeId) {
+      items = items.filter((item) =>
+        item.stocks.some((stock) => stock.storeId === storeId && stock.quantityOnHand > 0)
+      );
+    }
+    if (isActive === 'true') items = items.filter((item) => item.isActive);
+    if (isActive === 'false') items = items.filter((item) => !item.isActive);
+    return ok(pageResult(items, query, 10));
   }
 
   if (method === 'GET' && path === '/inventory/movements') {
     const search = queryText(query, 'search');
+    const itemType = queryText(query, 'itemType');
+    const itemId = queryText(query, 'itemId');
+    const storeId = queryText(query, 'storeId');
+    const movementType = queryText(query, 'movementType');
     let items = demoInventory.movements.slice();
     if (search) {
       items = items.filter((movement) =>
         [movement.referenceNumber, movement.itemName].some((value) => includesText(value, search))
       );
     }
+    if (itemType) items = items.filter((movement) => movement.itemType === itemType);
+    if (itemId) items = items.filter((movement) => movement.itemId === itemId);
+    if (movementType) items = items.filter((movement) => movement.movementType === movementType);
+    if (storeId) {
+      items = items.filter(
+        (movement) => movement.fromStoreId === storeId || movement.toStoreId === storeId
+      );
+    }
     return ok(pageResult(items, query, 10));
   }
 
-  if (method === 'POST' && path === '/inventory/movements') {
-    const item = demoInventory.items.find((i) => i.id === toStringValue(body.itemId));
-    if (!item) return fail(404, 'Sample demo inventory item not found.');
-    const movementType = toStringValue(body.movementType, 'StockIn') as InventoryMovementKind;
-    const quantity = toNumber(body.quantity, 0);
-    if (quantity <= 0) return fail(400, 'Quantity must be greater than zero.');
+  const postManualMovement = (
+    movementType: InventoryMovementKind,
+    prefix: string,
+    sourceType: string
+  ): DemoResult | null => {
+    const commodity = demoInventory.commodities.find(
+      (item) => item.commodityId === toStringValue(body.commodityId)
+    );
+    if (!commodity) return fail(404, 'Sample demo commodity not found.');
+    const quantity = toNumber(body.quantityKg, 0);
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      return fail(400, 'Quantity must be greater than zero.');
+    }
 
-    const applyDelta = (storeId: string, delta: number): string | null => {
-      if (!storeId) return 'Select a godown.';
-      const existing = item.stocks.find((stock) => stock.storeId === storeId);
-      if (!existing) {
-        if (delta < 0) return 'Insufficient stock in the selected godown.';
-        item.stocks.push(demoInvStock(storeId, delta));
-        return null;
+    const findOrCreateStock = (storeId: string): DemoInventoryStock => {
+      let stock = commodity.stocks.find((entry) => entry.storeId === storeId);
+      if (!stock) {
+        stock = demoInvStock(storeId, 0, 0);
+        commodity.stocks.push(stock);
       }
-      const next = existing.quantityOnHand + delta;
-      if (next < 0) return 'Insufficient stock in the selected godown.';
-      existing.quantityOnHand = next;
-      return null;
+      return stock;
     };
 
     let fromStoreId: string | null = null;
     let toStoreId: string | null = null;
+    let godownLabel: string;
+
     if (movementType === 'StockIn') {
-      toStoreId = toStringValue(body.storeId || body.toStoreId);
-      const error = applyDelta(toStoreId, quantity);
-      if (error) return fail(400, error);
+      toStoreId = toStringValue(body.storeId);
+      if (!toStoreId) return fail(400, 'Select a godown.');
+      findOrCreateStock(toStoreId).quantityOnHand += quantity;
+      godownLabel = demoInvStore(toStoreId).storeName;
     } else if (movementType === 'StockOut') {
-      fromStoreId = toStringValue(body.storeId || body.fromStoreId);
-      const error = applyDelta(fromStoreId, -quantity);
-      if (error) return fail(400, error);
-    } else if (movementType === 'Transfer') {
+      fromStoreId = toStringValue(body.storeId);
+      if (!fromStoreId) return fail(400, 'Select a godown.');
+      const stock = commodity.stocks.find((entry) => entry.storeId === fromStoreId);
+      if (!stock || stock.quantityOnHand - stock.reservedQuantity < quantity) {
+        return fail(409, 'Insufficient unreserved stock in the selected godown.');
+      }
+      stock.quantityOnHand -= quantity;
+      godownLabel = demoInvStore(fromStoreId).storeName;
+    } else {
       fromStoreId = toStringValue(body.fromStoreId);
       toStoreId = toStringValue(body.toStoreId);
       if (!fromStoreId || !toStoreId) return fail(400, 'Select both godowns.');
-      if (fromStoreId === toStoreId) return fail(400, 'Source and destination godown must be different.');
-      const fromError = applyDelta(fromStoreId, -quantity);
-      if (fromError) return fail(400, fromError);
-      const toError = applyDelta(toStoreId, quantity);
-      if (toError) return fail(400, toError);
-    } else {
-      return fail(400, 'Invalid movement type.');
+      if (fromStoreId === toStoreId) {
+        return fail(400, 'Source and destination godown must be different.');
+      }
+      const fromStock = commodity.stocks.find((entry) => entry.storeId === fromStoreId);
+      if (!fromStock || fromStock.quantityOnHand - fromStock.reservedQuantity < quantity) {
+        return fail(409, 'Insufficient unreserved stock in the source godown.');
+      }
+      fromStock.quantityOnHand -= quantity;
+      findOrCreateStock(toStoreId).quantityOnHand += quantity;
+      godownLabel = `${demoInvStore(fromStoreId).storeName} → ${demoInvStore(toStoreId).storeName}`;
     }
 
-    const fromName = fromStoreId ? demoInvStore(fromStoreId).storeName : null;
-    const toName = toStoreId ? demoInvStore(toStoreId).storeName : null;
-    const movementLabel =
-      movementType === 'StockIn' ? 'Stock IN' : movementType === 'StockOut' ? 'Stock OUT' : 'Transfer';
-    const godownLabel =
-      movementType === 'StockIn'
-        ? toName ?? '—'
-        : movementType === 'StockOut'
-        ? fromName ?? '—'
-        : `${fromName ?? '—'} → ${toName ?? '—'}`;
-    const movement: InventoryMovementDto = {
-      id: `demo-inv-mov-${Date.now()}`,
-      referenceNumber: demoInventoryNextRef(),
-      itemId: item.id,
-      itemType: item.itemType,
-      itemName: item.name,
-      unit: item.unit,
+    const movement = demoInvMovement(
+      `demo-inv-mov-${Date.now()}`,
+      demoInventoryNextRef(prefix),
+      commodity.commodityId,
+      'Commodity',
+      commodity.name,
+      commodity.unit,
       movementType,
-      movementLabel,
       quantity,
-      fromStoreId,
-      fromStoreName: fromName,
-      toStoreId,
-      toStoreName: toName,
       godownLabel,
-      status: 'Posted',
-      note: toStringValue(body.note) || null,
-      createdAtUtc: new Date().toISOString(),
-    };
+      toStringValue(body.remarks) || null,
+      new Date().toISOString(),
+      sourceType,
+      fromStoreId,
+      toStoreId
+    );
     demoInventory.movements.unshift(movement);
     return ok(movement, 'Sample demo stock movement posted in memory.');
-  }
+  };
 
-  if (method === 'POST' && path === '/inventory/items') {
-    const itemType = toStringValue(body.itemType, 'Commodity') === 'FarmerProduct' ? 'FarmerProduct' : 'Commodity';
-    const name = toStringValue(body.name).trim();
-    if (!name) return fail(400, 'Item name is required.');
-    const prefix = itemType === 'Commodity' ? 'COM' : 'FRP';
-    const nextCodeNumber =
-      demoInventory.items.filter((i) => i.itemType === itemType).length + 1;
-    const openingQuantity = toNumber(body.openingQuantity, 0);
-    const storeId = toStringValue(body.storeId);
-    if (openingQuantity > 0 && !storeId) return fail(400, 'Select a godown for opening stock.');
-    const created: DemoInventoryItem = {
-      id: `demo-inv-new-${Date.now()}`,
-      itemType,
-      code: `${prefix}-${String(nextCodeNumber).padStart(3, '0')}`,
-      name,
-      category: toStringValue(body.category),
-      unit: toStringValue(body.unit, 'kg'),
-      unitPrice: toNumber(body.unitPrice, 0),
-      lowStockThreshold: toNumber(body.lowStockThreshold, 0),
-      isActive: body.isActive !== undefined ? Boolean(body.isActive) : true,
-      stocks: openingQuantity > 0 && storeId ? [demoInvStock(storeId, openingQuantity)] : [],
-      createdAtUtc: new Date().toISOString(),
-      lastModifiedAtUtc: new Date().toISOString(),
-    };
-    demoInventory.items.unshift(created);
-    if (openingQuantity > 0 && storeId) {
-      demoInventory.movements.unshift(
-        demoInvMovement(
-          `demo-inv-mov-${Date.now()}`,
-          demoInventoryNextRef(),
-          created.id,
-          created.itemType,
-          created.name,
-          created.unit,
-          'StockIn',
-          'Stock IN',
-          openingQuantity,
-          demoInvStore(storeId).storeName,
-          'Opening stock',
-          new Date().toISOString()
-        )
-      );
-    }
-    return ok(toDemoInventoryDto(created), 'Sample demo inventory item created in memory.');
+  if (method === 'POST' && path === '/inventory/stock-in') {
+    return postManualMovement('StockIn', 'STIN', 'Manual Stock IN');
   }
-
-  if ((m = path.match(/^\/inventory\/items\/([^/]+)$/)) && method === 'PUT') {
-    const item = demoInventory.items.find((i) => i.id === m![1]);
-    if (!item) return fail(404, 'Sample demo inventory item not found.');
-    item.name = toStringValue(body.name, item.name).trim() || item.name;
-    item.category = toStringValue(body.category, item.category);
-    item.unit = toStringValue(body.unit, item.unit);
-    item.unitPrice = toNumber(body.unitPrice, item.unitPrice);
-    item.lowStockThreshold = toNumber(body.lowStockThreshold, item.lowStockThreshold);
-    item.isActive = body.isActive !== undefined ? Boolean(body.isActive) : item.isActive;
-    item.lastModifiedAtUtc = new Date().toISOString();
-    return ok(toDemoInventoryDto(item), 'Sample demo inventory item updated in memory.');
+  if (method === 'POST' && path === '/inventory/stock-out') {
+    return postManualMovement('StockOut', 'STOUT', 'Manual Stock OUT');
   }
-
-  if ((m = path.match(/^\/inventory\/items\/([^/]+)$/)) && method === 'DELETE') {
-    const index = demoInventory.items.findIndex((i) => i.id === m![1]);
-    if (index < 0) return fail(404, 'Sample demo inventory item not found.');
-    if (demoInventoryItemQuantity(demoInventory.items[index]) > 0) {
-      return fail(409, 'This item still has stock on hand. Record a stock-out adjustment before deleting it.');
-    }
-    demoInventory.items.splice(index, 1);
-    return direct({ success: true, message: 'Sample demo inventory item deleted.' });
-  }
-
-  if ((m = path.match(/^\/inventory\/items\/([^/]+)$/)) && method === 'GET') {
-    const item = demoInventory.items.find((i) => i.id === m![1]);
-    return item ? ok(toDemoInventoryDto(item)) : fail(404, 'Sample demo inventory item not found.');
+  // Demo-mode-only handler for guided tour in-memory simulations; production uses /inventory/transfers/requests workflow endpoints.
+  if (method === 'POST' && path === '/inventory/transfers') {
+    return postManualMovement('Transfer', 'TRF', 'Manual Stock Transfer');
   }
 
   return null;
 }
+
 
 export function handleDemoApiRequest(args: string | FetchArgs): DemoResult {
   const req = parseRequest(args);

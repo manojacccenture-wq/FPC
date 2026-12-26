@@ -72,14 +72,17 @@ describe('navigation.config & navigationMatcher', () => {
       'fpc-buyer-sales',
       'fpc-purchase-orders',
       'fpc-farmer-orders',
+      'fpc-inventory-overview',
       'fpc-inventory-commodity',
       'fpc-inventory-farmer-products',
+      'fpc-inventory-godowns',
+      'fpc-inventory-transfers',
     ];
 
     for (const id of expectedIds) {
       expect(ids.has(id)).toBe(true);
     }
-    expect(ids.size).toBe(14);
+    expect(ids.size).toBe(17);
     expect(NAVIGATION_CONFIG.TsfAdmin.groups[0].items[0].id).toBe('fpc-management');
   });
 
@@ -112,13 +115,36 @@ describe('navigation.config & navigationMatcher', () => {
     );
     expect(findActiveNavigationMatch('/fpc/stores/s-1/edit', groups)?.item.id).toBe('fpc-stores');
     expect(findActiveNavigationMatch('/fpc/inventory', groups)?.item.id).toBe('fpc-inventory');
-    expect(findActiveNavigationMatch('/fpc/inventory', groups)?.subItem).toBeUndefined();
+    expect(findActiveNavigationMatch('/fpc/inventory', groups)?.subItem?.id).toBe(
+      'fpc-inventory-overview'
+    );
     expect(findActiveNavigationMatch('/fpc/inventory/commodity', groups)?.item.id).toBe('fpc-inventory');
     expect(findActiveNavigationMatch('/fpc/inventory/commodity', groups)?.subItem?.id).toBe(
       'fpc-inventory-commodity'
     );
     expect(findActiveNavigationMatch('/fpc/inventory/farmer-products', groups)?.subItem?.id).toBe(
       'fpc-inventory-farmer-products'
+    );
+    expect(findActiveNavigationMatch('/fpc/inventory/godowns', groups)?.item.id).toBe(
+      'fpc-inventory'
+    );
+    expect(findActiveNavigationMatch('/fpc/inventory/godowns', groups)?.subItem?.id).toBe(
+      'fpc-inventory-godowns'
+    );
+    expect(findActiveNavigationMatch('/fpc/inventory/godowns/store-1', groups)?.item.id).toBe(
+      'fpc-inventory'
+    );
+    expect(findActiveNavigationMatch('/fpc/inventory/godowns/store-1', groups)?.subItem?.id).toBe(
+      'fpc-inventory-godowns'
+    );
+    expect(findActiveNavigationMatch('/fpc/inventory/transfers/new', groups)?.subItem?.id).toBe(
+      'fpc-inventory-transfers'
+    );
+    expect(findActiveNavigationMatch('/fpc/inventory/transfers/trf-1/edit', groups)?.subItem?.id).toBe(
+      'fpc-inventory-transfers'
+    );
+    expect(findActiveNavigationMatch('/fpc/inventory/transfers/trf-1', groups)?.subItem?.id).toBe(
+      'fpc-inventory-transfers'
     );
   });
 
@@ -174,6 +200,18 @@ describe('navigation.config & navigationMatcher', () => {
     expect(resolveBreadcrumbFromConfig('/fpc/procurement/input-catalogue/manage', groups)).toEqual({
       eyebrow: 'TRADING & PROCUREMENT',
       trail: 'Buying > Purchase Orders > Manage Input Catalogue',
+    });
+    expect(resolveBreadcrumbFromConfig('/fpc/inventory/transfers/new', groups)).toEqual({
+      eyebrow: 'INVENTORY',
+      trail: 'FPC Portal > Inventory > Transfers > New Transfer',
+    });
+    expect(resolveBreadcrumbFromConfig('/fpc/inventory/transfers/trf-1/edit', groups)).toEqual({
+      eyebrow: 'INVENTORY',
+      trail: 'FPC Portal > Inventory > Transfers > Edit Transfer',
+    });
+    expect(resolveBreadcrumbFromConfig('/fpc/inventory/transfers/trf-1', groups)).toEqual({
+      eyebrow: 'INVENTORY',
+      trail: 'FPC Portal > Inventory > Transfers > Transfer Details',
     });
   });
 });

@@ -1,5 +1,8 @@
-import React from 'react';
-import { Card } from '../../../shared/components';
+import React, { useState } from 'react';
+import { Button, Card } from '../../../shared/components';
+import { hasAnyPermission } from '../../../shared/guards/permissions';
+import { useAppSelector } from '../../../app/store/hooks';
+import { useUpdateStoreQuarantineMutation } from '../api/storesApi';
 import { formatStoreTypeLabel } from '../constants/storeOptions';
 import type { StoreDetailsDto } from '../types/store.types';
 
@@ -26,10 +29,36 @@ const DetailField: React.FC<{ label: string; value?: React.ReactNode }> = ({ lab
 );
 
 export const StoreDetailsCards: React.FC<StoreDetailsCardsProps> = ({ store }) => {
+  const currentUser = useAppSelector((state) => state.auth.currentUser);
+  const canManageQuarantine =
+    currentUser?.activeRoleCode !== 'TsfAdmin' &&
+    hasAnyPermission(currentUser, ['store:manage_quarantine']);
+  const [updateQuarantine, { isLoading: isUpdatingQuarantine }] =
+    useUpdateStoreQuarantineMutation();
+  const [quarantineError, setQuarantineError] = useState<string | null>(null);
+
   const formattedCapacity =
     store.capacityValue !== null && store.capacityValue !== undefined
       ? `${store.capacityValue} ${store.capacityUnit || 'metric tonnes'}`
       : '—';
+
+  const handleToggleQuarantine = async () => {
+    setQuarantineError(null);
+    try {
+      await updateQuarantine({
+        id: store.id,
+        isQuarantineLocation: !store.isQuarantineLocation,
+        reason: store.isQuarantineLocation
+          ? 'Removed quarantine designation from Store Details'
+          : 'Designated as quarantine location from Store Details',
+      }).unwrap();
+    } catch (err) {
+      const detail = (err as { data?: { detail?: string; message?: string } })?.data;
+      setQuarantineError(
+        detail?.detail || detail?.message || 'Unable to update quarantine designation.'
+      );
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -62,7 +91,31 @@ export const StoreDetailsCards: React.FC<StoreDetailsCardsProps> = ({ store }) =
           <DetailField label="Store Capacity" value={formattedCapacity} />
           <DetailField label="Opening Date" value={formatDisplayDate(store.openingDate)} />
           <DetailField label="Store Status" value={store.status} />
+          <DetailField
+            label="Quarantine Location"
+            value={
+              <span className="inline-flex items-center gap-2">
+                <span>{store.isQuarantineLocation ? 'Yes (Quarantine)' : 'No'}</span>
+                {canManageQuarantine && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isUpdatingQuarantine}
+                    onClick={handleToggleQuarantine}
+                  >
+                    {store.isQuarantineLocation ? 'Remove' : 'Mark Quarantine'}
+                  </Button>
+                )}
+              </span>
+            }
+          />
         </div>
+        {quarantineError && (
+          <p className="mt-3 text-xs text-red-600" role="alert">
+            {quarantineError}
+          </p>
+        )}
       </Card>
 
       <Card className="p-6 bg-white border border-slate-200/80 shadow-xs">

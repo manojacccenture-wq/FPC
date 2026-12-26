@@ -239,12 +239,22 @@ export const NAVIGATION_CONFIG: Record<NavigationRole, RoleNavigationConfig> = {
             id: 'fpc-inventory',
             name: 'Inventory',
             icon: Boxes,
-            path: '/fpc/inventory',
-            matchExact: true,
             defaultOpen: true,
             requiredPermissions: ['inventory:view'],
             keywords: ['stock', 'warehouse', 'godown', 'commodity', 'farmer product'],
             subItems: [
+              {
+                id: 'fpc-inventory-overview',
+                name: 'Overview',
+                path: '/fpc/inventory',
+                matchExact: true,
+                requiredPermissions: ['inventory:view'],
+                keywords: ['inventory overview', 'stock summary', 'dashboard'],
+                breadcrumb: {
+                  eyebrow: 'INVENTORY',
+                  trail: 'FPC Portal > Inventory > Overview',
+                },
+              },
               {
                 id: 'fpc-inventory-commodity',
                 name: 'Commodity',
@@ -258,13 +268,35 @@ export const NAVIGATION_CONFIG: Record<NavigationRole, RoleNavigationConfig> = {
               },
               {
                 id: 'fpc-inventory-farmer-products',
-                name: 'Farmer Product',
+                name: 'Farmer Products',
                 path: '/fpc/inventory/farmer-products',
                 requiredPermissions: ['inventory:view'],
                 keywords: ['farmer products inventory', 'input stock', 'seeds', 'fertiliser'],
                 breadcrumb: {
                   eyebrow: 'INVENTORY',
-                  trail: 'FPC Portal > Inventory > Farmer Product',
+                  trail: 'FPC Portal > Inventory > Farmer Products',
+                },
+              },
+              {
+                id: 'fpc-inventory-godowns',
+                name: 'Godowns',
+                path: '/fpc/inventory/godowns',
+                requiredPermissions: ['inventory:view'],
+                keywords: ['godown management', 'warehouse stock', 'storage locations'],
+                breadcrumb: {
+                  eyebrow: 'INVENTORY',
+                  trail: 'FPC Portal > Inventory > Godowns',
+                },
+              },
+              {
+                id: 'fpc-inventory-transfers',
+                name: 'Transfers',
+                path: '/fpc/inventory/transfers',
+                requiredPermissions: ['inventory:view'],
+                keywords: ['stock transfer', 'inter-godown', 'movement request', 'quarantine'],
+                breadcrumb: {
+                  eyebrow: 'INVENTORY',
+                  trail: 'FPC Portal > Inventory > Transfers',
                 },
               },
             ],

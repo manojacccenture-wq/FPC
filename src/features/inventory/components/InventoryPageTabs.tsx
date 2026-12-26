@@ -2,6 +2,8 @@ import React from 'react';
 
 export type InventoryTabKey =
   | 'overview'
+  | 'commodity'
+  | 'farmer-products'
   | 'godowns'
   | 'transfers'
   | 'movements'
@@ -14,6 +16,8 @@ interface InventoryPageTabsProps {
 
 const TABS: ReadonlyArray<{ key: InventoryTabKey; label: string }> = [
   { key: 'overview', label: 'Overview' },
+  { key: 'commodity', label: 'Commodity' },
+  { key: 'farmer-products', label: 'Farmer products' },
   { key: 'godowns', label: 'Godowns' },
   { key: 'transfers', label: 'Transfers' },
   { key: 'movements', label: 'Movements' },
@@ -21,8 +25,8 @@ const TABS: ReadonlyArray<{ key: InventoryTabKey; label: string }> = [
 ];
 
 /**
- * Page-level Inventory tabs. Commodity and Farmer Product live in the sidebar,
- * so they are intentionally not repeated here.
+ * Global seven-pill Inventory navigation bar displayed consistently across
+ * Overview, Commodity, and Farmer Products pages (DEC-01).
  */
 export const InventoryPageTabs: React.FC<InventoryPageTabsProps> = ({
   activeKey,

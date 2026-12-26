@@ -22,6 +22,7 @@ export interface StoreListItemDto {
   capacityUnit?: string | null;
   premisesType?: string | null;
   status: StoreStatus;
+  isQuarantineLocation?: boolean;
   totalSales: number;
   inventoryItems: number;
   createdAtUtc: string;
@@ -121,6 +122,7 @@ export interface StoreDetailsDto {
   capacityUnit?: string | null;
   premisesType?: string | null;
   status: StoreStatus;
+  isQuarantineLocation?: boolean;
   totalSales: number;
   inventoryItems: number;
   bankAndKyc: StoreBankKycSummaryDto;

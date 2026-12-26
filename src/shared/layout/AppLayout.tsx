@@ -10,7 +10,7 @@ import { baseApi } from '../../app/api/baseApi';
 import { HomeTourController, resetTourState } from '../../features/home-tour';
 import { resetFlow03Demo } from '../../features/home-tour/demo/demoSlice';
 import { useDemoMode } from '../../features/home-tour/demo/demoMode';
-import { resetDemoApiBackend } from '../../features/home-tour/demo/demoApiBackend';
+import { resetDemoApiBackendIfLoaded } from '../../features/home-tour/demo/demoApiLoader';
 
 export interface AppLayoutProps {
   children?: React.ReactNode;
@@ -30,7 +30,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
     } catch {
       // Even if network call fails or token expired, client session must be purged
     } finally {
-      resetDemoApiBackend();
+      resetDemoApiBackendIfLoaded();
       dispatch(resetFlow03Demo());
       dispatch(resetTourState());
       dispatch(loggedOut());
