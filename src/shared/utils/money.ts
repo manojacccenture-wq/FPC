@@ -16,6 +16,21 @@ const inrWholeFormatter = new Intl.NumberFormat('en-IN', {
   maximumFractionDigits: 0,
 });
 
+const numberFormatters = new Map<number, Intl.NumberFormat>();
+
+/**
+ * Formats numbers using Indian digit grouping (`en-IN`) without currency symbol.
+ */
+export function formatIndianNumber(value: number, maxFractionDigits = 3): string {
+  const safe = Number.isFinite(value) ? value : 0;
+  let formatter = numberFormatters.get(maxFractionDigits);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat('en-IN', { maximumFractionDigits: maxFractionDigits });
+    numberFormatters.set(maxFractionDigits, formatter);
+  }
+  return formatter.format(safe);
+}
+
 export function formatIndianCurrency(value: number, options?: { stripZeroDecimals?: boolean }): string {
   const safe = Number.isFinite(value) ? value : 0;
   if (options?.stripZeroDecimals && Number.isInteger(safe)) {

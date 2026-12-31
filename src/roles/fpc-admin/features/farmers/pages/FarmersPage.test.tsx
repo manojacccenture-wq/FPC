@@ -119,7 +119,7 @@ describe('FarmersPage', () => {
     expect(screen.getByRole('menuitem', { name: /edit draft/i })).toBeInTheDocument();
   });
 
-  it('updates search and village filters independently and passes exact query params', () => {
+  it('updates search and village filters independently and passes exact query params', async () => {
     renderPage();
 
     fireEvent.change(screen.getByPlaceholderText(/search by name, member code, village/i), {
@@ -129,15 +129,17 @@ describe('FarmersPage', () => {
       target: { value: 'Belur' },
     });
 
-    expect(mockUseGetFarmersPagedQuery).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        pageNumber: 1,
-        pageSize: 10,
-        search: 'Ramesh',
-        status: undefined,
-        village: 'Belur',
-      })
-    );
+    await waitFor(() => {
+      expect(mockUseGetFarmersPagedQuery).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          pageNumber: 1,
+          pageSize: 10,
+          search: 'Ramesh',
+          status: undefined,
+          village: 'Belur',
+        })
+      );
+    });
   });
 
   it('opens Option A and Option B deletion modals and handles Draft deletion & error banner', async () => {

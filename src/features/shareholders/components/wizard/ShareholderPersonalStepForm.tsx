@@ -1,7 +1,7 @@
 import React from 'react';
 import { Controller, useFieldArray, type UseFormReturn } from 'react-hook-form';
-import { Search, Loader2, CheckCircle2, UserCheck, AlertCircle, Plus, Trash2, X } from 'lucide-react';
-import { Input, Select, Button, Alert, Card, Badge, DatePicker } from '../../../../shared/components';
+import { Search, Loader2, UserCheck, AlertCircle, Plus, Trash2 } from 'lucide-react';
+import { Input, Select, Button, Alert, Card, Badge, DatePicker, Radio } from '../../../../shared/components';
 import { WizardSectionCard } from '../../../../shared/components/wizard';
 import type { ShareholderFormValues } from '../../types/shareholderWizard.types';
 import { useShareholderFarmerLookup } from '../../hooks/useShareholderFarmerLookup';
@@ -75,19 +75,9 @@ export const ShareholderPersonalStepForm: React.FC<ShareholderPersonalStepFormPr
     <div className="space-y-6">
       {/* Toast Alert */}
       {toastMessage && (
-        <div className="flex items-center justify-between p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg shadow-sm">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-5 h-5 text-emerald-600 flex-shrink-0" />
-            <span className="text-sm font-medium">{toastMessage}</span>
-          </div>
-          <button
-            type="button"
-            onClick={clearToast}
-            className="text-emerald-600 hover:text-emerald-900 p-1"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+        <Alert tone="success" variant="bordered" onClose={clearToast}>
+          {toastMessage}
+        </Alert>
       )}
 
       {/* Lookup Error Alert */}
@@ -318,14 +308,14 @@ export const ShareholderPersonalStepForm: React.FC<ShareholderPersonalStepFormPr
                     <span className="font-semibold text-sm text-primary">
                       Nominee #{index + 1}
                     </span>
-                    <label className="flex items-center gap-2 cursor-pointer select-none">
-                      <input
-                        type="radio"
+                    <div className="flex items-center gap-1">
+                      <Radio
                         name="primaryNomineeRadio"
                         checked={currentIsPrimary}
                         disabled={readOnly || isSingleNominee}
                         onChange={() => handlePrimaryChange(index)}
-                        className="w-4 h-4 text-emerald-600 focus:ring-emerald-500 border-neutral-300"
+                        aria-label={currentIsPrimary ? 'Primary Nominee' : 'Set as Primary'}
+                        containerClassName="min-h-0 py-0 gap-0"
                       />
                       <span className="text-xs font-medium text-neutral-700">
                         {currentIsPrimary ? (
@@ -334,7 +324,7 @@ export const ShareholderPersonalStepForm: React.FC<ShareholderPersonalStepFormPr
                           'Set as Primary'
                         )}
                       </span>
-                    </label>
+                    </div>
                   </div>
 
                   {!readOnly && fields.length > 1 && (

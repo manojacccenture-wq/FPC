@@ -1,3 +1,4 @@
+import { formatIndianNumber } from '../../../shared/utils/money';
 import { STOCK_TRANSFER_RULES } from '../constants/stockTransferRules';
 import type { StockTransferFormState } from '../types/inventory.types';
 
@@ -26,7 +27,7 @@ export function validateTransferItem(form: StockTransferFormState): string | nul
     return 'Enter a transfer quantity greater than zero.';
   }
   if (quantity > STOCK_TRANSFER_RULES.maxQuantity) {
-    return `Transfer quantity cannot exceed ${STOCK_TRANSFER_RULES.maxQuantity.toLocaleString('en-IN')}.`;
+    return `Transfer quantity cannot exceed ${formatIndianNumber(STOCK_TRANSFER_RULES.maxQuantity, 3)}.`;
   }
   return null;
 }

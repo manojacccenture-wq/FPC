@@ -1,4 +1,5 @@
 import React from 'react';
+import { Button, Table, type TableColumn } from '../../../../shared/components';
 import type { InventoryMovementDto } from '../../types/inventory.types';
 import {
   formatInventoryQuantity,
@@ -17,7 +18,38 @@ export const OverviewRecentOperationsTable: React.FC<OverviewRecentOperationsTab
   isLoading,
   onView,
 }) => {
-  const qty = (value: number | undefined) => formatInventoryQuantity(value ?? 0);
+  const columns: TableColumn<InventoryMovementDto>[] = [
+    { id: 'reference', header: 'Reference', tone: 'strong', cell: (m) => m.referenceNumber },
+    { id: 'type', header: 'Type', tone: 'secondary', cell: (m) => inventoryItemTypeLabel(m.itemType) },
+    { id: 'item', header: 'Item', cell: (m) => m.itemName },
+    {
+      id: 'movement',
+      header: 'Movement',
+      cell: (m) => <span className={inventoryMovementTone(m.movementType)}>{m.movementLabel}</span>,
+    },
+    {
+      id: 'quantity',
+      header: 'Quantity',
+      cell: (m) => `${formatInventoryQuantity(m.quantity ?? 0)} ${m.unit}`,
+    },
+    { id: 'godown', header: 'Godown', tone: 'secondary', cell: (m) => m.godownLabel },
+    { id: 'status', header: 'Status', cell: (m) => m.status },
+    {
+      id: 'action',
+      header: 'Action',
+      cell: (m) => (
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          className="h-auto p-0 min-w-0 text-xs font-semibold text-[#115E3B] hover:bg-transparent hover:underline"
+          onClick={() => onView(m)}
+        >
+          View
+        </Button>
+      ),
+    },
+  ];
 
   return (
     <div>
@@ -28,58 +60,17 @@ export const OverviewRecentOperationsTable: React.FC<OverviewRecentOperationsTab
         </p>
       </div>
 
-      <div className="inventory-table-card mt-3">
-        <div className="inventory-table-scroll">
-          <table className="inventory-table" aria-label="Recent inventory operations">
-            <thead>
-              <tr>
-                <th>Reference</th>
-                <th>Type</th>
-                <th>Item</th>
-                <th>Movement</th>
-                <th>Quantity</th>
-                <th>Godown</th>
-                <th>Status</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {recentOperations.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="inventory-table__empty">
-                    {isLoading ? 'Loading recent operations…' : 'No stock operations recorded yet.'}
-                  </td>
-                </tr>
-              ) : (
-                recentOperations.map((movement) => (
-                  <tr key={movement.id}>
-                    <td className="is-strong">{movement.referenceNumber}</td>
-                    <td className="is-muted">{inventoryItemTypeLabel(movement.itemType)}</td>
-                    <td>{movement.itemName}</td>
-                    <td className={inventoryMovementTone(movement.movementType)}>
-                      {movement.movementLabel}
-                    </td>
-                    <td>
-                      {qty(movement.quantity)} {movement.unit}
-                    </td>
-                    <td className="is-muted">{movement.godownLabel}</td>
-                    <td>{movement.status}</td>
-                    <td>
-                      <button
-                        type="button"
-                        className="inventory-link-button"
-                        onClick={() => onView(movement)}
-                      >
-                        View
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <Table
+        ariaLabel="Recent inventory operations"
+        data={recentOperations}
+        columns={columns}
+        getRowKey={(m) => m.id}
+        isLoading={isLoading}
+        loadingState={<span className="text-secondary">Loading recent operations…</span>}
+        emptyState={<span className="text-secondary">No stock operations recorded yet.</span>}
+        containerClassName="inventory-table-card mt-3"
+        className="inventory-table"
+      />
     </div>
   );
 };

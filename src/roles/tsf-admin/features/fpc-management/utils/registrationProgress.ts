@@ -1,5 +1,8 @@
 import type { BadgeVariant } from '../../../../../shared/components';
-import { invitationApi, type DraftIdentifierInput } from '../../../../../features/onboarding/api/invitation.api';
+import {
+  registrationDraftStorage,
+  type DraftIdentifierInput,
+} from '../../../../../features/onboarding/api/registrationDraftStorage';
 
 export interface RegistrationProgressResult {
   percentage: number;
@@ -22,44 +25,7 @@ export interface ProgressCalculationOptions {
  * Counts how many onboarding wizard steps (1 to 8) have saved draft data in local persistent storage.
  */
 export function getSavedWizardStepsCount(identifier?: DraftIdentifierInput | null): number {
-  if (typeof window === 'undefined' || !identifier) {
-    return 0;
-  }
-
-  const tokenOrId = invitationApi.resolveDraftKey(identifier);
-  if (!tokenOrId) {
-    return 0;
-  }
-
-  let count = 0;
-
-  // Check Step 8 / final completion flag
-  try {
-    const isCompleted =
-      localStorage.getItem(`fpc_completed_${tokenOrId}`) === 'true';
-    if (isCompleted) {
-      return 8;
-    }
-  } catch {
-    // Local storage inaccessible
-  }
-
-  // Check individual step draft entries (1 to 7)
-  for (let step = 1; step <= 7; step += 1) {
-    try {
-      const raw = localStorage.getItem(`fpc_step${step}_${tokenOrId}`);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) {
-          count += 1;
-        }
-      }
-    } catch {
-      // Local storage inaccessible or invalid JSON
-    }
-  }
-
-  return count;
+  return registrationDraftStorage.countCompletedLocalSteps(identifier);
 }
 
 /**

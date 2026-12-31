@@ -52,8 +52,10 @@ export function useInfiniteSelectOptions<TScope extends string | number, TItem>(
   const fetchPageRef = useRef(fetchPage);
   const mapOptionRef = useRef(mapOption);
 
-  fetchPageRef.current = fetchPage;
-  mapOptionRef.current = mapOption;
+  useEffect(() => {
+    fetchPageRef.current = fetchPage;
+    mapOptionRef.current = mapOption;
+  }, [fetchPage, mapOption]);
 
   const normalizedSearch = search.trim();
   const isScopeActive =
@@ -156,15 +158,34 @@ export function useInfiniteSelectOptions<TScope extends string | number, TItem>(
   }, []);
 
   useEffect(() => {
-    reset();
-
-    if (!isScopeActive) {
-      return;
-    }
-
+    generationRef.current += 1;
+    inFlightPageRef.current = null;
+    loadedPagesRef.current = new Set();
+    seenValuesRef.current = new Set();
     const activeGeneration = generationRef.current;
-    void executePageFetch(scopeKey as TScope, 1, normalizedSearch, activeGeneration);
-  }, [isScopeActive, scopeKey, normalizedSearch, pageSize, reset, executePageFetch]);
+    let cancelled = false;
+
+    void Promise.resolve().then(() => {
+      if (cancelled || generationRef.current !== activeGeneration) {
+        return;
+      }
+      setOptions([]);
+      setIsLoading(false);
+      setIsLoadingMore(false);
+      setError(null);
+      setHasMore(false);
+      setTotalCount(0);
+      setCurrentPage(0);
+
+      if (isScopeActive) {
+        void executePageFetch(scopeKey as TScope, 1, normalizedSearch, activeGeneration);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isScopeActive, scopeKey, normalizedSearch, pageSize, executePageFetch]);
 
   const loadMore = useCallback(() => {
     if (!isScopeActive || !hasMore || isLoading || isLoadingMore || error) {

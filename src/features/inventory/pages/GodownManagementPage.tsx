@@ -1,5 +1,7 @@
+import '../inventory.css';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Select } from '../../../shared/components';
 import {
   useGetInventoryGodownsQuery,
   useGetInventoryTransferRequestsQuery,
@@ -54,16 +56,19 @@ export const GodownManagementPage: React.FC = () => {
             <label htmlFor="godown-status-filter" className="inventory-godown-filter__label">
               Status
             </label>
-            <select
-              id="godown-status-filter"
-              className="inventory-godown-filter__select"
-              value={statusFilter}
-              onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}
-            >
-              <option value="">All statuses</option>
-              <option value="Active">Active</option>
-              <option value="Inactive">Inactive</option>
-            </select>
+            <div className="w-40">
+              <Select
+                id="godown-status-filter"
+                size="sm"
+                value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}
+                options={[
+                  { value: '', label: 'All statuses' },
+                  { value: 'Active', label: 'Active' },
+                  { value: 'Inactive', label: 'Inactive' },
+                ]}
+              />
+            </div>
           </div>
         )}
       </div>

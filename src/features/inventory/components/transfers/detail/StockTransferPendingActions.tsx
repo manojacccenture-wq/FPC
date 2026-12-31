@@ -172,9 +172,15 @@ export const StockTransferPendingActions: React.FC<StockTransferPendingActionsPr
               <p className="inventory-form-error" role="alert">
                 Approval policy could not be loaded.{' '}
                 {onRetryPolicy && (
-                  <button type="button" className="inventory-link-button" onClick={onRetryPolicy}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    className="h-auto p-0 min-w-0 font-semibold text-[#115E3B] hover:bg-transparent hover:underline"
+                    onClick={onRetryPolicy}
+                  >
                     Retry
-                  </button>
+                  </Button>
                 )}
               </p>
             )}

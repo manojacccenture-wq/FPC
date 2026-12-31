@@ -1,6 +1,6 @@
 import React from 'react';
 import { RotateCcw } from 'lucide-react';
-import { Input, Select, type SelectOption } from '../../../../shared/components';
+import { Button, Input, Select, type SelectOption } from '../../../../shared/components';
 import type { EntityLookupOption } from '../../../../shared/types/entityLookup.types';
 import {
   SupplierLookupSelect,
@@ -180,15 +180,17 @@ export const FarmerProductFilterBar: React.FC<FarmerProductFilterBarProps> = ({
         />
       </div>
 
-      <button
+      <Button
         type="button"
-        className="inventory-fp-reset-button"
+        variant="ghost"
+        size="sm"
+        iconOnly
         aria-label="Reset filters"
         title="Reset filters"
         onClick={onReset}
       >
         <RotateCcw size={15} />
-      </button>
+      </Button>
 
       {filters.datePreset === 'custom' && (
         <div className="inventory-fp-custom-dates">

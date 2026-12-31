@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { Provider } from 'react-redux';
+import { configureStore } from '@reduxjs/toolkit';
+import authReducer from '../auth/slices/authSlice';
 import { StoreForm } from './components/StoreForm';
 import { StoreDetailsCards } from './components/StoreDetailsCards';
 import { storeFormSchema } from './schemas/store.schema';
@@ -145,7 +148,14 @@ describe('Automatic Store Code Generation — frontend', () => {
   });
 
   it('store details display the persisted generated Store Code read-only', () => {
-    render(<StoreDetailsCards store={mockStoreDetails} />);
+    const store = configureStore({
+      reducer: { auth: authReducer },
+    });
+    render(
+      <Provider store={store}>
+        <StoreDetailsCards store={mockStoreDetails} />
+      </Provider>
+    );
 
     expect(screen.getByText('Store Code')).toBeInTheDocument();
     expect(screen.getByText('STR-001')).toBeInTheDocument();

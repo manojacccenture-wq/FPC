@@ -1,5 +1,6 @@
 import { Navigate, type RouteObject } from 'react-router-dom';
 import { TsfAdminLayout } from '../layout/TsfAdminLayout';
+import { AUTH_ROLES } from '../../../shared/config/appConfig';
 import { RoleGuard } from '../../../shared/guards/RoleGuard';
 import { RouteErrorBoundary } from '../../../shared/components/RouteErrorBoundary';
 import { lazyWithRetry } from '../../../shared/utils/lazyWithRetry';
@@ -76,7 +77,7 @@ const SupplierProfilePage = lazyWithRetry(
 export const tsfAdminRoutes: RouteObject = {
   path: 'admin',
   element: (
-    <RoleGuard allowedRoles={['TsfAdmin']} fallbackUrl="/fpc/dashboard">
+    <RoleGuard allowedRoles={[AUTH_ROLES.TSF_ADMIN]} fallbackUrl="/fpc/dashboard">
       <TsfAdminLayout />
     </RoleGuard>
   ),

@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import type { UseFormReturn } from 'react-hook-form';
 import type { AutoSaveState } from '../../../shared/components/wizard';
 import type { WizardValidationError } from '../../../shared/forms/wizard/types';
-import { formatDateToISO } from '../../../shared/utils/date';
 import { resolveErrorMessage } from '../../../shared/forms/apiErrors';
 import { usePageLoading } from '../../../shared/loading';
 import {
@@ -24,10 +23,13 @@ import {
 } from '../../farmer-surveys/constants/surveySections';
 
 const SURVEY_SECTION_ORDER = SURVEY_SECTIONS.map((section) => section.id);
+import { FARMER_CONSENT_REQUIRED_MESSAGE } from '../schemas/farmerBankKyc.schema';
 import {
-  FARMER_BANK_ACCOUNT_TYPE,
-  FARMER_CONSENT_REQUIRED_MESSAGE,
-} from '../schemas/farmerBankKyc.schema';
+  buildApprovedAmendmentPayload,
+  buildFarmerBankAccountPayload,
+  buildFarmerDraftPayload,
+  buildSurveyValuesWithConsent,
+} from '../utils/farmerSubmissionMappers';
 import type { FarmerStepOneFormValues } from '../schemas/farmerProfile.schema';
 import type { SurveyFormValues } from '../../farmer-surveys/schemas/surveyForm.schema';
 import type { FarmerRegistrationDrafts } from '../types/farmerWizard.types';
@@ -116,39 +118,15 @@ export function useFarmerSubmission({
   const [amendmentError, setAmendmentError] = useState<string | undefined>(undefined);
 
   const buildDraftPayload = useCallback(
-    (primaryBankAccountOverride?: string | null, personIdOverride?: string | null) => {
-      const step1 = stepOneForm.getValues();
-      const survey = surveyForm.getValues();
-      const resolvedPersonId = personIdOverride === undefined ? personId : personIdOverride;
-      return {
-        personId: resolvedPersonId,
-        serialNo: survey.serialNo.trim() || null,
-        fullName: step1.fullName.trim(),
-        fatherOrSpouseName: step1.fatherOrSpouseName.trim() || null,
-        mobileNumber: step1.mobileNumber.trim(),
-        aadhaarNumber: resolvedPersonId && !step1.aadhaarNumber.trim() ? null : step1.aadhaarNumber.trim() || null,
-        dateOfBirth: formatDateToISO(step1.dateOfBirth) ?? null,
-        gender: step1.gender || null,
-        socialCategory: step1.socialCategory || null,
-        occupation: step1.occupation || null,
-        state: survey.state.trim() || null,
-        district: survey.district.trim() || null,
-        stateCode: survey.stateCode ?? null,
-        districtCode: survey.districtCode ?? null,
-        unitName: survey.unitName.trim() || null,
-        blockName: survey.blockName.trim() || null,
-        gramPanchayat: survey.gramPanchayat.trim() || null,
-        village: survey.village.trim(),
-        pinCode: survey.pinCode.trim() || null,
-        typeOfFarmer: survey.farmerType.trim() || null,
-        totalLandAcres: Number(survey.totalLandAcres) || 0,
-        shareCount: 0,
+    (primaryBankAccountOverride?: string | null, personIdOverride?: string | null) =>
+      buildFarmerDraftPayload({
+        step1: stepOneForm.getValues(),
+        survey: surveyForm.getValues(),
+        personId: personIdOverride === undefined ? personId : personIdOverride,
         primaryBankAccountId:
           primaryBankAccountOverride === undefined ? primaryBankAccountId : primaryBankAccountOverride,
-        consentAccepted: step1.consentAccepted,
-        confirmation: identityDecision,
-      };
-    },
+        identityDecision,
+      }),
     [personId, stepOneForm, surveyForm, primaryBankAccountId, identityDecision]
   );
 
@@ -157,10 +135,8 @@ export function useFarmerSubmission({
    * survey payloads always receive the exact same accepted value.
    */
   const buildSurveyValues = useCallback(
-    (): SurveyFormValues => ({
-      ...surveyForm.getValues(),
-      consentAccepted: stepOneForm.getValues('consentAccepted'),
-    }),
+    (): SurveyFormValues =>
+      buildSurveyValuesWithConsent(surveyForm.getValues(), stepOneForm.getValues('consentAccepted')),
     [surveyForm, stepOneForm]
   );
 
@@ -349,16 +325,9 @@ export function useFarmerSubmission({
         const row = rows[index];
         try {
           const shouldBePrimary: boolean = newlyCreatedPrimaryId === null;
-          const account: { id: string } = await createBankAccount({
-            personId: activePersonId!,
-            accountHolderName: row.accountHolderName.trim(),
-            accountNumber: row.accountNumber.trim(),
-            ifscCode: row.ifscCode.trim().toUpperCase(),
-            bankName: row.bankName.trim(),
-            branchName: row.branchName.trim() || null,
-            accountType: FARMER_BANK_ACCOUNT_TYPE,
-            isPrimary: shouldBePrimary,
-          }).unwrap();
+          const account: { id: string } = await createBankAccount(
+            buildFarmerBankAccountPayload(activePersonId!, row, shouldBePrimary)
+          ).unwrap();
           if (shouldBePrimary) {
             newlyCreatedPrimaryId = account.id;
             selectedBankAccountId = account.id;
@@ -628,30 +597,12 @@ export function useFarmerSubmission({
           () =>
             amendApproved({
               id: farmerId!,
-              body: {
-                amendmentReason: amendmentReason.trim(),
-                serialNo: survey.serialNo.trim() || null,
-                fullName: step1.fullName.trim(),
-                fatherOrSpouseName: step1.fatherOrSpouseName.trim() || null,
-                mobileNumber: step1.mobileNumber.trim(),
-                dateOfBirth: formatDateToISO(step1.dateOfBirth) ?? null,
-                gender: step1.gender || null,
-                socialCategory: step1.socialCategory || null,
-                occupation: step1.occupation || null,
-                state: survey.state.trim() || null,
-                district: survey.district.trim() || null,
-                stateCode: survey.stateCode ?? null,
-                districtCode: survey.districtCode ?? null,
-                unitName: survey.unitName.trim() || null,
-                blockName: survey.blockName.trim() || null,
-                gramPanchayat: survey.gramPanchayat.trim() || null,
-                village: survey.village.trim(),
-                pinCode: survey.pinCode.trim() || null,
-                typeOfFarmer: survey.farmerType.trim() || null,
-                totalLandAcres: Number(survey.totalLandAcres) || 0,
-                shareCount: 0,
+              body: buildApprovedAmendmentPayload({
+                amendmentReason,
+                step1,
+                survey,
                 primaryBankAccountId,
-              },
+              }),
             }).unwrap(),
           { message: 'Saving approved farmer amendment…' }
         );

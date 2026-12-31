@@ -2,6 +2,7 @@ import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { useWatch } from 'react-hook-form';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Alert } from '../../../../../shared/components';
+import { AUTH_ROLES } from '../../../../../shared/config/appConfig';
 import { GlobalLoadingOverlay } from '../../../../../shared/loading';
 import {
   AutoSaveStatusBadge,
@@ -98,7 +99,7 @@ const FarmerWizardForm: React.FC<FarmerWizardFormProps> = ({
 
   const { activeFpcId, currentUser, activeRole } = useAppSelector((state) => state.auth);
   const { isOnline } = useAppSelector((state) => state.sync);
-  const canRevealPii = activeRole === 'FpcAdmin';
+  const canRevealPii = activeRole === AUTH_ROLES.FPC_ADMIN;
 
   const [revealAadhaar] = useRevealFarmerAadhaarMutation();
 

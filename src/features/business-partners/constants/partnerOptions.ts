@@ -1,3 +1,4 @@
+import { formatIndianCurrency } from '../../../shared/utils/money';
 import type {
   BusinessPartnerStatus,
   BuyerType,
@@ -39,5 +40,5 @@ export function formatSupplierCategoryLabel(cat: SupplierCategory | string): str
 }
 
 export function formatInrCurrency(amount: number): string {
-  return `₹${amount.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+  return formatIndianCurrency(amount, { stripZeroDecimals: true });
 }

@@ -16,6 +16,14 @@ export const APP_CONFIG = {
   environment: APP_ENV,
 };
 
+export const AUTH_ROLES = {
+  TSF_ADMIN: 'TsfAdmin',
+  FPC_ADMIN: 'FpcAdmin',
+  FARMER: 'Farmer',
+} as const;
+
+export type AuthRole = (typeof AUTH_ROLES)[keyof typeof AUTH_ROLES];
+
 export const ROLES = {
   TSF_ADMIN: 'TSF Admin',
   FPC_ADMIN: 'FPC Admin',

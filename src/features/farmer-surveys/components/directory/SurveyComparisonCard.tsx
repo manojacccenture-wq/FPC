@@ -1,11 +1,20 @@
 import React from 'react';
-import { Button, Card } from '../../../../shared/components';
+import { Button, Card, Table, type TableColumn } from '../../../../shared/components';
 import type { SurveyCompareResultDto } from '../../api/farmerSurveysApi';
 
 export interface SurveyComparisonCardProps {
   compareResult: SurveyCompareResultDto;
   onClear: () => void;
 }
+
+const COMPARISON_COLUMNS: ReadonlyArray<
+  TableColumn<SurveyCompareResultDto['differences'][number]>
+> = [
+  { id: 'section', header: 'Section', tone: 'medium', cell: (d) => d.section },
+  { id: 'field', header: 'Field', cell: (d) => d.field },
+  { id: 'leftValue', header: 'Left Value', tone: 'secondary', cell: (d) => d.leftValue ?? '—' },
+  { id: 'rightValue', header: 'Right Value', tone: 'strong', cell: (d) => d.rightValue ?? '—' },
+];
 
 export const SurveyComparisonCard: React.FC<SurveyComparisonCardProps> = ({
   compareResult,
@@ -27,28 +36,13 @@ export const SurveyComparisonCard: React.FC<SurveyComparisonCardProps> = ({
         No differences detected across header or child subsections.
       </p>
     ) : (
-      <div className="overflow-x-auto">
-        <table className="w-full text-xs text-left border-collapse">
-          <thead>
-            <tr className="border-b border-neutral-200 text-secondary">
-              <th className="py-2 px-2">Section</th>
-              <th className="py-2 px-2">Field</th>
-              <th className="py-2 px-2">Left Value</th>
-              <th className="py-2 px-2">Right Value</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-neutral-100">
-            {compareResult.differences.map((d, idx) => (
-              <tr key={`${d.section}-${d.field}-${idx}`}>
-                <td className="py-2 px-2 font-medium">{d.section}</td>
-                <td className="py-2 px-2">{d.field}</td>
-                <td className="py-2 px-2 text-secondary">{d.leftValue ?? '—'}</td>
-                <td className="py-2 px-2 font-semibold text-primary">{d.rightValue ?? '—'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Table
+        ariaLabel="Survey comparison differences"
+        data={compareResult.differences}
+        columns={COMPARISON_COLUMNS}
+        getRowKey={(d, idx) => `${d.section}-${d.field}-${idx}`}
+        className="text-xs"
+      />
     )}
   </Card>
 );

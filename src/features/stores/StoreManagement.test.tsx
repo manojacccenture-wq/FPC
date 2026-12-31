@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
 import { baseApi } from '../../app/api/baseApi';
+import authReducer from '../auth/slices/authSlice';
 import { StoreStatsCards } from './components/StoreStatsCards';
 import { StoreAnalyticsRow } from './components/StoreAnalyticsRow';
 import { StoreDetailsCards } from './components/StoreDetailsCards';
@@ -10,7 +11,10 @@ import type { StoreDetailsDto } from './types/store.types';
 
 const createTestStore = () =>
   configureStore({
-    reducer: { [baseApi.reducerPath]: baseApi.reducer },
+    reducer: {
+      auth: authReducer,
+      [baseApi.reducerPath]: baseApi.reducer,
+    },
     middleware: (gDM) => gDM().concat(baseApi.middleware),
   });
 

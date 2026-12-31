@@ -1,6 +1,7 @@
+import '../inventory.css';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Alert, Button } from '../../../shared/components';
+import { Alert, Button, TabNav } from '../../../shared/components';
 import { useDebouncedValue } from '../../../shared/hooks/useDebouncedValue';
 import { usePaginationState } from '../../../shared/hooks/usePaginationState';
 import {
@@ -238,9 +239,11 @@ export const CommodityInventoryPage: React.FC = () => {
           </p>
         </div>
         <div className="inventory-toolbar-actions">
-          <button
+          <Button
             type="button"
-            className="inventory-pill-button is-soft"
+            variant="secondary"
+            size="sm"
+            className="rounded-full"
             onClick={() => {
               registerQuery.refetch();
               overviewQuery.refetch();
@@ -250,41 +253,49 @@ export const CommodityInventoryPage: React.FC = () => {
             disabled={registerQuery.isFetching}
           >
             Refresh
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className="inventory-pill-button is-outline"
+            variant="outline"
+            size="sm"
+            className="rounded-full"
             onClick={handleExport}
             disabled={isExporting}
           >
             {isExporting ? 'Exporting…' : 'Export CSV'}
-          </button>
+          </Button>
           {canUpdate && (
             <>
-              <button
+              <Button
                 type="button"
-                className="inventory-pill-button is-solid"
+                variant="primary"
+                size="sm"
+                className="rounded-full"
                 onClick={() => openStockModal('stock-in')}
               >
                 Stock IN
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
-                className="inventory-pill-button is-solid"
+                variant="primary"
+                size="sm"
+                className="rounded-full"
                 onClick={() => openStockModal('stock-out')}
               >
                 Stock OUT
-              </button>
+              </Button>
             </>
           )}
           {canCreate && (
-            <button
+            <Button
               type="button"
-              className="inventory-pill-button is-soft"
+              variant="secondary"
+              size="sm"
+              className="rounded-full"
               onClick={() => navigate(INVENTORY_ROUTES.newTransfer)}
             >
               Transfer Stock
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -321,20 +332,13 @@ export const CommodityInventoryPage: React.FC = () => {
 
       <CommodityInsightPanels overview={overview} />
 
-      <div className="inventory-tabs" role="tablist" aria-label="Commodity inventory sections">
-        {TABS.map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            role="tab"
-            aria-selected={activeTab === tab.key}
-            className={`inventory-tab${activeTab === tab.key ? ' is-active' : ''}`}
-            onClick={() => selectTab(tab.key)}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      <TabNav
+        variant="inventory"
+        ariaLabel="Commodity inventory sections"
+        activeKey={activeTab}
+        onChange={selectTab}
+        items={TABS}
+      />
 
       {activeTab === 'register' && (
         <CommodityRegisterTab

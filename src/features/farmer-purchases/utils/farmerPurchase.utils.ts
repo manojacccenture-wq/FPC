@@ -9,6 +9,7 @@ import {
   getTodayIso,
 } from '../../supplier-procurement/utils/supplierProcurement.utils';
 import { computeInclusiveLineTaxBreakdown, roundTaxAmount } from '../../../shared/utils/tax';
+import { formatIndianNumber } from '../../../shared/utils/money';
 import type { FarmerCartItemState } from '../types/farmerPurchase.types';
 
 export interface FarmerCartPricingLine {
@@ -147,9 +148,7 @@ export function farmerBatchSummary(
   return allocations
     .map(
       (allocation) =>
-        `${allocation.batchNumber} · ${allocation.allocatedQuantity.toLocaleString('en-IN', {
-          maximumFractionDigits: 3,
-        })}${allocation.expiryDate ? ` (Exp ${displayIsoDate(allocation.expiryDate)})` : ''}`
+        `${allocation.batchNumber} · ${formatIndianNumber(allocation.allocatedQuantity, 3)}${allocation.expiryDate ? ` (Exp ${displayIsoDate(allocation.expiryDate)})` : ''}`
     )
     .join(' + ');
 }

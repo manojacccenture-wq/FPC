@@ -1,3 +1,4 @@
+import '../inventory.css';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDebouncedValue } from '../../../shared/hooks/useDebouncedValue';

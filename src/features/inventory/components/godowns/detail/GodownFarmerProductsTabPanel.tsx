@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Button } from '../../../../../shared/components';
+import { Button, Table, type TableColumn } from '../../../../../shared/components';
 import { formatIndianCurrency } from '../../../../../shared/utils/money';
 import { useGetInventoryFarmerProductsQuery } from '../../../api/inventoryApi';
+import type { InventoryFarmerProductRowDto } from '../../../types/inventory.types';
 import {
   farmerProductCategoryLabel,
   farmerProductStatusClass,
@@ -44,75 +45,73 @@ export const GodownFarmerProductsTabPanel: React.FC<
   }
 
   return (
-    <div className="inventory-table-card">
-      <div className="inventory-table-scroll">
-        <table className="inventory-table" aria-label="Farmer product stock in this godown">
-          <thead>
-            <tr>
-              <th>SKU</th>
-              <th>Product</th>
-              <th>Category</th>
-              <th>Available</th>
-              <th>Reserved</th>
-              <th>Purchase value</th>
-              <th>Status</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 ? (
-              <tr>
-                <td colSpan={8} className="inventory-table__empty">
-                  No farmer product stock stored in this godown.
-                </td>
-              </tr>
+    <Table
+      ariaLabel="Farmer product stock in this godown"
+      data={rows}
+      getRowKey={(row) => row.inputProductId}
+      emptyState={<span className="text-secondary">No farmer product stock stored in this godown.</span>}
+      containerClassName="inventory-table-card"
+      className="inventory-table"
+      columns={[
+        { id: 'sku', header: 'SKU', tone: 'secondary', cell: (row) => row.sku },
+        { id: 'name', header: 'Product', tone: 'strong', cell: (row) => row.name },
+        { id: 'category', header: 'Category', cell: (row) => farmerProductCategoryLabel(row.category) },
+        {
+          id: 'available',
+          header: 'Available',
+          tone: 'strong',
+          cell: (row) => `${formatInventoryQuantity(row.availableQuantity)} ${formatUnitDisplay(row.unit, row.availableQuantity)}`,
+        },
+        {
+          id: 'reserved',
+          header: 'Reserved',
+          cell: (row) => `${formatInventoryQuantity(row.reservedQuantity)} ${formatUnitDisplay(row.unit, row.reservedQuantity)}`,
+        },
+        {
+          id: 'purchaseValue',
+          header: 'Purchase value',
+          cell: (row) =>
+            row.purchaseValue === null ? (
+              <span className="text-secondary">Not configured</span>
             ) : (
-              rows.map((row) => (
-                <tr key={row.inputProductId}>
-                  <td className="is-muted">{row.sku}</td>
-                  <td className="is-strong">{row.name}</td>
-                  <td>{farmerProductCategoryLabel(row.category)}</td>
-                  <td className="is-strong">
-                    {formatInventoryQuantity(row.availableQuantity)}{' '}
-                    {formatUnitDisplay(row.unit, row.availableQuantity)}
-                  </td>
-                  <td>
-                    {formatInventoryQuantity(row.reservedQuantity)}{' '}
-                    {formatUnitDisplay(row.unit, row.reservedQuantity)}
-                  </td>
-                  <td className={row.purchaseValue === null ? 'is-muted' : undefined}>
-                    {row.purchaseValue === null
-                      ? 'Not configured'
-                      : `${formatIndianCurrency(row.purchaseValue)}${row.isPartialCost ? ' (partial)' : ''}`}
-                  </td>
-                  <td>
-                    <span className={`inventory-status ${farmerProductStatusClass(row.stockStatus)}`}>
-                      {farmerProductStatusLabel(row.stockStatus)}
-                    </span>
-                  </td>
-                  <td>
-                    <button
-                      type="button"
-                      className="inventory-link-button"
-                      onClick={() => onViewProduct(row.inputProductId)}
-                    >
-                      View
-                    </button>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-      <GodownTabPagination
-        pageNumber={data?.pageNumber}
-        totalPages={data?.totalPages}
-        hasPreviousPage={data?.hasPreviousPage}
-        hasNextPage={data?.hasNextPage}
-        onPrevious={() => setPageNumber((p) => Math.max(1, p - 1))}
-        onNext={() => setPageNumber((p) => p + 1)}
-      />
-    </div>
+              `${formatIndianCurrency(row.purchaseValue)}${row.isPartialCost ? ' (partial)' : ''}`
+            ),
+        },
+        {
+          id: 'status',
+          header: 'Status',
+          cell: (row) => (
+            <span className={`inventory-status ${farmerProductStatusClass(row.stockStatus)}`}>
+              {farmerProductStatusLabel(row.stockStatus)}
+            </span>
+          ),
+        },
+        {
+          id: 'action',
+          header: 'Action',
+          cell: (row) => (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="h-auto p-0 min-w-0 text-xs font-semibold text-[#115E3B] hover:bg-transparent hover:underline"
+              onClick={() => onViewProduct(row.inputProductId)}
+            >
+              View
+            </Button>
+          ),
+        },
+      ] satisfies TableColumn<InventoryFarmerProductRowDto>[]}
+      footer={
+        <GodownTabPagination
+          pageNumber={data?.pageNumber}
+          totalPages={data?.totalPages}
+          hasPreviousPage={data?.hasPreviousPage}
+          hasNextPage={data?.hasNextPage}
+          onPrevious={() => setPageNumber((p) => Math.max(1, p - 1))}
+          onNext={() => setPageNumber((p) => p + 1)}
+        />
+      }
+    />
   );
 };

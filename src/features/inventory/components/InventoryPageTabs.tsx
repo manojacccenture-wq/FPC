@@ -1,4 +1,5 @@
 import React from 'react';
+import { TabNav } from '../../../shared/components';
 
 export type InventoryTabKey =
   | 'overview'
@@ -32,21 +33,11 @@ export const InventoryPageTabs: React.FC<InventoryPageTabsProps> = ({
   activeKey,
   onNavigate,
 }) => (
-  <div className="inventory-tabs" role="tablist" aria-label="Inventory sections">
-    {TABS.map((tab) => {
-      const isActive = activeKey === tab.key;
-      return (
-        <button
-          key={tab.key}
-          type="button"
-          role="tab"
-          aria-selected={isActive}
-          className={`inventory-tab${isActive ? ' is-active' : ''}`}
-          onClick={() => onNavigate(tab.key)}
-        >
-          {tab.label}
-        </button>
-      );
-    })}
-  </div>
+  <TabNav
+    variant="inventory"
+    ariaLabel="Inventory sections"
+    activeKey={(activeKey ?? '') as InventoryTabKey}
+    onChange={onNavigate}
+    items={TABS}
+  />
 );

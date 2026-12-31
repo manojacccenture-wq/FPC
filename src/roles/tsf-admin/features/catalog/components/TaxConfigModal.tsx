@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
+import { Controller } from 'react-hook-form';
 import {
   Alert,
   Button,
+  Checkbox,
   FormField,
   Input,
   Modal,
@@ -73,6 +75,7 @@ export function TaxConfigModal({
 
   const {
     register,
+    control,
     handleSubmit,
     formState: { errors },
   } = useFpcForm<TaxConfigFormValues>({
@@ -257,15 +260,20 @@ export function TaxConfigModal({
           </FormField>
         </div>
 
-        <label className="flex items-center gap-2 text-sm text-primary cursor-pointer">
-          <input
-            type="checkbox"
-            className="h-4 w-4 rounded border-default"
-            disabled={isSubmitting}
-            {...register('isActive')}
-          />
-          <span>Active GST configuration</span>
-        </label>
+        <Controller
+          control={control}
+          name="isActive"
+          render={({ field }) => (
+            <Checkbox
+              size="sm"
+              label="Active GST configuration"
+              checked={Boolean(field.value)}
+              disabled={isSubmitting}
+              onChange={(e) => field.onChange(e.target.checked)}
+              labelClassName="text-sm text-primary"
+            />
+          )}
+        />
 
         <div className="flex justify-end gap-2 pt-2">
           <Button

@@ -8,6 +8,7 @@ import { useAppDispatch, useAppSelector } from '../app/store/hooks';
 import { setCredentials, clearPendingTwoFactor, setPendingTwoFactor } from '../features/auth/slices/authSlice';
 import { twoFactorSchema, type TwoFactorFormValues } from '../features/auth/schemas/twoFactor.schema';
 import { Button, Input, Card, Alert, LoginHeader } from '../shared/components';
+import { AUTH_ROLES } from '../shared/config/appConfig';
 import { resolveErrorMessage } from '../shared/forms/apiErrors';
 
 const RESEND_COOLDOWN_SECONDS = 60;
@@ -140,7 +141,7 @@ export const TwoFactorVerificationPage: FC = () => {
   };
 
   if (isAuthenticated) {
-    const target = activeRole === 'FpcAdmin' ? '/fpc/dashboard' : '/admin/onboard';
+    const target = activeRole === AUTH_ROLES.FPC_ADMIN ? '/fpc/dashboard' : '/admin/onboard';
     return <Navigate to={target} replace />;
   }
 

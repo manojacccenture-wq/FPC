@@ -185,3 +185,24 @@ export function formatDateTimeLocal(val?: Date | string | null): string {
   return `${day}-${month}-${year}, ${hours12}:${minutes} ${meridiem}`;
 }
 
+/**
+ * Formats an ISO timestamp using `en-IN` localized month/day/time formatting.
+ */
+export function formatIndianDateTime(
+  value: string | null | undefined,
+  options?: { includeYear?: boolean; includeTime?: boolean; fallback?: string }
+): string {
+  const fallback = options?.fallback ?? '—';
+  if (!value) return fallback;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return fallback;
+
+  const fmtOptions: Intl.DateTimeFormatOptions = {
+    day: '2-digit',
+    month: 'short',
+    ...(options?.includeYear !== false ? { year: 'numeric' } : {}),
+    ...(options?.includeTime !== false ? { hour: '2-digit', minute: '2-digit' } : {}),
+  };
+  return new Intl.DateTimeFormat('en-IN', fmtOptions).format(date);
+}
+

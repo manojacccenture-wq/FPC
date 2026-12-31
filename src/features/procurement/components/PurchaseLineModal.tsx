@@ -5,7 +5,7 @@ import { FormField } from '../../../shared/components/FormField';
 import { Input } from '../../../shared/components/Input';
 import { Select } from '../../../shared/components/Select';
 import { Alert } from '../../../shared/components/Alert';
-import { hasAtMostDecimals } from '../../../shared/utils/money';
+import { formatIndianNumber, hasAtMostDecimals } from '../../../shared/utils/money';
 import {
   formatRateUnit,
   toNormalizedKg,
@@ -201,7 +201,7 @@ export function PurchaseLineModal({
             <div className="flex items-center justify-between text-slate-600">
               <span>Normalized weight</span>
               <span className="font-medium text-slate-900">
-                {normalizedKg.toLocaleString('en-IN', { maximumFractionDigits: 3 })} kg
+                {formatIndianNumber(normalizedKg, 3)} kg
               </span>
             </div>
             <p className="mt-2 text-xs text-slate-500">

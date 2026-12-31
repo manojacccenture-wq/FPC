@@ -15,6 +15,7 @@ import { useSwitchFpcMutation } from '../../features/auth/api/authApi';
 import { useGetFpcsQuery } from '../../features/fpc/api/fpcApi';
 import { useNotification } from '../notifications/NotificationProvider';
 import { Badge } from './Badge';
+import { AUTH_ROLES } from '../config/appConfig';
 import { cn } from '../utils/cn';
 
 export interface OrganizationSwitcherProps {
@@ -44,7 +45,9 @@ export const OrganizationSwitcher: React.FC<OrganizationSwitcherProps> = ({
   const activeFpcId = useAppSelector((state) => state.auth.activeFpcId);
   const activeRole = useAppSelector((state) => state.auth.activeRole);
 
-  const isTsfAdmin = activeRole === 'TsfAdmin' || currentUser?.memberships?.some((m) => m.roleCode === 'TsfAdmin');
+  const isTsfAdmin =
+    activeRole === AUTH_ROLES.TSF_ADMIN ||
+    currentUser?.memberships?.some((m) => m.roleCode === AUTH_ROLES.TSF_ADMIN);
   const currentActiveFpcId = activeFpcId || currentUser?.activeFpcId;
 
   // For TSF Admin: fetch all registered FPCs from the authoritative platform query

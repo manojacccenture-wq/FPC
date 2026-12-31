@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Button } from '../../../../../shared/components';
+import { Button, Table, type TableColumn } from '../../../../../shared/components';
 import { useGetInventoryTransferRequestsQuery } from '../../../api/inventoryApi';
+import type { StockTransferListItemDto } from '../../../types/inventory.types';
 import {
   transferDomainLabel,
   transferStatusLabel,
@@ -39,67 +40,55 @@ export const GodownTransfersTabPanel: React.FC<
   }
 
   return (
-    <div className="inventory-table-card">
-      <div className="inventory-table-scroll">
-        <table className="inventory-table" aria-label="Transfers for this godown">
-          <thead>
-            <tr>
-              <th>Reference</th>
-              <th>Type</th>
-              <th>Item</th>
-              <th>Source</th>
-              <th>Destination</th>
-              <th>Quantity</th>
-              <th>Status</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 ? (
-              <tr>
-                <td colSpan={8} className="inventory-table__empty">
-                  No stock transfers recorded for this godown.
-                </td>
-              </tr>
-            ) : (
-              rows.map((t) => (
-                <tr key={t.id}>
-                  <td className="is-strong">{t.referenceNumber}</td>
-                  <td>{transferDomainLabel(t.stockDomain)}</td>
-                  <td>{t.itemName}</td>
-                  <td>{t.fromStoreName}</td>
-                  <td>{t.toStoreName}</td>
-                  <td>
-                    {formatInventoryQuantity(t.quantity)} {t.unit}
-                  </td>
-                  <td>
-                    <span className={`inventory-status ${transferStatusPillClass(t.status)}`}>
-                      {transferStatusLabel(t.status)}
-                    </span>
-                  </td>
-                  <td>
-                    <button
-                      type="button"
-                      className="inventory-link-button"
-                      onClick={onOpenTransfers}
-                    >
-                      Open
-                    </button>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-      <GodownTabPagination
-        pageNumber={data?.pageNumber}
-        totalPages={data?.totalPages}
-        hasPreviousPage={data?.hasPreviousPage}
-        hasNextPage={data?.hasNextPage}
-        onPrevious={() => setPageNumber((p) => Math.max(1, p - 1))}
-        onNext={() => setPageNumber((p) => p + 1)}
-      />
-    </div>
+    <Table
+      ariaLabel="Transfers for this godown"
+      data={rows}
+      getRowKey={(t) => t.id}
+      emptyState={<span className="text-secondary">No stock transfers recorded for this godown.</span>}
+      containerClassName="inventory-table-card"
+      className="inventory-table"
+      columns={[
+        { id: 'reference', header: 'Reference', tone: 'strong', cell: (t) => t.referenceNumber },
+        { id: 'type', header: 'Type', cell: (t) => transferDomainLabel(t.stockDomain) },
+        { id: 'item', header: 'Item', cell: (t) => t.itemName },
+        { id: 'source', header: 'Source', cell: (t) => t.fromStoreName },
+        { id: 'destination', header: 'Destination', cell: (t) => t.toStoreName },
+        { id: 'quantity', header: 'Quantity', cell: (t) => `${formatInventoryQuantity(t.quantity)} ${t.unit}` },
+        {
+          id: 'status',
+          header: 'Status',
+          cell: (t) => (
+            <span className={`inventory-status ${transferStatusPillClass(t.status)}`}>
+              {transferStatusLabel(t.status)}
+            </span>
+          ),
+        },
+        {
+          id: 'action',
+          header: 'Action',
+          cell: () => (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="h-auto p-0 min-w-0 text-xs font-semibold text-[#115E3B] hover:bg-transparent hover:underline"
+              onClick={onOpenTransfers}
+            >
+              Open
+            </Button>
+          ),
+        },
+      ] satisfies TableColumn<StockTransferListItemDto>[]}
+      footer={
+        <GodownTabPagination
+          pageNumber={data?.pageNumber}
+          totalPages={data?.totalPages}
+          hasPreviousPage={data?.hasPreviousPage}
+          hasNextPage={data?.hasNextPage}
+          onPrevious={() => setPageNumber((p) => Math.max(1, p - 1))}
+          onNext={() => setPageNumber((p) => p + 1)}
+        />
+      }
+    />
   );
 };

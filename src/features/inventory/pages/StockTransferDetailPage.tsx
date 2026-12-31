@@ -1,3 +1,4 @@
+import '../inventory.css';
 import React, { useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
@@ -100,13 +101,16 @@ export const StockTransferDetailPage: React.FC = () => {
 
   return (
     <div className="inventory-page">
-      <button
+      <Button
         type="button"
-        className="inline-flex items-center gap-1.5 self-start text-xs font-semibold text-brand hover:text-brand-hover hover:underline"
+        variant="ghost"
+        size="xs"
+        leadingIcon={<ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />}
+        className="self-start h-auto p-0 min-w-0 text-xs font-semibold text-brand hover:text-brand-hover hover:bg-transparent hover:underline"
         onClick={() => navigate(INVENTORY_ROUTES.transfers)}
       >
-        <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> Back to Stock Transfers
-      </button>
+        Back to Stock Transfers
+      </Button>
 
       <div className="inventory-godown-header">
         <div>

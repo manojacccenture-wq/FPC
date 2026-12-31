@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Alert, Badge, ConfirmationModal, type TableColumn } from '../../../../../shared/components';
+import { Alert, Badge, Button, ConfirmationModal, type TableColumn } from '../../../../../shared/components';
 import {
   useDeleteBuyerMutation,
   useGetBuyersQuery,
@@ -113,13 +113,15 @@ export const BuyersPage: React.FC<BuyersPageProps> = ({
       tone: 'strong',
       cell: (row) => (
         <div>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="xs"
             onClick={() => navigate(`${basePath}/${row.id}`)}
-            className="font-semibold text-slate-900 hover:text-emerald-700 text-left"
+            className="h-auto min-h-0 p-0 font-semibold text-slate-900 hover:bg-transparent hover:text-emerald-700 text-left"
           >
             {row.businessName}
-          </button>
+          </Button>
           <p className="text-xs text-slate-500">
             {row.district} • {row.buyerCode}
           </p>
@@ -176,29 +178,35 @@ export const BuyersPage: React.FC<BuyersPageProps> = ({
       header: 'Actions',
       cell: (row) => (
         <div className="flex items-center gap-3 text-xs font-medium">
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="xs"
             onClick={() => navigate(`${basePath}/${row.id}`)}
-            className="text-slate-600 hover:text-slate-900"
+            className="h-auto min-h-0 p-0 text-slate-600 hover:bg-transparent hover:text-slate-900"
           >
             Profile
-          </button>
+          </Button>
           {!readOnly && (
             <>
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="xs"
                 onClick={() => navigate(`${basePath}/${row.id}/edit`)}
-                className="text-slate-600 hover:text-emerald-700"
+                className="h-auto min-h-0 p-0 text-slate-600 hover:bg-transparent hover:text-emerald-700"
               >
                 Edit
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="ghost"
+                size="xs"
                 onClick={() => setBuyerToDelete(row)}
-                className="text-rose-600 hover:text-rose-700"
+                className="h-auto min-h-0 p-0 text-rose-600 hover:bg-transparent hover:text-rose-700"
               >
                 Delete
-              </button>
+              </Button>
             </>
           )}
         </div>

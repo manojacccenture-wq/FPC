@@ -2,7 +2,7 @@ import { Badge } from './Badge';
 import { Button } from './Button';
 import { QuantityStepper } from './QuantityStepper';
 import { StockAvailabilityLabel } from './StockAvailabilityLabel';
-import { formatIndianCurrency } from '../utils/money';
+import { formatIndianCurrency, formatIndianNumber } from '../utils/money';
 
 export interface ProductCardProduct {
   productId: string;
@@ -94,7 +94,7 @@ export function ProductCard({
           </p>
         ) : typeof product.storeOnHandQuantity === 'number' && product.storeOnHandQuantity > 0 ? (
           <p className="sp-product-card__meta">
-            In FPC store: {product.storeOnHandQuantity.toLocaleString('en-IN', { maximumFractionDigits: 3 })} {product.unit}
+            In FPC store: {formatIndianNumber(product.storeOnHandQuantity, 3)} {product.unit}
           </p>
         ) : null}
       </div>

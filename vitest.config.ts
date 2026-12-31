@@ -11,7 +11,22 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reportsDirectory: './coverage',
-      include: ['src/shared/loading/**', 'src/shared/hooks/useUploadQueue.ts', 'src/shared/components/UploadQueueList.tsx'],
+      include: [
+        'src/app/**/*.{ts,tsx}',
+        'src/features/**/*.{ts,tsx}',
+        'src/roles/**/*.{ts,tsx}',
+        'src/pages/**/*.{ts,tsx}',
+        'src/shared/**/*.{ts,tsx}',
+      ],
+      exclude: [
+        'src/**/*.{test,spec}.{ts,tsx}',
+        'src/**/*.types.ts',
+        'src/**/*.d.ts',
+        'src/**/index.ts',
+        'src/features/home-tour/demo/**',
+        'src/features/home-tour/data/**',
+        'src/test/**',
+      ],
     },
   },
 });

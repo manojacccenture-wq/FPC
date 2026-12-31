@@ -1,4 +1,5 @@
 import { cn } from '../utils/cn';
+import { formatIndianNumber } from '../utils/money';
 
 export interface StockAvailabilityLabelProps {
   availableQuantity: number;
@@ -13,10 +14,9 @@ export function StockAvailabilityLabel({
   label = 'available',
   className,
 }: StockAvailabilityLabelProps) {
-  const safe = Number.isFinite(availableQuantity) ? availableQuantity : 0;
   return (
     <span className={cn('sp-stock-availability', className)}>
-      {safe.toLocaleString('en-IN', { maximumFractionDigits: 3 })} {unit} {label}
+      {formatIndianNumber(availableQuantity, 3)} {unit} {label}
     </span>
   );
 }

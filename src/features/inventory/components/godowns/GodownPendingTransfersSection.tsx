@@ -1,6 +1,6 @@
 import React from 'react';
-import { Button } from '../../../../shared/components';
-import type { StockTransferRegisterDto } from '../../types/inventory.types';
+import { Button, Table, type TableColumn } from '../../../../shared/components';
+import type { StockTransferListItemDto, StockTransferRegisterDto } from '../../types/inventory.types';
 import { formatInventoryQuantity } from '../../utils/inventoryFormat';
 import {
   transferDomainLabel,
@@ -31,73 +31,49 @@ export const GodownPendingTransfersSection: React.FC<GodownPendingTransfersSecti
         Open Stock Transfers
       </Button>
     </div>
-    <div className="inventory-table-card">
-      <div className="inventory-table-scroll">
-        <table className="inventory-table" aria-label="Pending godown transfers">
-          <thead>
-            <tr>
-              <th>Reference</th>
-              <th>Item</th>
-              <th>Type</th>
-              <th>Source</th>
-              <th>Destination</th>
-              <th>Quantity</th>
-              <th>Requested by</th>
-              <th>Status</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {isLoading ? (
-              <tr>
-                <td colSpan={9} className="inventory-table__empty">
-                  Loading pending transfers...
-                </td>
-              </tr>
-            ) : isError ? (
-              <tr>
-                <td colSpan={9} className="inventory-table__empty">
-                  Unable to load pending transfers right now.
-                </td>
-              </tr>
-            ) : (pendingTransfers?.items ?? []).length === 0 ? (
-              <tr>
-                <td colSpan={9} className="inventory-table__empty">
-                  No pending godown transfers awaiting approval.
-                </td>
-              </tr>
-            ) : (
-              (pendingTransfers?.items ?? []).map((t) => (
-                <tr key={t.id}>
-                  <td className="is-strong">{t.referenceNumber}</td>
-                  <td>{t.itemName}</td>
-                  <td>{transferDomainLabel(t.stockDomain)}</td>
-                  <td>{t.fromStoreName}</td>
-                  <td>{t.toStoreName}</td>
-                  <td>
-                    {formatInventoryQuantity(t.quantity)} {t.unit}
-                  </td>
-                  <td className="is-muted">{t.createdByName || '—'}</td>
-                  <td>
-                    <span className={`inventory-status ${transferStatusPillClass(t.status)}`}>
-                      {transferStatusLabel(t.status)}
-                    </span>
-                  </td>
-                  <td>
-                    <button
-                      type="button"
-                      className="inventory-link-button"
-                      onClick={onOpenTransfers}
-                    >
-                      Review
-                    </button>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <Table
+      ariaLabel="Pending godown transfers"
+      data={pendingTransfers?.items ?? []}
+      getRowKey={(t) => t.id}
+      isLoading={isLoading}
+      loadingState={<span>Loading pending transfers...</span>}
+      error={isError ? <span>Unable to load pending transfers right now.</span> : undefined}
+      emptyState={<span>No pending godown transfers awaiting approval.</span>}
+      containerClassName="inventory-table-card"
+      className="inventory-table"
+      columns={[
+        { id: 'reference', header: 'Reference', tone: 'strong', cell: (t) => t.referenceNumber },
+        { id: 'item', header: 'Item', cell: (t) => t.itemName },
+        { id: 'type', header: 'Type', cell: (t) => transferDomainLabel(t.stockDomain) },
+        { id: 'source', header: 'Source', cell: (t) => t.fromStoreName },
+        { id: 'destination', header: 'Destination', cell: (t) => t.toStoreName },
+        { id: 'quantity', header: 'Quantity', cell: (t) => `${formatInventoryQuantity(t.quantity)} ${t.unit}` },
+        { id: 'requestedBy', header: 'Requested by', tone: 'secondary', cell: (t) => t.createdByName || '—' },
+        {
+          id: 'status',
+          header: 'Status',
+          cell: (t) => (
+            <span className={`inventory-status ${transferStatusPillClass(t.status)}`}>
+              {transferStatusLabel(t.status)}
+            </span>
+          ),
+        },
+        {
+          id: 'action',
+          header: 'Action',
+          cell: () => (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="h-auto p-0 min-w-0 text-xs font-semibold text-[#115E3B] hover:bg-transparent hover:underline"
+              onClick={onOpenTransfers}
+            >
+              Review
+            </Button>
+          ),
+        },
+      ] satisfies TableColumn<StockTransferListItemDto>[]}
+    />
   </section>
 );

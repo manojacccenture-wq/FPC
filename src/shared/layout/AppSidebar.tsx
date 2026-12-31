@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { Button, Input, OrganizationSwitcher } from '../components';
+import { AUTH_ROLES } from '../config/appConfig';
 import { useAppDispatch, useAppSelector } from '../../app/store/hooks';
 import { setSidebarCollapsed, toggleSidebar } from '../slices/uiSlice';
 import { useGetFpcsQuery } from '../../features/fpc/api/fpcApi';
@@ -86,15 +87,15 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
 
   // Server-authoritative role configuration — never defaults blindly to TsfAdmin
   const normalizedRole: NavigationRole | null =
-    activeRole === 'TsfAdmin' || activeRole === 'FpcAdmin' ? activeRole : null;
+    activeRole === AUTH_ROLES.TSF_ADMIN || activeRole === AUTH_ROLES.FPC_ADMIN ? activeRole : null;
   const roleConfig = normalizedRole ? NAVIGATION_CONFIG[normalizedRole] : null;
 
   // Dynamic backend pending verification query for TSF Admin approvals badge
   const { data: fpcs = [] } = useGetFpcsQuery(undefined, {
-    skip: activeRole !== 'TsfAdmin',
+    skip: activeRole !== AUTH_ROLES.TSF_ADMIN,
   });
   const pendingApprovalsCount = useMemo(() => {
-    if (activeRole !== 'TsfAdmin' || !fpcs) return 0;
+    if (activeRole !== AUTH_ROLES.TSF_ADMIN || !fpcs) return 0;
     return fpcs.filter((f) => f.statusLabel === 'Pending Review').length;
   }, [activeRole, fpcs]);
 
@@ -107,13 +108,13 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   const brandTitle = useMemo(() => {
     if (currentUser?.workspaceTitle) return currentUser.workspaceTitle;
     if (roleConfig?.branding.brandTitle) return roleConfig.branding.brandTitle;
-    if (activeRole === 'TsfAdmin') return 'TSF Administration';
-    if (activeRole === 'FpcAdmin') return 'FPC Portal';
+    if (activeRole === AUTH_ROLES.TSF_ADMIN) return 'TSF Administration';
+    if (activeRole === AUTH_ROLES.FPC_ADMIN) return 'FPC Portal';
     return 'Portal';
   }, [currentUser, roleConfig, activeRole]);
 
   const brandSubtitle = useMemo(() => {
-    if (activeRole === 'TsfAdmin') {
+    if (activeRole === AUTH_ROLES.TSF_ADMIN) {
       if (currentActiveFpcId || currentUser?.activeFpcName) {
         return (
           currentUser?.activeFpcName ||
@@ -153,8 +154,8 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
 
   const displayRole = useMemo(() => {
     if (activeMembership?.roleName) return activeMembership.roleName;
-    if (activeRole === 'TsfAdmin') return 'TSF Central Admin';
-    if (activeRole === 'FpcAdmin') return 'FPC Administrator';
+    if (activeRole === AUTH_ROLES.TSF_ADMIN) return 'TSF Central Admin';
+    if (activeRole === AUTH_ROLES.FPC_ADMIN) return 'FPC Administrator';
     return currentUser?.activeRoleCode || '';
   }, [activeMembership?.roleName, activeRole, currentUser?.activeRoleCode]);
 

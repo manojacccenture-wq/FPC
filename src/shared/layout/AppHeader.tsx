@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Bell, Menu, HelpCircle, Compass, Headphones, PlayCircle } from 'lucide-react';
 import { Button, Modal, NetworkStatusBadge } from '../components';
-import { APP_CONFIG } from '../config/appConfig';
+import { APP_CONFIG, AUTH_ROLES } from '../config/appConfig';
 import { useAppDispatch, useAppSelector } from '../../app/store/hooks';
 import {
   requestTourReplay,
@@ -124,13 +124,13 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
     }
 
     // Contextual Fallbacks
-    if (activeRole === 'FpcAdmin') {
+    if (activeRole === AUTH_ROLES.FPC_ADMIN) {
       return {
         eyebrow: 'ENTERPRISE WORKSPACE',
         breadcrumb: 'FPC Portal',
       };
     }
-    if (activeRole === 'TsfAdmin') {
+    if (activeRole === AUTH_ROLES.TSF_ADMIN) {
       return {
         eyebrow: 'CENTRAL ADMINISTRATION',
         breadcrumb: 'Dashboard > System Overview',

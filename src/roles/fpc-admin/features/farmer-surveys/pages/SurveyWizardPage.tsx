@@ -222,9 +222,12 @@ const SurveyWizardForm: React.FC<SurveyWizardFormProps> = ({ surveyId, survey, s
                     <span>{document.documentType}</span> · {document.fileName} (v{document.versionNumber ?? 1})
                   </span>
                   <span className="flex items-center gap-2">
-                    <button
+                    <Button
                       type="button"
-                      className="inline-flex items-center gap-1 text-[#0F4C36] font-medium hover:underline"
+                      variant="ghost"
+                      size="xs"
+                      leadingIcon={<Eye className="w-3.5 h-3.5" />}
+                      className="h-auto px-1.5 py-0.5 text-[#0F4C36] font-medium hover:underline hover:bg-transparent"
                       onClick={() =>
                         void openOrDownloadAuthenticatedDocument({
                           endpointPath: FARMER_SURVEY_ENDPOINTS.DOCUMENT_CONTENT(surveyId, document.id, false),
@@ -234,11 +237,14 @@ const SurveyWizardForm: React.FC<SurveyWizardFormProps> = ({ surveyId, survey, s
                         }).catch(() => setBanner({ tone: 'danger', text: 'Failed to preview survey document.' }))
                       }
                     >
-                      <Eye className="w-3.5 h-3.5" /> View
-                    </button>
-                    <button
+                      View
+                    </Button>
+                    <Button
                       type="button"
-                      className="inline-flex items-center gap-1 text-secondary font-medium hover:text-primary hover:underline"
+                      variant="ghost"
+                      size="xs"
+                      leadingIcon={<Download className="w-3.5 h-3.5" />}
+                      className="h-auto px-1.5 py-0.5 text-secondary font-medium hover:text-primary hover:underline hover:bg-transparent"
                       onClick={() =>
                         void openOrDownloadAuthenticatedDocument({
                           endpointPath: FARMER_SURVEY_ENDPOINTS.DOCUMENT_CONTENT(surveyId, document.id, true),
@@ -248,8 +254,8 @@ const SurveyWizardForm: React.FC<SurveyWizardFormProps> = ({ surveyId, survey, s
                         }).catch(() => setBanner({ tone: 'danger', text: 'Failed to download survey document.' }))
                       }
                     >
-                      <Download className="w-3.5 h-3.5" /> Download
-                    </button>
+                      Download
+                    </Button>
                   </span>
                 </li>
               ))}

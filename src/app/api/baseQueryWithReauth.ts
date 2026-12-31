@@ -4,6 +4,12 @@ import { API_BASE_URL } from '../../shared/config/env';
 import { AUTH_ENDPOINTS } from '../../shared/api/endpoints/auth.endpoints';
 import { isDemoModeActive } from '../../features/home-tour/demo/demoMode';
 import { handleDemoApiRequestLazy } from '../../features/home-tour/demo/demoApiLoader';
+import {
+  isDemoBypassUrl,
+  isMultipartRequest,
+  isPlatformOrAuthUrl,
+  shouldAttachActiveFpcHeader,
+} from './endpointHeaderPolicy';
 
 /**
  * Utility to extract cookie value by name (used for non-HttpOnly XSRF-TOKEN)
@@ -24,36 +30,11 @@ const rawBaseQuery = fetchBaseQuery({
       headers.set('X-XSRF-TOKEN', xsrfToken);
     }
 
-    // 2. Attach active FpcId tenant header if resolved in Redux state (exclude platform and invitation endpoints)
+    // 2. Attach active FpcId tenant header if resolved in Redux state (exclude platform/invitation endpoints)
     const state = getState() as { auth?: { activeFpcId?: string | null } };
     const activeFpcId = state.auth?.activeFpcId;
-    const isPlatformOrInvitation =
-      endpoint === 'completeInvitation' ||
-      endpoint === 'validateFpcInvitation' ||
-      endpoint === 'createFpcInvitation' ||
-      endpoint === 'getFpcInvitations' ||
-      endpoint === 'getOnboardRecords' ||
-      endpoint === 'getFpcInvitationById' ||
-      endpoint === 'revokeFpcInvitation' ||
-      endpoint === 'uploadDocument' ||
-      endpoint === 'approveFpc' ||
-      endpoint === 'rejectFpc' ||
-      endpoint === 'deleteFpc' ||
-      endpoint === 'getFpcs' ||
-      endpoint === 'getFpcsPaged' ||
-      endpoint === 'getFpcById' ||
-      endpoint === 'getFpcDetails' ||
-      endpoint === 'getFpcDocumentContent' ||
-      endpoint === 'getBusinessCatalog' ||
-      endpoint === 'getCommoditiesPaged' ||
-      endpoint === 'getActivitiesPaged' ||
-      endpoint === 'createCommodity' ||
-      endpoint === 'updateCommodity' ||
-      endpoint === 'createActivity' ||
-      endpoint === 'updateActivity';
-
-    if (activeFpcId && !isPlatformOrInvitation) {
-      headers.set('X-Active-Fpc-Id', activeFpcId);
+    if (shouldAttachActiveFpcHeader(endpoint, activeFpcId, extra)) {
+      headers.set('X-Active-Fpc-Id', activeFpcId!);
     }
 
     // 3. Mark request as JSON
@@ -62,12 +43,7 @@ const rawBaseQuery = fetchBaseQuery({
     }
 
     // Prevent overriding Content-Type for FormData uploads (allows browser to set multipart boundary)
-    const isFormData =
-      (extra as { isFormData?: boolean })?.isFormData ||
-      endpoint === 'uploadDocument' ||
-      endpoint === 'uploadFpcDocument';
-
-    if (!isFormData && !headers.has('Content-Type')) {
+    if (!isMultipartRequest(endpoint, extra) && !headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json');
     }
 
@@ -120,12 +96,7 @@ export const baseQueryWithReauth: BaseQueryFn<
 
   // Route-based DEMO MODE: answer every business request from the in-memory demo backend.
   // Auth and user-tour endpoints stay real. Never fall back to the real API.
-  if (
-    isDemoModeActive() &&
-    !endpoint.includes('/auth/') &&
-    !endpoint.includes('/user-tours') &&
-    !endpoint.includes('/email-verification/')
-  ) {
+  if (isDemoModeActive() && !isDemoBypassUrl(endpoint)) {
     const demoResult = await handleDemoApiRequestLazy(args);
     if ('data' in demoResult) {
       return { data: demoResult.data };
@@ -133,13 +104,7 @@ export const baseQueryWithReauth: BaseQueryFn<
     return { error: demoResult.error as FetchBaseQueryError };
   }
 
-  const isPlatformOrAuth =
-    endpoint.includes('/auth/') ||
-    endpoint.includes('/catalog/') ||
-    endpoint.includes('/fpcs/invitations') ||
-    endpoint.includes('/onboard') ||
-    endpoint.includes('/approve') ||
-    endpoint.includes('/reject');
+  const isPlatformOrAuth = isPlatformOrAuthUrl(endpoint);
 
   const requestWorkspace = (api.getState() as { auth?: { activeFpcId?: string | null } }).auth?.activeFpcId;
 

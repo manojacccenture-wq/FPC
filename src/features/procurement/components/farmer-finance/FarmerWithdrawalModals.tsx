@@ -112,7 +112,7 @@ export function FarmerWithdrawalModals({
                 variant="secondary"
                 onClick={() => onUpdateWithdrawalForm('amount', String(preset))}
               >
-                ₹{preset.toLocaleString('en-IN')}
+                {formatIndianCurrency(preset, { stripZeroDecimals: true })}
               </Button>
             ))}
             {availableBalance > 0 && (

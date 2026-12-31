@@ -12,7 +12,7 @@ import {
   Table,
   type TableColumn,
 } from '../../../../shared/components';
-import { formatIndianCurrency } from '../../../../shared/utils/money';
+import { formatIndianCurrency, formatIndianNumber } from '../../../../shared/utils/money';
 import { formatQuantity, formatRateUnit, type QuantityUnit } from '../../../../shared/utils/units';
 import { computeSalesLineAmounts, normalizeSellingRate } from '../../utils/salesTotals';
 import type {
@@ -196,7 +196,7 @@ export function SalesOrderItemsCard({
             required
             helperText={
               selectedProduct
-                ? `Rate: ${formatIndianCurrency(previewRate)} / ${formatRateUnit(composer.unit)} (read-only) · Available: ${availableDisplayKg.toLocaleString('en-IN', { maximumFractionDigits: 3 })} kg`
+                ? `Rate: ${formatIndianCurrency(previewRate)} / ${formatRateUnit(composer.unit)} (read-only) · Available: ${formatIndianNumber(availableDisplayKg, 3)} kg`
                 : 'Selling rate is read-only from SKU master.'
             }
           >
@@ -221,7 +221,7 @@ export function SalesOrderItemsCard({
                   value: p.skuId,
                   label:
                     p.availableQuantityKg > 0
-                      ? `${p.commodityName} · ${p.sku} (${p.gradeLabel}) — ${p.availableQuantityKg.toLocaleString('en-IN', { maximumFractionDigits: 3 })} kg avail`
+                      ? `${p.commodityName} · ${p.sku} (${p.gradeLabel}) — ${formatIndianNumber(p.availableQuantityKg, 3)} kg avail`
                       : `${p.commodityName} · ${p.sku} (${p.gradeLabel}) — Out of stock (0 kg)`,
                   disabled: p.availableQuantityKg <= 0,
                 })),

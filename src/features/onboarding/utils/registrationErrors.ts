@@ -11,10 +11,10 @@ export interface FormattedRegistrationError {
   shouldNotifyToast: boolean;
 }
 
-const CIN_CONFLICT_MESSAGE =
+export const CIN_CONFLICT_MESSAGE =
   'The CIN entered is already registered to another FPC. Please verify the CIN or contact the administrator if you believe this is incorrect.';
 
-const PAN_CONFLICT_MESSAGE =
+export const PAN_CONFLICT_MESSAGE =
   'The Company PAN entered is already registered to another FPC. Please verify the PAN or contact the administrator if you believe this is incorrect.';
 
 const CONCURRENCY_CONFLICT_MESSAGE =

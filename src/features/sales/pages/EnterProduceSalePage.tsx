@@ -7,7 +7,7 @@ import {
   PageHeader,
 } from '../../../shared/components';
 import { getCurrentFinancialYearStart } from '../../../shared/utils/financialYear';
-import { formatIndianCurrency } from '../../../shared/utils/money';
+import { formatIndianCurrency, formatIndianNumber } from '../../../shared/utils/money';
 import { toNormalizedKg } from '../../../shared/utils/units';
 import { useGetEligibleWarehousesQuery } from '../../procurement/api/procurementApi';
 import { useGetBuyerByIdQuery } from '../../business-partners/api/businessPartnersApi';
@@ -242,7 +242,7 @@ export function EnterProduceSalePage() {
     const requestedKg = toNormalizedKg(parsed.data.quantity, parsed.data.unit);
     if (requestedKg > product.availableQuantityKg) {
       setComposerError(
-        `Insufficient stock. Available: ${product.availableQuantityKg.toLocaleString('en-IN', { maximumFractionDigits: 3 })} kg.`
+        `Insufficient stock. Available: ${formatIndianNumber(product.availableQuantityKg, 3)} kg.`
       );
       return;
     }

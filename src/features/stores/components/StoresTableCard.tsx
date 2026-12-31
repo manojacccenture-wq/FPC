@@ -1,5 +1,6 @@
 import React from 'react';
-import { Badge, Card, Pagination, Table, type TableColumn } from '../../../shared/components';
+import { Badge, Button, Card, Pagination, Table, type TableColumn } from '../../../shared/components';
+import { formatIndianNumber } from '../../../shared/utils/money';
 import { formatInrAmount, formatStoreTypeLabel } from '../constants/storeOptions';
 import type { StoreListItemDto } from '../types/store.types';
 
@@ -44,13 +45,15 @@ export const StoresTableCard: React.FC<StoresTableCardProps> = ({
       header: 'Store Name',
       tone: 'strong',
       cell: (row) => (
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="xs"
           onClick={() => onView(row)}
-          className="text-left font-medium text-slate-900 hover:text-emerald-700 transition-colors"
+          className="h-auto min-h-0 p-0 text-left font-medium text-slate-900 hover:bg-transparent hover:text-emerald-700 transition-colors"
         >
           {row.storeName}
-        </button>
+        </Button>
       ),
     },
     {
@@ -78,7 +81,7 @@ export const StoresTableCard: React.FC<StoresTableCardProps> = ({
       id: 'inventoryItems',
       header: 'Inventory Items',
       align: 'right',
-      cell: (row) => row.inventoryItems.toLocaleString('en-IN'),
+      cell: (row) => formatIndianNumber(row.inventoryItems, 3),
     },
     {
       id: 'status',
@@ -94,29 +97,35 @@ export const StoresTableCard: React.FC<StoresTableCardProps> = ({
       header: 'Actions',
       cell: (row) => (
         <div className="flex items-center gap-3 text-xs font-medium">
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="xs"
             onClick={() => onView(row)}
-            className="text-slate-600 hover:text-slate-900 transition-colors"
+            className="h-auto min-h-0 p-0 text-slate-600 hover:bg-transparent hover:text-slate-900 transition-colors"
           >
             View
-          </button>
+          </Button>
           {!readOnly && (
             <>
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="xs"
                 onClick={() => onEdit(row)}
-                className="text-slate-600 hover:text-emerald-700 transition-colors"
+                className="h-auto min-h-0 p-0 text-slate-600 hover:bg-transparent hover:text-emerald-700 transition-colors"
               >
                 Edit
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="ghost"
+                size="xs"
                 onClick={() => onDelete(row)}
-                className="text-rose-600 hover:text-rose-700 transition-colors"
+                className="h-auto min-h-0 p-0 text-rose-600 hover:bg-transparent hover:text-rose-700 transition-colors"
               >
                 Delete
-              </button>
+              </Button>
             </>
           )}
         </div>

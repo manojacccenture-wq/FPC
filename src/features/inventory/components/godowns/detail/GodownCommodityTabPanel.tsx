@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Button } from '../../../../../shared/components';
+import { Button, Table, type TableColumn } from '../../../../../shared/components';
 import { formatIndianCurrency } from '../../../../../shared/utils/money';
 import { useGetInventoryCommoditiesQuery } from '../../../api/inventoryApi';
+import type { InventoryCommodityRowDto } from '../../../types/inventory.types';
 import {
   formatInventoryQuantity,
   inventoryStatusClass,
@@ -42,67 +43,60 @@ export const GodownCommodityTabPanel: React.FC<
   }
 
   return (
-    <div className="inventory-table-card">
-      <div className="inventory-table-scroll">
-        <table className="inventory-table" aria-label="Commodity stock in this godown">
-          <thead>
-            <tr>
-              <th>Code</th>
-              <th>Commodity</th>
-              <th>On hand</th>
-              <th>Reserved</th>
-              <th>Available</th>
-              <th>Stock value</th>
-              <th>Status</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 ? (
-              <tr>
-                <td colSpan={8} className="inventory-table__empty">
-                  No commodity stock stored in this godown.
-                </td>
-              </tr>
-            ) : (
-              rows.map((row) => (
-                <tr key={row.commodityId}>
-                  <td className="is-muted">{row.code}</td>
-                  <td className="is-strong">{row.name}</td>
-                  <td>{formatInventoryQuantity(row.onHandQuantity)} kg</td>
-                  <td>{formatInventoryQuantity(row.reservedQuantity)} kg</td>
-                  <td className="is-strong">{formatInventoryQuantity(row.availableQuantity)} kg</td>
-                  <td className={row.stockValue === null ? 'is-muted' : undefined}>
-                    {row.stockValue === null ? 'Not configured' : formatIndianCurrency(row.stockValue)}
-                  </td>
-                  <td>
-                    <span className={`inventory-status ${inventoryStatusClass(row.stockStatus)}`}>
-                      {inventoryStatusLabel(row.stockStatus)}
-                    </span>
-                  </td>
-                  <td>
-                    <button
-                      type="button"
-                      className="inventory-link-button"
-                      onClick={() => onViewCommodity(row.commodityId, row.name)}
-                    >
-                      View
-                    </button>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-      <GodownTabPagination
-        pageNumber={data?.pageNumber}
-        totalPages={data?.totalPages}
-        hasPreviousPage={data?.hasPreviousPage}
-        hasNextPage={data?.hasNextPage}
-        onPrevious={() => setPageNumber((p) => Math.max(1, p - 1))}
-        onNext={() => setPageNumber((p) => p + 1)}
-      />
-    </div>
+    <Table
+      ariaLabel="Commodity stock in this godown"
+      data={rows}
+      getRowKey={(row) => row.commodityId}
+      emptyState={<span className="text-secondary">No commodity stock stored in this godown.</span>}
+      containerClassName="inventory-table-card"
+      className="inventory-table"
+      columns={[
+        { id: 'code', header: 'Code', tone: 'secondary', cell: (row) => row.code },
+        { id: 'name', header: 'Commodity', tone: 'strong', cell: (row) => row.name },
+        { id: 'onHand', header: 'On hand', cell: (row) => `${formatInventoryQuantity(row.onHandQuantity)} kg` },
+        { id: 'reserved', header: 'Reserved', cell: (row) => `${formatInventoryQuantity(row.reservedQuantity)} kg` },
+        { id: 'available', header: 'Available', tone: 'strong', cell: (row) => `${formatInventoryQuantity(row.availableQuantity)} kg` },
+        {
+          id: 'stockValue',
+          header: 'Stock value',
+          cell: (row) =>
+            row.stockValue === null ? <span className="text-secondary">Not configured</span> : formatIndianCurrency(row.stockValue),
+        },
+        {
+          id: 'status',
+          header: 'Status',
+          cell: (row) => (
+            <span className={`inventory-status ${inventoryStatusClass(row.stockStatus)}`}>
+              {inventoryStatusLabel(row.stockStatus)}
+            </span>
+          ),
+        },
+        {
+          id: 'action',
+          header: 'Action',
+          cell: (row) => (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="h-auto p-0 min-w-0 text-xs font-semibold text-[#115E3B] hover:bg-transparent hover:underline"
+              onClick={() => onViewCommodity(row.commodityId, row.name)}
+            >
+              View
+            </Button>
+          ),
+        },
+      ] satisfies TableColumn<InventoryCommodityRowDto>[]}
+      footer={
+        <GodownTabPagination
+          pageNumber={data?.pageNumber}
+          totalPages={data?.totalPages}
+          hasPreviousPage={data?.hasPreviousPage}
+          hasNextPage={data?.hasNextPage}
+          onPrevious={() => setPageNumber((p) => Math.max(1, p - 1))}
+          onNext={() => setPageNumber((p) => p + 1)}
+        />
+      }
+    />
   );
 };

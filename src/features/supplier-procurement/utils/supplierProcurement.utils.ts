@@ -1,4 +1,5 @@
 import { formatDateToDMY } from '../../../shared/utils/date';
+import { formatIndianNumber } from '../../../shared/utils/money';
 import { computeLineTaxBreakdown, roundTaxAmount } from '../../../shared/utils/tax';
 import type {
   CartItemState,
@@ -118,8 +119,7 @@ export function computeCartTotals(items: ReadonlyArray<CartItemState>): CartTota
 }
 
 export function formatUnitQuantity(quantity: number, unit: string): string {
-  const safe = Number.isFinite(quantity) ? quantity : 0;
-  return `${safe.toLocaleString('en-IN', { maximumFractionDigits: 3 })} ${unit}`;
+  return `${formatIndianNumber(quantity, 3)} ${unit}`;
 }
 
 export function formatGstPercent(

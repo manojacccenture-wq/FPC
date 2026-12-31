@@ -437,14 +437,16 @@ function ReceiveGoodsForm({ data, onClose, onSuccess }: ReceiveGoodsFormProps) {
 
       <div className="sp-receive-table-head">
         <p className="sp-receive-table-head__title">Item Quantities &amp; Quality Inspection</p>
-        <button
+        <Button
           type="button"
-          className="sp-link-button"
+          variant="ghost"
+          size="xs"
+          className="h-auto p-0 min-w-0 text-xs font-semibold text-[#115E3B] hover:bg-transparent hover:underline"
           onClick={handleReceiveAll}
           disabled={isSubmitting}
         >
           Receive All Remaining Outstanding
-        </button>
+        </Button>
       </div>
 
       {linesError?.message && <Alert tone="danger">{linesError.message}</Alert>}

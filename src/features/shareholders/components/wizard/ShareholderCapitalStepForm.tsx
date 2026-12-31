@@ -2,6 +2,7 @@ import React from 'react';
 import { Controller, type UseFormReturn } from 'react-hook-form';
 import { IndianRupee, ShieldCheck, Banknote } from 'lucide-react';
 import { Input, Select, Checkbox, Alert } from '../../../../shared/components';
+import { formatIndianCurrency } from '../../../../shared/utils/money';
 import { WizardSectionCard } from '../../../../shared/components/wizard';
 import type { ShareholderFormValues } from '../../types/shareholderWizard.types';
 import { PAYMENT_MODE_OPTIONS } from '../../constants/shareholderOptions';
@@ -64,7 +65,7 @@ export const ShareholderCapitalStepForm: React.FC<ShareholderCapitalStepFormProp
             </label>
             <div className="flex items-center gap-2 p-2.5 bg-emerald-50 border border-emerald-300 rounded-md text-emerald-900 font-bold text-lg">
               <IndianRupee className="w-5 h-5 text-emerald-600" />
-              <span>₹{totalShareCapital.toLocaleString('en-IN')}</span>
+              <span>{formatIndianCurrency(totalShareCapital, { stripZeroDecimals: true })}</span>
             </div>
             <p className="text-xs text-emerald-700 font-medium">
               {sharesCount} share{sharesCount === 1 ? '' : 's'} × ₹{faceValuePerShare}

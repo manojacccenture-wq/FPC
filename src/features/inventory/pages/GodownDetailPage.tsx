@@ -1,6 +1,7 @@
+import '../inventory.css';
 import React, { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Button } from '../../../shared/components';
+import { Button, TabNav } from '../../../shared/components';
 import {
   useGetInventoryGodownDetailQuery,
   useGetInventoryTransferRequestsQuery,
@@ -148,27 +149,13 @@ export const GodownDetailPage: React.FC = () => {
         isTransfersError={isTransfersError}
       />
 
-      <div
-        className="inventory-godown-detail-tabs"
-        role="tablist"
-        aria-label="Godown detail sections"
-      >
-        {DETAIL_TABS.map((tab) => {
-          const isActive = ui.activeTab === tab.key;
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              role="tab"
-              aria-selected={isActive}
-              className={`inventory-godown-detail-tab${isActive ? ' is-active' : ''}`}
-              onClick={() => patchUi({ activeTab: tab.key })}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
+      <TabNav
+        variant="godown-detail"
+        ariaLabel="Godown detail sections"
+        activeKey={ui.activeTab}
+        onChange={(key) => patchUi({ activeTab: key })}
+        items={DETAIL_TABS}
+      />
 
       {isLoading || !detail ? (
         <div className="inventory-godown-card inventory-godown-card--skeleton" aria-busy="true" />

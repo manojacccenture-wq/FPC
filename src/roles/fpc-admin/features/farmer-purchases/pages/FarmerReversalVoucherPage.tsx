@@ -4,6 +4,7 @@ import {
   Button,
   PageHeader,
   StatusBadge,
+  Table,
   WalletDeltaCards,
 } from '../../../../../shared/components';
 import { useGetFarmerReversalVoucherQuery } from '../../../../../features/farmer-purchases/api/farmerPurchasesApi';
@@ -110,52 +111,56 @@ export function FarmerReversalVoucherPage() {
           </div>
         )}
 
-        <div className="rounded-xl border border-default bg-white p-3">
-          <p className="text-sm font-semibold text-primary">Batch restoration & inspection</p>
-          <div className="mt-2 overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="text-[11px] uppercase text-secondary">
-                <tr>
-                  <th className="px-2 py-1.5">Product</th>
-                  <th className="px-2 py-1.5">Returned</th>
-                  <th className="px-2 py-1.5">Saleable</th>
-                  <th className="px-2 py-1.5">Damaged / Unsaleable</th>
-                  <th className="px-2 py-1.5">Restored batches</th>
-                </tr>
-              </thead>
-              <tbody>
-                {reversal.lines.map((line) => (
-                  <tr key={line.id} className="border-t border-default">
-                    <td className="px-2 py-1.5 font-medium text-primary">
-                      {line.productName}
-                      {line.inspectionNotes ? (
-                        <p className="text-[11px] font-normal text-secondary">{line.inspectionNotes}</p>
-                      ) : null}
-                    </td>
-                    <td className="px-2 py-1.5">
-                      {line.quantity} {line.unit}
-                    </td>
-                    <td className="px-2 py-1.5">
-                      {line.saleableReturnedQuantity} {line.unit}
-                    </td>
-                    <td className="px-2 py-1.5">
-                      {line.damagedOrUnsaleableQuantity} {line.unit}
-                    </td>
-                    <td className="px-2 py-1.5">
-                      {line.batchAllocations.length > 0
-                        ? line.batchAllocations
-                            .map(
-                              (allocation) =>
-                                `${allocation.batchNumber}: returned ${allocation.returnedQuantity}, restored ${allocation.restoredToBatchQuantity}`
-                            )
-                            .join(' | ')
-                        : 'No batch restoration'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+        <div className="rounded-xl border border-default bg-white p-3 space-y-2">
+          <p className="text-sm font-semibold text-primary">Batch restoration &amp; inspection</p>
+          <Table
+            ariaLabel="Batch restoration and inspection"
+            data={reversal.lines}
+            getRowKey={(line) => line.id}
+            className="text-xs"
+            columns={[
+              {
+                id: 'product',
+                header: 'Product',
+                cell: (line) => (
+                  <div>
+                    <p className="font-medium text-primary">{line.productName}</p>
+                    {line.inspectionNotes ? (
+                      <p className="text-[11px] font-normal text-secondary">{line.inspectionNotes}</p>
+                    ) : null}
+                  </div>
+                ),
+              },
+              {
+                id: 'returned',
+                header: 'Returned',
+                cell: (line) => `${line.quantity} ${line.unit}`,
+              },
+              {
+                id: 'saleable',
+                header: 'Saleable',
+                cell: (line) => `${line.saleableReturnedQuantity} ${line.unit}`,
+              },
+              {
+                id: 'damaged',
+                header: 'Damaged / Unsaleable',
+                cell: (line) => `${line.damagedOrUnsaleableQuantity} ${line.unit}`,
+              },
+              {
+                id: 'restored',
+                header: 'Restored batches',
+                cell: (line) =>
+                  line.batchAllocations.length > 0
+                    ? line.batchAllocations
+                        .map(
+                          (allocation) =>
+                            `${allocation.batchNumber}: returned ${allocation.returnedQuantity}, restored ${allocation.restoredToBatchQuantity}`
+                        )
+                        .join(' | ')
+                    : 'No batch restoration',
+              },
+            ]}
+          />
         </div>
       </div>
 

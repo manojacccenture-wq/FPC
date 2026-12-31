@@ -9,6 +9,7 @@ import {
   Input,
   PageHeader,
   Pagination,
+  TabNav,
 } from '../../../../../shared/components';
 import { SupplierLookupSelect } from '../../../../../features/business-partners/components/lookup/SupplierLookupSelect';
 import { useHasPermission } from '../../../../../shared/guards/permissions';
@@ -124,31 +125,39 @@ export function PurchaseOrdersPage() {
         }
       />
 
-      <div className="sp-catalogue-tabs" role="tablist" aria-label="Purchase order workspaces" data-tour="po-tabs">
-        <button
-          type="button"
-          role="tab"
-          aria-selected="false"
-          className="sp-catalogue-tab"
-          onClick={() => navigate('/fpc/procurement/input-catalogue')}
-        >
-          Product Catalogue &amp; Cart
-          <Badge variant="brand" size="sm">
-            {cart.totals.totalItems}
-          </Badge>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected="true"
-          className="sp-catalogue-tab sp-catalogue-tab--active"
-        >
-          Purchase Orders
-          <Badge variant="count" size="sm">
-            {pendingCount}
-          </Badge>
-        </button>
-      </div>
+      <TabNav
+        variant="catalogue"
+        ariaLabel="Purchase order workspaces"
+        dataTour="po-tabs"
+        activeKey="orders"
+        onChange={(key) => {
+          if (key === 'catalogue') navigate('/fpc/procurement/input-catalogue');
+        }}
+        items={[
+          {
+            key: 'catalogue',
+            label: (
+              <>
+                Product Catalogue &amp; Cart
+                <Badge variant="brand" size="sm">
+                  {cart.totals.totalItems}
+                </Badge>
+              </>
+            ),
+          },
+          {
+            key: 'orders',
+            label: (
+              <>
+                Purchase Orders
+                <Badge variant="count" size="sm">
+                  {pendingCount}
+                </Badge>
+              </>
+            ),
+          },
+        ]}
+      />
 
       <div data-tour="po-summary-cards">
         <PurchaseOrderSummaryCards summary={summary} />

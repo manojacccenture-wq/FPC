@@ -1,3 +1,5 @@
+import { formatIndianNumber } from './money';
+
 /**
  * Quantity unit conversion helpers (1 quintal = 100 kg).
  * Matches backend enum Fpc.Domain.Enums.QuantityUnit ('Kg' | 'Quintal').
@@ -14,8 +16,7 @@ export function toNormalizedKg(quantity: number, unit: QuantityUnit): number {
 
 export function formatQuantity(quantity: number, unit: QuantityUnit): string {
   const label = unit === 'Quintal' ? 'qtl' : 'kg';
-  const safe = Number.isFinite(quantity) ? quantity : 0;
-  return `${safe.toLocaleString('en-IN', { maximumFractionDigits: 3 })} ${label}`;
+  return `${formatIndianNumber(quantity, 3)} ${label}`;
 }
 
 export function formatRateUnit(unit: QuantityUnit): string {

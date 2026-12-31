@@ -7,6 +7,7 @@ import {
   CartPanel,
   PageHeader,
   Pagination,
+  TabNav,
 } from '../../../../../shared/components';
 import { useHasPermission } from '../../../../../shared/guards/permissions';
 import { CatalogueFilters } from '../../../../../features/supplier-procurement/components/catalogue/CatalogueFilters';
@@ -164,31 +165,38 @@ export function PurchaseCataloguePage() {
       />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="sp-catalogue-tabs" role="tablist" aria-label="Purchase order workspaces">
-          <button
-            type="button"
-            role="tab"
-            aria-selected="true"
-            className="sp-catalogue-tab sp-catalogue-tab--active"
-          >
-            Product Catalogue &amp; Cart
-            <Badge variant="brand" size="sm">
-              {cart.totals.totalItems}
-            </Badge>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected="false"
-            className="sp-catalogue-tab"
-            onClick={() => navigate('/fpc/procurement/purchase-orders')}
-          >
-            Purchase Orders
-            <Badge variant="count" size="sm">
-              {pendingOrders}
-            </Badge>
-          </button>
-        </div>
+        <TabNav
+          variant="catalogue"
+          ariaLabel="Purchase order workspaces"
+          activeKey="catalogue"
+          onChange={(key) => {
+            if (key === 'orders') navigate('/fpc/procurement/purchase-orders');
+          }}
+          items={[
+            {
+              key: 'catalogue',
+              label: (
+                <>
+                  Product Catalogue &amp; Cart
+                  <Badge variant="brand" size="sm">
+                    {cart.totals.totalItems}
+                  </Badge>
+                </>
+              ),
+            },
+            {
+              key: 'orders',
+              label: (
+                <>
+                  Purchase Orders
+                  <Badge variant="count" size="sm">
+                    {pendingOrders}
+                  </Badge>
+                </>
+              ),
+            },
+          ]}
+        />
         <p className="text-xs font-medium text-secondary">
           {cataloguePage?.totalCount ?? 0} Products Available in Master Catalogue
         </p>

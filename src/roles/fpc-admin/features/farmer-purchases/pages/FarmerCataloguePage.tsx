@@ -7,6 +7,7 @@ import {
   PageHeader,
   Pagination,
   Select,
+  TabNav,
 } from '../../../../../shared/components';
 import { useHasPermission } from '../../../../../shared/guards/permissions';
 import { useGetStoresQuery } from '../../../../../features/stores/api/storesApi';
@@ -147,30 +148,35 @@ export function FarmerCataloguePage() {
       />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="sp-catalogue-tabs" role="tablist" aria-label="Farmer order workspaces">
-          <button
-            type="button"
-            role="tab"
-            aria-selected="true"
-            className="sp-catalogue-tab sp-catalogue-tab--active"
-          >
-            Farmer Product Catalogue &amp; Cart
-            <Badge variant="brand" size="sm">
-              {cart.totals.totalItems}
-            </Badge>
-          </button>
-          {canView && (
-            <button
-              type="button"
-              role="tab"
-              aria-selected="false"
-              className="sp-catalogue-tab"
-              onClick={() => navigate('/fpc/procurement/farmer-orders/history')}
-            >
-              Farmer Purchases
-            </button>
-          )}
-        </div>
+        <TabNav
+          variant="catalogue"
+          ariaLabel="Farmer order workspaces"
+          activeKey="catalogue"
+          onChange={(key) => {
+            if (key === 'history') navigate('/fpc/procurement/farmer-orders/history');
+          }}
+          items={[
+            {
+              key: 'catalogue',
+              label: (
+                <>
+                  Farmer Product Catalogue &amp; Cart
+                  <Badge variant="brand" size="sm">
+                    {cart.totals.totalItems}
+                  </Badge>
+                </>
+              ),
+            },
+            ...(canView
+              ? [
+                  {
+                    key: 'history' as const,
+                    label: 'Farmer Purchases',
+                  },
+                ]
+              : []),
+          ]}
+        />
         <p className="text-xs font-medium text-secondary">
           {cataloguePage?.totalCount ?? 0} Farmer Products Available
         </p>

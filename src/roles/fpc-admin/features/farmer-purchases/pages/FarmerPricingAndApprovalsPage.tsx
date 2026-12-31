@@ -4,6 +4,7 @@ import {
   Alert,
   Badge,
   Button,
+  Checkbox,
   FilterPills,
   Input,
   PageHeader,
@@ -16,7 +17,7 @@ import {
 } from '../../../../../shared/components';
 import { usePaginationState } from '../../../../../shared/hooks/usePaginationState';
 import { useHasPermission } from '../../../../../shared/guards/permissions';
-import { formatIndianCurrency } from '../../../../../shared/utils/money';
+import { formatIndianCurrency, formatIndianNumber } from '../../../../../shared/utils/money';
 import { useGetStoresQuery } from '../../../../../features/stores/api/storesApi';
 import {
   useCreateStoreBatchEntryMutation,
@@ -268,7 +269,7 @@ export function FarmerPricingAndApprovalsPage() {
       id: 'stock',
       header: 'STORE STOCK',
       align: 'right',
-      cell: (row) => `${row.eligibleStoreStockQuantity.toLocaleString('en-IN', { maximumFractionDigits: 3 })} ${row.unit}`,
+      cell: (row) => `${formatIndianNumber(row.eligibleStoreStockQuantity, 3)} ${row.unit}`,
     },
     {
       id: 'status',
@@ -349,7 +350,7 @@ export function FarmerPricingAndApprovalsPage() {
       align: 'right',
       cell: (row) => (
         <span>
-          {row.receivedQuantity.toLocaleString('en-IN', { maximumFractionDigits: 3 })} {row.unit}
+          {formatIndianNumber(row.receivedQuantity, 3)} {row.unit}
         </span>
       ),
     },
@@ -359,7 +360,7 @@ export function FarmerPricingAndApprovalsPage() {
       align: 'right',
       cell: (row) => (
         <span>
-          {row.issuedQuantity.toLocaleString('en-IN', { maximumFractionDigits: 3 })} {row.unit}
+          {formatIndianNumber(row.issuedQuantity, 3)} {row.unit}
         </span>
       ),
     },
@@ -369,7 +370,7 @@ export function FarmerPricingAndApprovalsPage() {
       align: 'right',
       cell: (row) => (
         <span>
-          {row.returnedSaleableQuantity.toLocaleString('en-IN', { maximumFractionDigits: 3 })} {row.unit}
+          {formatIndianNumber(row.returnedSaleableQuantity, 3)} {row.unit}
         </span>
       ),
     },
@@ -379,7 +380,7 @@ export function FarmerPricingAndApprovalsPage() {
       align: 'right',
       cell: (row) => (
         <span className="font-semibold text-primary">
-          {row.remainingQuantity.toLocaleString('en-IN', { maximumFractionDigits: 3 })} {row.unit}
+          {formatIndianNumber(row.remainingQuantity, 3)} {row.unit}
         </span>
       ),
     },
@@ -605,17 +606,18 @@ export function FarmerPricingAndApprovalsPage() {
                   options={[{ value: '', label: 'All stores' }, ...storeOptions.map((store) => ({ value: store.id, label: store.label }))]}
                 />
               </div>
-              <label className="flex items-center gap-2 pb-2 text-xs font-medium text-primary">
-                <input
-                  type="checkbox"
+              <div className="pb-2">
+                <Checkbox
+                  size="sm"
+                  label="Include expired batches"
                   checked={batchFilters.includeExpired}
                   onChange={(event) => {
                     setBatchFilters((prev) => ({ ...prev, includeExpired: event.target.checked }));
                     batchPagination.resetPagination();
                   }}
+                  labelClassName="text-xs font-medium text-primary"
                 />
-                Include expired batches
-              </label>
+              </div>
             </div>
             {canCreate && (
               <Button

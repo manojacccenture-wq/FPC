@@ -1,10 +1,14 @@
 import React from 'react';
-import { Button, Modal } from '../../../../shared/components';
+import { Button, Modal, Table, type TableColumn } from '../../../../shared/components';
 import {
   useGetInventoryCommoditiesQuery,
   useGetInventoryFarmerProductsQuery,
 } from '../../api/inventoryApi';
-import type { InventoryGodownCardDto } from '../../types/inventory.types';
+import type {
+  InventoryCommodityRowDto,
+  InventoryFarmerProductRowDto,
+  InventoryGodownCardDto,
+} from '../../types/inventory.types';
 import {
   farmerProductCategoryLabel,
   farmerProductStatusClass,
@@ -84,34 +88,20 @@ export const GodownStockModal: React.FC<GodownStockModalProps> = ({ godown, onCl
               {commodityRows.length === 0 ? (
                 <p className="inventory-empty-state">No commodity stock in this godown.</p>
               ) : (
-                <div className="inventory-table-card">
-                  <div className="inventory-table-scroll">
-                    <table className="inventory-table" aria-label="Godown commodity stock">
-                      <thead>
-                        <tr>
-                          <th>Code</th>
-                          <th>Commodity</th>
-                          <th>On hand</th>
-                          <th>Reserved</th>
-                          <th>Available</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {commodityRows.map((row) => (
-                          <tr key={row.commodityId}>
-                            <td className="is-muted">{row.code}</td>
-                            <td className="is-strong">{row.name}</td>
-                            <td>{formatInventoryQuantity(row.onHandQuantity)} kg</td>
-                            <td>{formatInventoryQuantity(row.reservedQuantity)} kg</td>
-                            <td className="is-strong">
-                              {formatInventoryQuantity(row.availableQuantity)} kg
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
+                <Table
+                  ariaLabel="Godown commodity stock"
+                  data={commodityRows}
+                  getRowKey={(row) => row.commodityId}
+                  containerClassName="inventory-table-card"
+                  className="inventory-table"
+                  columns={[
+                    { id: 'code', header: 'Code', tone: 'secondary', cell: (row) => row.code },
+                    { id: 'name', header: 'Commodity', tone: 'strong', cell: (row) => row.name },
+                    { id: 'onHand', header: 'On hand', cell: (row) => `${formatInventoryQuantity(row.onHandQuantity)} kg` },
+                    { id: 'reserved', header: 'Reserved', cell: (row) => `${formatInventoryQuantity(row.reservedQuantity)} kg` },
+                    { id: 'available', header: 'Available', tone: 'strong', cell: (row) => `${formatInventoryQuantity(row.availableQuantity)} kg` },
+                  ] satisfies TableColumn<InventoryCommodityRowDto>[]}
+                />
               )}
             </section>
 
@@ -124,46 +114,40 @@ export const GodownStockModal: React.FC<GodownStockModalProps> = ({ godown, onCl
                   No farmer product stock in this godown.
                 </p>
               ) : (
-                <div className="inventory-table-card">
-                  <div className="inventory-table-scroll">
-                    <table className="inventory-table" aria-label="Godown farmer product stock">
-                      <thead>
-                        <tr>
-                          <th>SKU</th>
-                          <th>Product</th>
-                          <th>Category</th>
-                          <th>Available</th>
-                          <th>Reserved</th>
-                          <th>Status</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {farmerProductRows.map((row) => (
-                          <tr key={row.inputProductId}>
-                            <td className="is-muted">{row.sku}</td>
-                            <td className="is-strong">{row.name}</td>
-                            <td>{farmerProductCategoryLabel(row.category)}</td>
-                            <td className="is-strong">
-                              {formatInventoryQuantity(row.availableQuantity)}{' '}
-                              {formatUnitDisplay(row.unit, row.availableQuantity)}
-                            </td>
-                            <td>
-                              {formatInventoryQuantity(row.reservedQuantity)}{' '}
-                              {formatUnitDisplay(row.unit, row.reservedQuantity)}
-                            </td>
-                            <td>
-                              <span
-                                className={`inventory-status ${farmerProductStatusClass(row.stockStatus)}`}
-                              >
-                                {farmerProductStatusLabel(row.stockStatus)}
-                              </span>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
+                <Table
+                  ariaLabel="Godown farmer product stock"
+                  data={farmerProductRows}
+                  getRowKey={(row) => row.inputProductId}
+                  containerClassName="inventory-table-card"
+                  className="inventory-table"
+                  columns={[
+                    { id: 'sku', header: 'SKU', tone: 'secondary', cell: (row) => row.sku },
+                    { id: 'name', header: 'Product', tone: 'strong', cell: (row) => row.name },
+                    { id: 'category', header: 'Category', cell: (row) => farmerProductCategoryLabel(row.category) },
+                    {
+                      id: 'available',
+                      header: 'Available',
+                      tone: 'strong',
+                      cell: (row) => `${formatInventoryQuantity(row.availableQuantity)} ${formatUnitDisplay(row.unit, row.availableQuantity)}`,
+                    },
+                    {
+                      id: 'reserved',
+                      header: 'Reserved',
+                      cell: (row) => `${formatInventoryQuantity(row.reservedQuantity)} ${formatUnitDisplay(row.unit, row.reservedQuantity)}`,
+                    },
+                    {
+                      id: 'status',
+                      header: 'Status',
+                      cell: (row) => (
+                        <span
+                          className={`inventory-status ${farmerProductStatusClass(row.stockStatus)}`}
+                        >
+                          {farmerProductStatusLabel(row.stockStatus)}
+                        </span>
+                      ),
+                    },
+                  ] satisfies TableColumn<InventoryFarmerProductRowDto>[]}
+                />
               )}
             </section>
           </>

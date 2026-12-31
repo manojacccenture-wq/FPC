@@ -2,9 +2,11 @@ import { useState } from 'react';
 import {
   Alert,
   Button,
+  Checkbox,
   Input,
   Modal,
   SegmentedChoice,
+  Table,
   Textarea,
 } from '../../../../shared/components';
 import { cancelFarmerPurchaseSchema } from '../../schemas/farmerPurchase.schema';
@@ -238,105 +240,129 @@ export function CancelFarmerPurchaseModal({
             Damaged or unsaleable returns are blocked pending owner approval of the refund rule. Enter 0 for
             damaged quantity to proceed with saleable returns.
           </p>
-          <div className="overflow-x-auto rounded-xl border border-default">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-neutral-50 text-[11px] uppercase text-secondary">
-                <tr>
-                  <th className="px-3 py-2">Product</th>
-                  <th className="px-3 py-2">Returnable</th>
-                  <th className="px-3 py-2">Return qty</th>
-                  <th className="px-3 py-2">Saleable</th>
-                  <th className="px-3 py-2">Damaged</th>
-                  <th className="px-3 py-2">Notes</th>
-                </tr>
-              </thead>
-              <tbody>
-                {remainingLines.map((line) => {
+          <Table
+            ariaLabel="Return inspection"
+            data={remainingLines}
+            getRowKey={(line) => line.id}
+            className="text-xs"
+            columns={[
+              {
+                id: 'product',
+                header: 'Product',
+                cell: (line) => {
+                  const inspection = form.inspections[line.id];
+                  return form.reversalType === 'Partial' ? (
+                    <Checkbox
+                      size="sm"
+                      label={line.productName}
+                      checked={inspection?.selected ?? false}
+                      onChange={(event) =>
+                        updateInspection(line.id, { selected: event.target.checked })
+                      }
+                      labelClassName="text-sm font-medium text-primary"
+                    />
+                  ) : (
+                    <span className="font-medium text-primary">{line.productName}</span>
+                  );
+                },
+              },
+              {
+                id: 'returnable',
+                header: 'Returnable',
+                cell: (line) => formatUnitQuantity(line.quantity - line.returnedQuantity, line.unit),
+              },
+              {
+                id: 'returnQty',
+                header: 'Return qty',
+                cell: (line) => {
                   const remaining = line.quantity - line.returnedQuantity;
                   const inspection = form.inspections[line.id];
                   return (
-                    <tr key={line.id} className="border-t border-default">
-                      <td className="px-3 py-2">
-                        <label className="flex items-center gap-2 font-medium text-primary">
-                          {form.reversalType === 'Partial' && (
-                            <input
-                              type="checkbox"
-                              checked={inspection?.selected ?? false}
-                              onChange={(event) =>
-                                updateInspection(line.id, { selected: event.target.checked })
-                              }
-                            />
-                          )}
-                          {line.productName}
-                        </label>
-                      </td>
-                      <td className="px-3 py-2">{formatUnitQuantity(remaining, line.unit)}</td>
-                      <td className="px-3 py-2">
-                        <Input
-                          type="number"
-                          size="sm"
-                          min={0}
-                          max={remaining}
-                          disabled={form.reversalType === 'Full'}
-                          value={inspection?.returnQty ?? ''}
-                          onChange={(event) =>
-                            updateInspection(line.id, { returnQty: event.target.value })
-                          }
-                          containerClassName="w-24"
-                        />
-                      </td>
-                      <td className="px-3 py-2">
-                        <Input
-                          type="number"
-                          size="sm"
-                          min={0}
-                          value={inspection?.saleableQty ?? ''}
-                          onChange={(event) => {
-                            const next = event.target.value;
-                            const returnQty = Number(inspection?.returnQty ?? remaining);
-                            const saleable = Number(next);
-                            updateInspection(line.id, {
-                              saleableQty: next,
-                              damagedQty:
-                                form.reversalType === 'Full' &&
-                                Number.isFinite(saleable) &&
-                                saleable >= 0 &&
-                                saleable <= remaining
-                                  ? String(Math.max(0, returnQty - saleable))
-                                  : inspection?.damagedQty ?? '0',
-                            });
-                          }}
-                          containerClassName="w-24"
-                        />
-                      </td>
-                      <td className="px-3 py-2">
-                        <Input
-                          type="number"
-                          size="sm"
-                          min={0}
-                          value={inspection?.damagedQty ?? '0'}
-                          onChange={(event) =>
-                            updateInspection(line.id, { damagedQty: event.target.value })
-                          }
-                          containerClassName="w-24"
-                        />
-                      </td>
-                      <td className="px-3 py-2">
-                        <Input
-                          type="text"
-                          size="sm"
-                          maxLength={500}
-                          value={inspection?.notes ?? ''}
-                          onChange={(event) => updateInspection(line.id, { notes: event.target.value })}
-                          containerClassName="w-40"
-                        />
-                      </td>
-                    </tr>
+                    <Input
+                      type="number"
+                      size="sm"
+                      min={0}
+                      max={remaining}
+                      disabled={form.reversalType === 'Full'}
+                      value={inspection?.returnQty ?? ''}
+                      onChange={(event) =>
+                        updateInspection(line.id, { returnQty: event.target.value })
+                      }
+                      containerClassName="w-24"
+                    />
                   );
-                })}
-              </tbody>
-            </table>
-          </div>
+                },
+              },
+              {
+                id: 'saleable',
+                header: 'Saleable',
+                cell: (line) => {
+                  const remaining = line.quantity - line.returnedQuantity;
+                  const inspection = form.inspections[line.id];
+                  return (
+                    <Input
+                      type="number"
+                      size="sm"
+                      min={0}
+                      value={inspection?.saleableQty ?? ''}
+                      onChange={(event) => {
+                        const next = event.target.value;
+                        const returnQty = Number(inspection?.returnQty ?? remaining);
+                        const saleable = Number(next);
+                        updateInspection(line.id, {
+                          saleableQty: next,
+                          damagedQty:
+                            form.reversalType === 'Full' &&
+                            Number.isFinite(saleable) &&
+                            saleable >= 0 &&
+                            saleable <= remaining
+                              ? String(Math.max(0, returnQty - saleable))
+                              : inspection?.damagedQty ?? '0',
+                        });
+                      }}
+                      containerClassName="w-24"
+                    />
+                  );
+                },
+              },
+              {
+                id: 'damaged',
+                header: 'Damaged',
+                cell: (line) => {
+                  const inspection = form.inspections[line.id];
+                  return (
+                    <Input
+                      type="number"
+                      size="sm"
+                      min={0}
+                      value={inspection?.damagedQty ?? '0'}
+                      onChange={(event) =>
+                        updateInspection(line.id, { damagedQty: event.target.value })
+                      }
+                      containerClassName="w-24"
+                    />
+                  );
+                },
+              },
+              {
+                id: 'notes',
+                header: 'Notes',
+                cell: (line) => {
+                  const inspection = form.inspections[line.id];
+                  return (
+                    <Input
+                      type="text"
+                      size="sm"
+                      maxLength={500}
+                      value={inspection?.notes ?? ''}
+                      onChange={(event) => updateInspection(line.id, { notes: event.target.value })}
+                      containerClassName="w-40"
+                    />
+                  );
+                },
+              },
+            ]}
+          />
         </div>
 
         {hasExpiredBatch && (
@@ -368,16 +394,15 @@ export function CancelFarmerPurchaseModal({
 
         {isCashOrUpi && (
           <div className="space-y-3 rounded-xl border border-default p-3">
-            <label className="flex items-center gap-2 text-sm font-medium text-primary">
-              <input
-                type="checkbox"
-                checked={form.confirmImmediateRefund}
-                onChange={(event) =>
-                  setForm((prev) => ({ ...prev, confirmImmediateRefund: event.target.checked }))
-                }
-              />
-              Refund paid immediately ({purchase.paymentMethod === 'Cash' ? 'Cash' : 'UPI'})
-            </label>
+            <Checkbox
+              size="sm"
+              label={`Refund paid immediately (${purchase.paymentMethod === 'Cash' ? 'Cash' : 'UPI'})`}
+              checked={form.confirmImmediateRefund}
+              onChange={(event) =>
+                setForm((prev) => ({ ...prev, confirmImmediateRefund: event.target.checked }))
+              }
+              labelClassName="text-sm font-medium text-primary"
+            />
             {form.confirmImmediateRefund ? (
               <Input
                 label="Refund reference"

@@ -134,20 +134,22 @@ export const GodownCardGrid: React.FC<GodownCardGridProps> = ({
             </div>
 
             <div className="inventory-godown-card__actions">
-              <button
+              <Button
                 type="button"
-                className="inventory-godown-btn inventory-godown-btn--soft"
+                variant="secondary"
+                size="xs"
                 onClick={() => onViewDetails(godown.storeId)}
               >
                 Details
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
-                className="inventory-godown-btn inventory-godown-btn--soft"
+                variant="secondary"
+                size="xs"
                 onClick={() => onViewStock(godown)}
               >
                 View Stock
-              </button>
+              </Button>
             </div>
           </article>
         );

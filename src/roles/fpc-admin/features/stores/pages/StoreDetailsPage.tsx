@@ -2,6 +2,7 @@ import React from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Pencil, Printer } from 'lucide-react';
 import { Alert, Button } from '../../../../../shared/components';
+import { formatIndianDateTime } from '../../../../../shared/utils/date';
 import { useGetStoreByIdQuery } from '../../../../../features/stores/api/storesApi';
 import { StoreAcknowledgementDocument } from '../../../../../features/stores/components/StoreAcknowledgementDocument';
 import { StoreDetailsCards } from '../../../../../features/stores/components/StoreDetailsCards';
@@ -12,17 +13,8 @@ interface StoreDetailsPageProps {
   basePath?: string;
 }
 
-const formatRegisteredTimestamp = (iso: string) => {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-};
+const formatRegisteredTimestamp = (iso: string) =>
+  formatIndianDateTime(iso, { includeYear: true, includeTime: true, fallback: iso });
 
 export const StoreDetailsPage: React.FC<StoreDetailsPageProps> = ({
   readOnly = false,

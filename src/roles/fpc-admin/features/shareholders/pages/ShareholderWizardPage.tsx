@@ -5,6 +5,8 @@ import {
   Button,
   ConfirmationModal,
 } from '../../../../../shared/components';
+import { AUTH_ROLES } from '../../../../../shared/config/appConfig';
+import { formatIndianCurrency } from '../../../../../shared/utils/money';
 import {
   WizardHeaderBar,
   WizardStepper,
@@ -84,7 +86,7 @@ const ShareholderWizardForm: React.FC<ShareholderWizardFormProps> = ({
   const navigate = useNavigate();
   const { withPageLoading } = usePageLoading();
   const { activeRole } = useAppSelector((state) => state.auth);
-  const isTsfAdmin = activeRole === 'TsfAdmin';
+  const isTsfAdmin = activeRole === AUTH_ROLES.TSF_ADMIN;
   const isLockedApproved = existing?.status === 'Approved' && existing.isActive;
   const readOnly = isTsfAdmin || isLockedApproved;
 
@@ -402,7 +404,7 @@ const ShareholderWizardForm: React.FC<ShareholderWizardFormProps> = ({
         onClose={() => setShowCashModal(false)}
         onConfirm={handleConfirmCashSubmit}
         title="Confirm Physical Cash Collection"
-        description={`Please confirm that physical cash of ₹${totalAmount.toLocaleString('en-IN')} has been collected and counted from ${currentValues.fullName || 'the shareholder'} for ${currentValues.sharesCount} equity shares.`}
+        description={`Please confirm that physical cash of ${formatIndianCurrency(totalAmount, { stripZeroDecimals: true })} has been collected and counted from ${currentValues.fullName || 'the shareholder'} for ${currentValues.sharesCount} equity shares.`}
         confirmLabel="Confirm Cash & Activate"
         confirmCheckboxLabel="I certify that physical cash has been collected and deposited into the FPC cash box."
         isLoading={isSubmitting}

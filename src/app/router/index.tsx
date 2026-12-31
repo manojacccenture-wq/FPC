@@ -5,6 +5,7 @@ import { TsfAdminLoginPage } from '../../pages/TsfAdminLoginPage';
 import { tsfAdminRoutes } from '../../roles/tsf-admin/routing';
 import { fpcAdminRoutes } from '../../roles/fpc-admin/routing';
 import { AuthGuard } from '../../shared/guards/AuthGuard';
+import { AUTH_ROLES } from '../../shared/config/appConfig';
 import { PageLoadingFallback } from '../../shared/components/PageLoadingFallback';
 import { RouteErrorBoundary } from '../../shared/components/RouteErrorBoundary';
 import { lazyWithRetry } from '../../shared/utils/lazyWithRetry';
@@ -39,7 +40,7 @@ const LoginRoute = () => {
   const { isAuthenticated, isInitialized, activeRole } = useAppSelector((state) => state.auth);
 
   if (isInitialized && isAuthenticated) {
-    return <Navigate to={activeRole === 'FpcAdmin' ? '/fpc/dashboard' : '/admin/onboard'} replace />;
+    return <Navigate to={activeRole === AUTH_ROLES.FPC_ADMIN ? '/fpc/dashboard' : '/admin/onboard'} replace />;
   }
 
   return <TsfAdminLoginPage />;
@@ -54,7 +55,7 @@ const TwoFactorRoute = () => {
   const { isAuthenticated, pendingTwoFactor, isInitialized, activeRole } = useAppSelector((state) => state.auth);
 
   if (isInitialized && isAuthenticated) {
-    return <Navigate to={activeRole === 'FpcAdmin' ? '/fpc/dashboard' : '/admin/onboard'} replace />;
+    return <Navigate to={activeRole === AUTH_ROLES.FPC_ADMIN ? '/fpc/dashboard' : '/admin/onboard'} replace />;
   }
 
   return !pendingTwoFactor ? (

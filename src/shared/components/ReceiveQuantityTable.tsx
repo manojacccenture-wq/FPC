@@ -1,5 +1,6 @@
 import { Table, type TableColumn } from './Table';
 import { cn } from '../utils/cn';
+import { formatIndianNumber } from '../utils/money';
 
 export interface ReceiveQuantityRow {
   lineId: string;
@@ -35,8 +36,7 @@ export function ReceiveQuantityTable({ rows, onChange, errors }: ReceiveQuantity
       header: 'ORDERED',
       align: 'right',
       tone: 'secondary',
-      cell: (row) =>
-        `${row.ordered.toLocaleString('en-IN', { maximumFractionDigits: 3 })} ${row.unit}`,
+      cell: (row) => `${formatIndianNumber(row.ordered, 3)} ${row.unit}`,
     },
     {
       id: 'received',
@@ -44,7 +44,7 @@ export function ReceiveQuantityTable({ rows, onChange, errors }: ReceiveQuantity
       align: 'right',
       cell: (row) => (
         <span className="font-semibold text-brand">
-          {row.received.toLocaleString('en-IN', { maximumFractionDigits: 3 })} {row.unit}
+          {formatIndianNumber(row.received, 3)} {row.unit}
         </span>
       ),
     },
@@ -54,7 +54,7 @@ export function ReceiveQuantityTable({ rows, onChange, errors }: ReceiveQuantity
       align: 'right',
       cell: (row) => (
         <span className="font-semibold text-amber-700">
-          {row.remaining.toLocaleString('en-IN', { maximumFractionDigits: 3 })} {row.unit}
+          {formatIndianNumber(row.remaining, 3)} {row.unit}
         </span>
       ),
     },

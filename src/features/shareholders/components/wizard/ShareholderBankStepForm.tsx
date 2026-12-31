@@ -1,7 +1,7 @@
 import React from 'react';
 import type { UseFormReturn } from 'react-hook-form';
 import { Building2, Check, CreditCard } from 'lucide-react';
-import { Input, Card, Badge } from '../../../../shared/components';
+import { Input, Card, Badge, Button } from '../../../../shared/components';
 import { WizardSectionCard } from '../../../../shared/components/wizard';
 import type { ShareholderFormValues } from '../../types/shareholderWizard.types';
 
@@ -104,13 +104,15 @@ export const ShareholderBankStepForm: React.FC<ShareholderBankStepFormProps> = (
 
           {selectedBankAccountId && !readOnly && (
             <div className="mt-3 flex justify-end">
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="xs"
                 onClick={handleClearSelectedAccount}
-                className="text-xs text-secondary hover:text-primary underline"
+                className="h-auto p-0 min-w-0 text-xs text-secondary hover:text-primary hover:bg-transparent underline"
               >
                 Clear selection and enter a different bank account
-              </button>
+              </Button>
             </div>
           )}
         </WizardSectionCard>

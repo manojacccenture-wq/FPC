@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import {
   Alert,
   Button,
+  Checkbox,
   FormField,
   Input,
   Modal,
@@ -159,15 +160,14 @@ export function LinkSupplierModal({
           </FormField>
         </div>
 
-        <label className="flex items-center gap-2 text-sm text-primary cursor-pointer">
-          <input
-            type="checkbox"
-            className="h-4 w-4 rounded border-default"
-            disabled={isSubmitting}
-            {...register('isPreferred')}
-          />
-          <span>Set as preferred supplier for catalogue default pricing</span>
-        </label>
+        <Checkbox
+          size="sm"
+          label="Set as preferred supplier for catalogue default pricing"
+          checked={Boolean(watch('isPreferred'))}
+          disabled={isSubmitting}
+          onChange={(e) => setValue('isPreferred', e.target.checked, { shouldDirty: true })}
+          labelClassName="text-sm text-primary"
+        />
 
         <div className="flex justify-end gap-2 pt-2">
           <Button

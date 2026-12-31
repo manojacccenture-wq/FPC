@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert, Button, Input, Modal, Select } from '../../../../shared/components';
+import { Alert, Button, Checkbox, Input, Modal, Select } from '../../../../shared/components';
 import {
   FarmerLookupSelect,
   type FarmerLookupResultItem,
@@ -99,14 +99,13 @@ export const CreateSurveyDraftModal: React.FC<CreateSurveyDraftModalProps> = ({
         </Alert>
       )}
       {modalState.sourceSurveyId && (
-        <label className="flex items-center gap-2 text-xs text-primary">
-          <input
-            type="checkbox"
-            checked={modalState.prefillFromSource}
-            onChange={(e) => onPrefillFromSourceChange(e.target.checked)}
-          />
-          Copy subsections &amp; child rows into new Draft
-        </label>
+        <Checkbox
+          size="sm"
+          label="Copy subsections & child rows into new Draft"
+          checked={modalState.prefillFromSource}
+          onChange={(e) => onPrefillFromSourceChange(e.target.checked)}
+          labelClassName="text-xs text-primary"
+        />
       )}
     </div>
   </Modal>

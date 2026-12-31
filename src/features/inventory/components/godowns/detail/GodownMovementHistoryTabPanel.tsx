@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Button } from '../../../../../shared/components';
+import { Button, Table, type TableColumn } from '../../../../../shared/components';
 import { useGetInventoryMovementsQuery } from '../../../api/inventoryApi';
 import type { InventoryMovementDto } from '../../../types/inventory.types';
 import {
@@ -40,67 +40,51 @@ export const GodownMovementHistoryTabPanel: React.FC<
   }
 
   return (
-    <div className="inventory-table-card">
-      <div className="inventory-table-scroll">
-        <table className="inventory-table" aria-label="Movement history for this godown">
-          <thead>
-            <tr>
-              <th>Date &amp; Time</th>
-              <th>Reference</th>
-              <th>Item</th>
-              <th>Type</th>
-              <th>Quantity</th>
-              <th>Source / Route</th>
-              <th>Status</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 ? (
-              <tr>
-                <td colSpan={8} className="inventory-table__empty">
-                  No movements recorded for this godown.
-                </td>
-              </tr>
-            ) : (
-              rows.map((movement) => (
-                <tr key={movement.id}>
-                  <td className="is-muted">{formatInventoryDateTime(movement.createdAtUtc)}</td>
-                  <td className="is-strong">{movement.referenceNumber || '—'}</td>
-                  <td>{movement.itemName}</td>
-                  <td>
-                    <span className={inventoryMovementTone(movement.movementType)}>
-                      {movement.movementLabel}
-                    </span>
-                  </td>
-                  <td>
-                    {formatInventoryQuantity(movement.quantity)} {movement.unit}
-                  </td>
-                  <td className="is-muted">{movement.sourceType || movement.godownLabel || '—'}</td>
-                  <td>{movement.status}</td>
-                  <td>
-                    <button
-                      type="button"
-                      className="inventory-link-button"
-                      onClick={() => onViewMovement(movement)}
-                    >
-                      View
-                    </button>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-      <GodownTabPagination
-        pageNumber={data?.pageNumber}
-        totalPages={data?.totalPages}
-        hasPreviousPage={data?.hasPreviousPage}
-        hasNextPage={data?.hasNextPage}
-        onPrevious={() => setPageNumber((p) => Math.max(1, p - 1))}
-        onNext={() => setPageNumber((p) => p + 1)}
-      />
-    </div>
+    <Table
+      ariaLabel="Movement history for this godown"
+      data={rows}
+      getRowKey={(movement) => movement.id}
+      emptyState={<span className="text-secondary">No movements recorded for this godown.</span>}
+      containerClassName="inventory-table-card"
+      className="inventory-table"
+      columns={[
+        { id: 'date', header: 'Date & Time', tone: 'secondary', cell: (m) => formatInventoryDateTime(m.createdAtUtc) },
+        { id: 'reference', header: 'Reference', tone: 'strong', cell: (m) => m.referenceNumber || '—' },
+        { id: 'item', header: 'Item', cell: (m) => m.itemName },
+        {
+          id: 'type',
+          header: 'Type',
+          cell: (m) => <span className={inventoryMovementTone(m.movementType)}>{m.movementLabel}</span>,
+        },
+        { id: 'quantity', header: 'Quantity', cell: (m) => `${formatInventoryQuantity(m.quantity)} ${m.unit}` },
+        { id: 'source', header: 'Source / Route', tone: 'secondary', cell: (m) => m.sourceType || m.godownLabel || '—' },
+        { id: 'status', header: 'Status', cell: (m) => m.status },
+        {
+          id: 'action',
+          header: 'Action',
+          cell: (m) => (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="h-auto p-0 min-w-0 text-xs font-semibold text-[#115E3B] hover:bg-transparent hover:underline"
+              onClick={() => onViewMovement(m)}
+            >
+              View
+            </Button>
+          ),
+        },
+      ] satisfies TableColumn<InventoryMovementDto>[]}
+      footer={
+        <GodownTabPagination
+          pageNumber={data?.pageNumber}
+          totalPages={data?.totalPages}
+          hasPreviousPage={data?.hasPreviousPage}
+          hasNextPage={data?.hasNextPage}
+          onPrevious={() => setPageNumber((p) => Math.max(1, p - 1))}
+          onNext={() => setPageNumber((p) => p + 1)}
+        />
+      }
+    />
   );
 };

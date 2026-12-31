@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Coins, Plus, Settings2 } from 'lucide-react';
 import { Alert, Button } from '../../../../../shared/components';
+import { AUTH_ROLES } from '../../../../../shared/config/appConfig';
 import { usePaginationState } from '../../../../../shared/hooks/usePaginationState';
 import { GlobalLoadingOverlay } from '../../../../../shared/loading';
 import { useAppSelector } from '../../../../../app/store/hooks';
@@ -20,8 +21,8 @@ import type {
 export const ShareholdersPage: React.FC = () => {
   const navigate = useNavigate();
   const { activeFpcId, activeRole } = useAppSelector((state) => state.auth);
-  const isTsfAdmin = activeRole === 'TsfAdmin';
-  const isFpcAdmin = activeRole === 'FpcAdmin';
+  const isTsfAdmin = activeRole === AUTH_ROLES.TSF_ADMIN;
+  const isFpcAdmin = activeRole === AUTH_ROLES.FPC_ADMIN;
 
   const [filters, setFilters] = useState<ShareholderFilters>({
     search: '',

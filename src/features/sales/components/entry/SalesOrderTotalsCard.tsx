@@ -1,4 +1,5 @@
 import { Card, MoneyValue } from '../../../../shared/components';
+import { formatIndianNumber } from '../../../../shared/utils/money';
 
 interface SalesOrderTotalsCardProps {
   label?: string;
@@ -33,7 +34,7 @@ export function SalesOrderTotalsCard({
           <span>
             Total weight:{' '}
             <strong className="text-primary">
-              {totalQuantityKg.toLocaleString('en-IN', { maximumFractionDigits: 3 })} kg
+              {formatIndianNumber(totalQuantityKg, 3)} kg
             </strong>
           </span>
         )}

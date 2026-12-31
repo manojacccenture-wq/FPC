@@ -17,7 +17,7 @@ import {
   type FarmerLookupResultItem,
 } from '../../../farmers/components/lookup/FarmerLookupSelect';
 import type { EntityLookupOption } from '../../../../shared/types/entityLookup.types';
-import { formatIndianCurrency } from '../../../../shared/utils/money';
+import { formatIndianCurrency, formatIndianNumber } from '../../../../shared/utils/money';
 import { formatQuantity, formatRateUnit } from '../../../../shared/utils/units';
 import type {
   PaymentMethod,
@@ -294,7 +294,7 @@ export function ProducePurchaseEntryStep({
                 {' '}(CGST <MoneyValue amount={cgstTotal} /> · SGST <MoneyValue amount={sgstTotal} />)
               </>
             )}
-            {' '}· Total weight {taxPreview.totalQuantityKg.toLocaleString('en-IN', { maximumFractionDigits: 3 })} kg
+            {' '}· Total weight {formatIndianNumber(taxPreview.totalQuantityKg, 3)} kg
           </p>
         ) : (
           <p className="mt-1 text-xs text-secondary">

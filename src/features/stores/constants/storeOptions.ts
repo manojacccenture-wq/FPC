@@ -1,3 +1,4 @@
+import { formatIndianCurrency } from '../../../shared/utils/money';
 import type { StoreStatus, StoreType } from '../types/store.types';
 
 export const STORE_TYPE_OPTIONS: { value: StoreType; label: string }[] = [
@@ -31,7 +32,7 @@ export function formatStoreTypeLabel(type: StoreType | string): string {
 }
 
 export function formatInrAmount(amount: number): string {
-  return `₹${amount.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+  return formatIndianCurrency(amount, { stripZeroDecimals: true });
 }
 
 export function formatInrLakhs(amount: number): string {

@@ -1,3 +1,4 @@
+import '../inventory.css';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Alert, Button, Select } from '../../../shared/components';
@@ -157,22 +158,26 @@ export const InventoryOverviewPage: React.FC = () => {
         </div>
 
         <div className="inventory-toolbar-actions">
-          <button
+          <Button
             type="button"
-            className="inventory-pill-button is-soft"
+            variant="secondary"
+            size="sm"
+            className="rounded-full"
             onClick={() => refetch()}
             disabled={isFetching}
           >
             Refresh
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className="inventory-pill-button is-solid"
+            variant="primary"
+            size="sm"
+            className="rounded-full"
             onClick={handleExportReport}
             disabled={!overview}
           >
             Export report
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -213,51 +218,63 @@ export const InventoryOverviewPage: React.FC = () => {
         </div>
 
         <div className="inventory-quick-actions mt-3">
-          <button
+          <Button
             type="button"
-            className="inventory-quick-action"
+            variant="secondary"
+            size="sm"
+            className="justify-center"
             onClick={() => navigate(INVENTORY_ROUTES.commodity)}
           >
             Commodity Inventory
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className="inventory-quick-action"
+            variant="secondary"
+            size="sm"
+            className="justify-center"
             onClick={() => navigate(INVENTORY_ROUTES.farmerProducts)}
           >
             Farmer Products Inventory
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className="inventory-quick-action"
+            variant="secondary"
+            size="sm"
+            className="justify-center"
             onClick={() => navigate(INVENTORY_ROUTES.godowns)}
           >
             Manage Godowns
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className="inventory-quick-action"
+            variant="secondary"
+            size="sm"
+            className="justify-center"
             onClick={() => patchUi({ historyOpen: true })}
           >
             Stock Movement History
-          </button>
+          </Button>
           {canUpdate && (
-            <button
+            <Button
               type="button"
-              className="inventory-quick-action"
+              variant="secondary"
+              size="sm"
+              className="justify-center"
               onClick={() => patchUi({ adjustmentOpen: true })}
             >
               New Stock Adjustment
-            </button>
+            </Button>
           )}
           {canCreate && (
-            <button
+            <Button
               type="button"
-              className="inventory-quick-action"
+              variant="secondary"
+              size="sm"
+              className="justify-center"
               onClick={() => navigate(INVENTORY_ROUTES.newTransfer)}
             >
               Transfer Stock
-            </button>
+            </Button>
           )}
         </div>
       </div>

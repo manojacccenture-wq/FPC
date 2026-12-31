@@ -1,5 +1,6 @@
 import React from 'react';
 import { Card, ProgressBar } from '../../../shared/components';
+import { formatIndianDateTime } from '../../../shared/utils/date';
 import { formatInrLakhs, formatYearMonthLabel } from '../constants/storeOptions';
 import type { StoreDashboardDto } from '../types/store.types';
 
@@ -7,16 +8,8 @@ interface StoreAnalyticsRowProps {
   dashboard?: StoreDashboardDto;
 }
 
-const formatActivityTime = (iso: string) => {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleString('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-};
+const formatActivityTime = (iso: string) =>
+  formatIndianDateTime(iso, { includeYear: false, includeTime: true, fallback: '' });
 
 export const StoreAnalyticsRow: React.FC<StoreAnalyticsRowProps> = ({ dashboard }) => {
   const storeWiseSales = dashboard?.storeWiseSales ?? [];

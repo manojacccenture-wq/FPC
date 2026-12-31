@@ -4,6 +4,7 @@ import { Upload, Eye, Download, History, AlertCircle } from 'lucide-react';
 import { Card } from '../../../shared/components/Card';
 import { Button } from '../../../shared/components/Button';
 import { Badge } from '../../../shared/components/Badge';
+import { Input } from '../../../shared/components/Input';
 import { DatePicker } from '../../../shared/components/DatePicker';
 import { InfoTooltip } from '../../../shared/components/InfoTooltip';
 import { ImagePreview } from '../../../shared/components/ImagePreview';
@@ -565,18 +566,17 @@ export const FpcLogoDocumentsForm = forwardRef<
                                   >
                                     Remarks (Optional)
                                   </label>
-                                  <input
+                                  <Input
                                     id={`remark-${doc.key}`}
                                     type="text"
+                                    size="sm"
                                     maxLength={500}
                                     placeholder="e.g. Original document uploaded, Updated details..."
                                     value={remarkField.value ?? ''}
                                     onChange={(e) => remarkField.onChange(e.target.value)}
-                                    className="w-full rounded-xl border border-neutral-300 px-3 py-1.5 text-xs text-primary bg-white focus:border-brand focus:ring-1 focus:ring-brand outline-none"
+                                    error={remarkState.error?.message}
+                                    className="rounded-xl text-xs"
                                   />
-                                  {remarkState.error?.message && (
-                                    <p className="text-xs text-danger">{remarkState.error.message}</p>
-                                  )}
                                 </div>
                               )}
                             />

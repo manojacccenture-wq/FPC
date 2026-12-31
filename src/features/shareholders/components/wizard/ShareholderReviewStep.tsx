@@ -9,7 +9,8 @@ import {
   AlertCircle,
   FileCheck,
 } from 'lucide-react';
-import { Card, Button, Badge, Alert } from '../../../../shared/components';
+import { Card, Button, Badge, Alert, Table, type TableColumn } from '../../../../shared/components';
+import { formatIndianCurrency } from '../../../../shared/utils/money';
 import type { ShareholderFormValues } from '../../types/shareholderWizard.types';
 
 interface ShareholderReviewStepProps {
@@ -135,36 +136,34 @@ export const ShareholderReviewStep: React.FC<ShareholderReviewStepProps> = ({
           <h4 className="text-xs font-semibold text-secondary uppercase tracking-wider mb-3">
             Designated Nominees ({values.nominees?.length ?? 0})
           </h4>
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs text-left">
-              <thead className="bg-neutral-50 text-secondary">
-                <tr>
-                  <th className="p-2 font-medium">Nominee Name</th>
-                  <th className="p-2 font-medium">Relationship</th>
-                  <th className="p-2 font-medium">Mobile</th>
-                  <th className="p-2 font-medium">DOB</th>
-                  <th className="p-2 font-medium">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-neutral-100">
-                {values.nominees?.map((nom, idx) => (
-                  <tr key={idx} className="hover:bg-neutral-50/50">
-                    <td className="p-2 font-medium text-primary">{nom.fullName || '—'}</td>
-                    <td className="p-2 text-primary">{nom.relationship || '—'}</td>
-                    <td className="p-2 text-primary">{nom.mobileNumber || '—'}</td>
-                    <td className="p-2 text-primary">{nom.dateOfBirth || '—'}</td>
-                    <td className="p-2">
-                      {nom.isPrimary ? (
-                        <Badge variant="success">Primary Nominee</Badge>
-                      ) : (
-                        <span className="text-neutral-500">Secondary</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Table
+            ariaLabel="Designated nominees"
+            data={values.nominees ?? []}
+            getRowKey={(_nom, idx) => idx}
+            className="text-xs"
+            emptyState={<p className="text-xs text-secondary">No nominees specified.</p>}
+            columns={[
+              {
+                id: 'fullName',
+                header: 'Nominee Name',
+                tone: 'medium',
+                cell: (nom) => <span className="text-primary">{nom.fullName || '—'}</span>,
+              },
+              { id: 'relationship', header: 'Relationship', cell: (nom) => nom.relationship || '—' },
+              { id: 'mobileNumber', header: 'Mobile', cell: (nom) => nom.mobileNumber || '—' },
+              { id: 'dateOfBirth', header: 'DOB', cell: (nom) => nom.dateOfBirth || '—' },
+              {
+                id: 'status',
+                header: 'Status',
+                cell: (nom) =>
+                  nom.isPrimary ? (
+                    <Badge variant="success">Primary Nominee</Badge>
+                  ) : (
+                    <span className="text-neutral-500">Secondary</span>
+                  ),
+              },
+            ] satisfies TableColumn<NonNullable<ShareholderFormValues['nominees']>[number]>[]}
+          />
         </div>
       </Card>
 
@@ -308,7 +307,7 @@ export const ShareholderReviewStep: React.FC<ShareholderReviewStepProps> = ({
           <div>
             <span className="text-secondary text-xs block">Total Share Capital</span>
             <span className="font-bold text-emerald-700 text-base">
-              ₹{totalShareCapital.toLocaleString('en-IN')}
+              {formatIndianCurrency(totalShareCapital, { stripZeroDecimals: true })}
             </span>
           </div>
           <div>

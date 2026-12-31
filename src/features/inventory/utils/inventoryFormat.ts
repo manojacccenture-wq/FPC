@@ -1,35 +1,21 @@
+import { normalizeApiError } from '../../../shared/forms/apiErrors';
+import { formatIndianDateTime } from '../../../shared/utils/date';
+import { formatIndianNumber } from '../../../shared/utils/money';
 import type { CommodityStockStatus } from '../types/inventory.types';
 
 export function formatInventoryQuantity(value: number): string {
-  const safe = Number.isFinite(value) ? value : 0;
-  return new Intl.NumberFormat('en-IN', {
-    maximumFractionDigits: 3,
-  }).format(safe);
+  return formatIndianNumber(value, 3);
 }
 
 export function formatInventoryDateTime(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
-  return new Intl.DateTimeFormat('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(date);
+  return formatIndianDateTime(value, { includeYear: true, includeTime: true, fallback: '—' });
 }
 
 export function formatInventoryShortDate(
   value: string | null | undefined,
   fallback = '—'
 ): string {
-  if (!value) return fallback;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return fallback;
-  return new Intl.DateTimeFormat('en-IN', {
-    day: '2-digit',
-    month: 'short',
-  }).format(date);
+  return formatIndianDateTime(value, { includeYear: false, includeTime: false, fallback });
 }
 
 export function formatStoreTypeLabel(raw: string): string {
@@ -73,18 +59,19 @@ export function inventoryItemTypeLabel(type: string): string {
 }
 
 export function extractApiErrorMessage(err: unknown, fallback: string): string {
-  if (err && typeof err === 'object') {
-    const maybeData = (err as { data?: { detail?: string; message?: string; title?: string } }).data;
-    if (maybeData?.detail) return maybeData.detail;
-    if (maybeData?.message) return maybeData.message;
-    if (maybeData?.title) return maybeData.title;
-    const maybeErrors = (err as { data?: { errors?: Record<string, string[]> } }).data?.errors;
-    if (maybeErrors) {
-      const first = Object.values(maybeErrors).flat()[0];
-      if (first) return first;
-    }
+  if (!err || typeof err !== 'object' || !('data' in err)) {
+    return fallback;
   }
-  return fallback;
+  const data = (err as { data?: unknown }).data;
+  if (!data || typeof data !== 'object') {
+    return fallback;
+  }
+  const normalized = normalizeApiError(err);
+  if (normalized.fieldErrors) {
+    const firstFieldMsg = Object.values(normalized.fieldErrors).flat()[0];
+    if (firstFieldMsg) return firstFieldMsg;
+  }
+  return normalized.detail || normalized.title || normalized.message || fallback;
 }
 
 export function createIdempotencyKey(prefix: string): string {

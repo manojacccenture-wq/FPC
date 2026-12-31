@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
+import { Controller } from 'react-hook-form';
 import {
   Alert,
   Badge,
   Button,
+  Checkbox,
   FormField,
   Input,
   Modal,
@@ -69,6 +71,7 @@ export function InputProductFormModal({
 
   const {
     register,
+    control,
     handleSubmit,
     formState: { errors },
   } = useFpcForm<InputProductFormValues>({
@@ -243,45 +246,65 @@ export function InputProductFormModal({
               Controls which batch and date fields are required when receiving this product from suppliers.
             </p>
           </div>
-          <label className="flex items-center gap-2 text-sm text-primary cursor-pointer">
-            <input
-              type="checkbox"
-              className="h-4 w-4 rounded border-default"
-              disabled={isSubmitting}
-              {...register('isBatchTracked')}
-            />
-            <span>Track batch numbers on goods receipt</span>
-          </label>
-          <label className="flex items-center gap-2 text-sm text-primary cursor-pointer">
-            <input
-              type="checkbox"
-              className="h-4 w-4 rounded border-default"
-              disabled={isSubmitting}
-              {...register('isExpiryTracked')}
-            />
-            <span>Track expiry date on goods receipt</span>
-          </label>
-          <label className="flex items-center gap-2 text-sm text-primary cursor-pointer">
-            <input
-              type="checkbox"
-              className="h-4 w-4 rounded border-default"
-              disabled={isSubmitting}
-              {...register('isManufacturingDateTracked')}
-            />
-            <span>Track manufacturing date on goods receipt</span>
-          </label>
+          <Controller
+            control={control}
+            name="isBatchTracked"
+            render={({ field }) => (
+              <Checkbox
+                size="sm"
+                label="Track batch numbers on goods receipt"
+                checked={Boolean(field.value)}
+                disabled={isSubmitting}
+                onChange={(e) => field.onChange(e.target.checked)}
+                labelClassName="text-sm text-primary"
+              />
+            )}
+          />
+          <Controller
+            control={control}
+            name="isExpiryTracked"
+            render={({ field }) => (
+              <Checkbox
+                size="sm"
+                label="Track expiry date on goods receipt"
+                checked={Boolean(field.value)}
+                disabled={isSubmitting}
+                onChange={(e) => field.onChange(e.target.checked)}
+                labelClassName="text-sm text-primary"
+              />
+            )}
+          />
+          <Controller
+            control={control}
+            name="isManufacturingDateTracked"
+            render={({ field }) => (
+              <Checkbox
+                size="sm"
+                label="Track manufacturing date on goods receipt"
+                checked={Boolean(field.value)}
+                disabled={isSubmitting}
+                onChange={(e) => field.onChange(e.target.checked)}
+                labelClassName="text-sm text-primary"
+              />
+            )}
+          />
         </div>
 
         {isEditing && (
-          <label className="flex items-center gap-2 text-sm text-primary cursor-pointer">
-            <input
-              type="checkbox"
-              className="h-4 w-4 rounded border-default"
-              disabled={isSubmitting}
-              {...register('isActive')}
-            />
-            <span>Product is active and visible in purchase catalogue</span>
-          </label>
+          <Controller
+            control={control}
+            name="isActive"
+            render={({ field }) => (
+              <Checkbox
+                size="sm"
+                label="Product is active and visible in purchase catalogue"
+                checked={Boolean(field.value)}
+                disabled={isSubmitting}
+                onChange={(e) => field.onChange(e.target.checked)}
+                labelClassName="text-sm text-primary"
+              />
+            )}
+          />
         )}
 
         <div className="flex justify-end gap-2 pt-2">

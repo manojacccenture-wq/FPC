@@ -79,9 +79,15 @@ export const FarmerProductDetailModal: React.FC<FarmerProductDetailModalProps> =
       {isError && (
         <div className="inventory-form-error" role="alert">
           Could not load product details.{' '}
-          <button type="button" className="inventory-link-button" onClick={() => refetch()}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            className="h-auto p-0 min-w-0 font-semibold text-[#115E3B] hover:bg-transparent hover:underline"
+            onClick={() => refetch()}
+          >
             Retry
-          </button>
+          </Button>
         </div>
       )}
       {!isLoading && !isError && detail && (

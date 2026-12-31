@@ -1,7 +1,7 @@
 import { Badge } from './Badge';
 import { MoneyValue } from './MoneyValue';
 import { Table, type TableColumn } from './Table';
-import { formatIndianCurrency } from '../utils/money';
+import { formatIndianCurrency, formatIndianNumber } from '../utils/money';
 
 export interface ReadOnlyLineRow {
   id: string;
@@ -77,7 +77,7 @@ export function ReadOnlyLineTable({
       align: 'right',
       cell: (row) => (
         <span className="font-semibold text-brand">
-          {row.quantity.toLocaleString('en-IN', { maximumFractionDigits: 3 })} {row.unit}
+          {formatIndianNumber(row.quantity, 3)} {row.unit}
         </span>
       ),
     },
@@ -107,8 +107,7 @@ export function ReadOnlyLineTable({
         tone: 'secondary',
         cell: (row) => (
           <span>
-            {(row.receivedQuantity ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 3 })}{' '}
-            {row.unit}
+            {formatIndianNumber(row.receivedQuantity ?? 0, 3)} {row.unit}
           </span>
         ),
       },
@@ -118,10 +117,7 @@ export function ReadOnlyLineTable({
         align: 'right',
         cell: (row) => (
           <span className="font-semibold text-amber-700">
-            {(row.remainingQuantity ?? Math.max(0, row.quantity - (row.receivedQuantity ?? 0))).toLocaleString(
-              'en-IN',
-              { maximumFractionDigits: 3 }
-            )}{' '}
+            {formatIndianNumber(row.remainingQuantity ?? Math.max(0, row.quantity - (row.receivedQuantity ?? 0)), 3)}{' '}
             {row.unit}
           </span>
         ),
