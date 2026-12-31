@@ -1,17 +1,13 @@
 import { forwardRef, useImperativeHandle, useMemo, type FormEvent } from 'react';
 import { Controller, useWatch } from 'react-hook-form';
-import { AlertCircle, ChevronRight, RefreshCw, Search, Star } from 'lucide-react';
+import { ChevronRight, Search, Star } from 'lucide-react';
 import { Card } from '../../../shared/components/Card';
 import { Input } from '../../../shared/components/Input';
 import { DatePicker } from '../../../shared/components/DatePicker';
-import { MultiSelect, type MultiSelectOption } from '../../../shared/components/MultiSelect';
+import { MultiSelect } from '../../../shared/components/MultiSelect';
 import { Button } from '../../../shared/components/Button';
-import { useFpcForm, applyServerErrors, FormServerError, resolveErrorMessage } from '../../../shared/forms';
-import {
-  useGetBusinessCatalogQuery,
-  type CatalogBusinessActivityDto,
-  type CatalogCommodityDto,
-} from '../api/businessCatalogApi';
+import { useFpcForm, applyServerErrors, FormServerError } from '../../../shared/forms';
+import { useGetBusinessCatalogQuery } from '../api/businessCatalogApi';
 import {
   businessActivitiesSchema,
   type BusinessActivitiesFormValues,
@@ -24,6 +20,20 @@ import type {
 } from '../types';
 import { businessActivitiesGuidance } from '../constants/fieldGuidance';
 import { useStepValidationTarget } from '../hooks/useStepValidationTarget';
+import {
+  MISSING_COMMODITY_MESSAGE,
+  buildBusinessActivitiesInitialValues,
+  buildCatalogMaps,
+  buildCommodityOptionBuckets,
+  buildDisplayMirrors,
+  buildFocusedCommodityOptions,
+  buildOtherActivityOptions,
+  buildPrimaryActivityOptions,
+  buildSectorOptions,
+  collectEligibleCommodityIds,
+  pruneCommoditySelection,
+} from '../utils/businessActivitiesFormUtils';
+import { BusinessActivitiesCatalogBanner } from './BusinessActivitiesCatalogBanner';
 
 export interface FpcBusinessActivitiesFormProps {
   initialData?: Partial<FpcBusinessActivitiesFormData> | null;
@@ -35,12 +45,6 @@ export interface FpcBusinessActivitiesFormProps {
   validationTarget?: ValidationTarget | null;
   isSaving?: boolean;
 }
-
-const MISSING_COMMODITY_MESSAGE =
-  'Commodity not found in catalog. Missing commodities cannot be added here — please contact TSF Admin to add it to the master catalog.';
-
-const normalizeIdArray = (val?: string[] | null): string[] =>
-  Array.isArray(val) ? val.map((v) => v.trim()).filter(Boolean) : [];
 
 export const FpcBusinessActivitiesForm = forwardRef<
   StepFormHandle<BusinessActivitiesFormValues>,
@@ -63,22 +67,7 @@ export const FpcBusinessActivitiesForm = forwardRef<
     refetch: refetchCatalog,
   } = useGetBusinessCatalogQuery();
 
-  const formValues: BusinessActivitiesFormValues = {
-    sectorIds: normalizeIdArray(initialData?.sectorIds),
-    primaryActivityIds: normalizeIdArray(initialData?.primaryActivityIds),
-    otherActivityIds: normalizeIdArray(initialData?.otherActivityIds),
-    commodityIds: normalizeIdArray(initialData?.commodityIds),
-    focusedCommodityIds: normalizeIdArray(initialData?.focusedCommodityIds),
-    sectors: initialData?.sectors ?? [],
-    primaryActivity: Array.isArray(initialData?.primaryActivity) ? initialData.primaryActivity : [],
-    otherActivities: initialData?.otherActivities ?? [],
-    commoditiesHandled: Array.isArray(initialData?.commoditiesHandled) ? initialData.commoditiesHandled : [],
-    focusedCommodities: initialData?.focusedCommodities ?? [],
-    commencementDate: initialData?.commencementDate || '',
-    targetFarmers: initialData?.targetFarmers || '',
-    villagesCovered: initialData?.villagesCovered || '',
-    activityScope: initialData?.activityScope || '',
-  };
+  const formValues = buildBusinessActivitiesInitialValues(initialData);
 
   const {
     control,
@@ -109,114 +98,35 @@ export const FpcBusinessActivitiesForm = forwardRef<
   const selectedOtherActivityIds = useWatch({ control, name: 'otherActivityIds' }) ?? [];
   const selectedCommodityIds = useWatch({ control, name: 'commodityIds' }) ?? [];
 
-  const catalogMaps = useMemo(() => {
-    const sectorById = new Map((catalog?.sectors ?? []).map((s) => [s.id, s]));
-    const activityById = new Map<string, CatalogBusinessActivityDto>(
-      (catalog?.activities ?? []).map((a) => [a.id, a])
-    );
-    const commodityById = new Map<string, CatalogCommodityDto>(
-      (catalog?.commodities ?? []).map((c) => [c.id, c])
-    );
-    return { sectorById, activityById, commodityById };
-  }, [catalog]);
+  const catalogMaps = useMemo(() => buildCatalogMaps(catalog), [catalog]);
 
   // 1. Sectors options
-  const sectorOptions = useMemo<MultiSelectOption[]>(() => {
-    return (catalog?.sectors ?? []).map((s) => ({
-      value: s.id,
-      label: s.name,
-      group: s.isCoreSector ? 'Core Agricultural Sectors' : 'Allied & Service Domains',
-      searchKeywords: [s.code, s.description ?? ''].filter(Boolean),
-    }));
-  }, [catalog]);
+  const sectorOptions = useMemo(() => buildSectorOptions(catalog), [catalog]);
 
   // 2. Primary Business Activity options (prioritizing selected sectors if any)
-  const primaryActivityOptions = useMemo<MultiSelectOption[]>(() => {
-    const sectorSet = new Set(selectedSectorIds);
-    const activities = (catalog?.activities ?? []).filter((a) => a.canBePrimary);
-
-    const sorted = [...activities].sort((a, b) => {
-      if (sectorSet.size > 0) {
-        const aMatch = a.defaultSectorId && sectorSet.has(a.defaultSectorId) ? 0 : 1;
-        const bMatch = b.defaultSectorId && sectorSet.has(b.defaultSectorId) ? 0 : 1;
-        if (aMatch !== bMatch) return aMatch - bMatch;
-      }
-      return a.displayOrder - b.displayOrder || a.name.localeCompare(b.name);
-    });
-
-    return sorted.map((a) => ({
-      value: a.id,
-      label: a.name,
-      group: a.categoryGroup,
-      badge: a.defaultSectorId && sectorSet.has(a.defaultSectorId) ? 'Sector match' : undefined,
-      searchKeywords: [a.code, a.categoryGroup, ...a.legacyAliases],
-    }));
-  }, [catalog, selectedSectorIds]);
+  const primaryActivityOptions = useMemo(
+    () => buildPrimaryActivityOptions(catalog, selectedSectorIds),
+    [catalog, selectedSectorIds]
+  );
 
   // 3. Other / Secondary Business Activity options (excludes chosen Primary activities)
-  const otherActivityOptions = useMemo<MultiSelectOption[]>(() => {
-    const primarySet = new Set(selectedPrimaryActivityIds);
-    return (catalog?.activities ?? [])
-      .filter((a) => a.canBeOther && !primarySet.has(a.id))
-      .map((a) => ({
-        value: a.id,
-        label: a.name,
-        group: a.categoryGroup,
-        searchKeywords: [a.code, a.categoryGroup, ...a.legacyAliases],
-      }));
-  }, [catalog, selectedPrimaryActivityIds]);
+  const otherActivityOptions = useMemo(
+    () => buildOtherActivityOptions(catalog, selectedPrimaryActivityIds),
+    [catalog, selectedPrimaryActivityIds]
+  );
 
   // 4. Eligible commodity IDs & options split by Primary vs Other Business Activities
-  const { primaryEligibleIds, otherEligibleIds, primaryCommodityOptions, otherCommodityOptions } = useMemo(() => {
-    const empty = {
-      primaryEligibleIds: new Set<string>(),
-      otherEligibleIds: new Set<string>(),
-      primaryCommodityOptions: [] as MultiSelectOption[],
-      otherCommodityOptions: [] as MultiSelectOption[],
-    };
-    const allCommodities = catalog?.commodities ?? [];
-    if (allCommodities.length === 0) return empty;
-
-    const pEligible = new Set<string>();
-    const pReason = new Map<string, string>();
-    for (const actId of selectedPrimaryActivityIds) {
-      const act = catalogMaps.activityById.get(actId);
-      if (!act) continue;
-      for (const cId of act.recommendedCommodityIds) {
-        pEligible.add(cId);
-        if (!pReason.has(cId)) pReason.set(cId, act.name);
-      }
-    }
-
-    const oEligible = new Set<string>();
-    const oReason = new Map<string, string>();
-    for (const actId of selectedOtherActivityIds) {
-      const act = catalogMaps.activityById.get(actId);
-      if (!act) continue;
-      for (const cId of act.otherCommodityIds) {
-        oEligible.add(cId);
-        if (!oReason.has(cId)) oReason.set(cId, act.name);
-      }
-    }
-
-    const sortByOrder = (a: CatalogCommodityDto, b: CatalogCommodityDto) =>
-      a.displayOrder - b.displayOrder || a.displayName.localeCompare(b.displayName);
-
-    const toOption = (c: CatalogCommodityDto, reasonMap: Map<string, string>): MultiSelectOption => ({
-      value: c.id,
-      label: c.displayName,
-      group: c.primarySectorName || 'Master Catalog',
-      badge: reasonMap.get(c.id),
-      searchKeywords: [c.exactName, c.displayName, c.code, c.normalizedName, ...c.legacyAliases],
-    });
-
-    return {
-      primaryEligibleIds: pEligible,
-      otherEligibleIds: oEligible,
-      primaryCommodityOptions: allCommodities.filter((c) => pEligible.has(c.id)).sort(sortByOrder).map((c) => toOption(c, pReason)),
-      otherCommodityOptions: allCommodities.filter((c) => oEligible.has(c.id)).sort(sortByOrder).map((c) => toOption(c, oReason)),
-    };
-  }, [catalog, catalogMaps, selectedPrimaryActivityIds, selectedOtherActivityIds]);
+  const { primaryEligibleIds, otherEligibleIds, primaryCommodityOptions, otherCommodityOptions } =
+    useMemo(
+      () =>
+        buildCommodityOptionBuckets(
+          catalog,
+          catalogMaps,
+          selectedPrimaryActivityIds,
+          selectedOtherActivityIds
+        ),
+      [catalog, catalogMaps, selectedPrimaryActivityIds, selectedOtherActivityIds]
+    );
 
   const primaryCommodityValue = useMemo(
     () => selectedCommodityIds.filter((id) => primaryEligibleIds.has(id)),
@@ -229,55 +139,19 @@ export const FpcBusinessActivitiesForm = forwardRef<
   );
 
   // 5. Focused Produce options (strictly restricted to already-selected commodityIds)
-  const focusedCommodityOptions = useMemo<MultiSelectOption[]>(() => {
-    const selectedSet = new Set(selectedCommodityIds);
-    return (catalog?.commodities ?? [])
-      .filter((c) => selectedSet.has(c.id))
-      .map((c) => ({
-        value: c.id,
-        label: c.displayName,
-        badge: c.primarySectorName ?? undefined,
-        searchKeywords: [c.exactName, c.code, ...c.legacyAliases],
-      }));
-  }, [catalog, selectedCommodityIds]);
+  const focusedCommodityOptions = useMemo(
+    () => buildFocusedCommodityOptions(catalog, selectedCommodityIds),
+    [catalog, selectedCommodityIds]
+  );
 
   const syncDerivedDisplayMirrors = (overrides?: Partial<BusinessActivitiesFormValues>) => {
     const current = { ...getValues(), ...overrides };
-    setValue(
-      'sectors',
-      (current.sectorIds ?? [])
-        .map((id) => catalogMaps.sectorById.get(id)?.name)
-        .filter((n): n is string => Boolean(n)),
-      { shouldDirty: false }
-    );
-    setValue(
-      'primaryActivity',
-      (current.primaryActivityIds ?? [])
-        .map((id) => catalogMaps.activityById.get(id)?.name)
-        .filter((n): n is string => Boolean(n)),
-      { shouldDirty: false }
-    );
-    setValue(
-      'otherActivities',
-      (current.otherActivityIds ?? [])
-        .map((id) => catalogMaps.activityById.get(id)?.name)
-        .filter((n): n is string => Boolean(n)),
-      { shouldDirty: false }
-    );
-    setValue(
-      'commoditiesHandled',
-      (current.commodityIds ?? [])
-        .map((id) => catalogMaps.commodityById.get(id)?.displayName)
-        .filter((n): n is string => Boolean(n)),
-      { shouldDirty: false }
-    );
-    setValue(
-      'focusedCommodities',
-      (current.focusedCommodityIds ?? [])
-        .map((id) => catalogMaps.commodityById.get(id)?.displayName)
-        .filter((n): n is string => Boolean(n)),
-      { shouldDirty: false }
-    );
+    const mirrors = buildDisplayMirrors(current, catalogMaps);
+    setValue('sectors', mirrors.sectors, { shouldDirty: false });
+    setValue('primaryActivity', mirrors.primaryActivity, { shouldDirty: false });
+    setValue('otherActivities', mirrors.otherActivities, { shouldDirty: false });
+    setValue('commoditiesHandled', mirrors.commoditiesHandled, { shouldDirty: false });
+    setValue('focusedCommodities', mirrors.focusedCommodities, { shouldDirty: false });
   };
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
@@ -320,42 +194,13 @@ export const FpcBusinessActivitiesForm = forwardRef<
         </div>
 
         {/* Catalog loading / error / empty states */}
-        {isCatalogLoading && (
-          <div className="catalog-status-banner catalog-status-banner--info" role="status">
-            <span>Loading approved master business activity &amp; commodity catalog…</span>
-          </div>
-        )}
-
-        {catalogError && (
-          <div className="catalog-status-banner catalog-status-banner--error" role="alert">
-            <div className="flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>
-                {resolveErrorMessage(
-                  catalogError,
-                  'Could not load the master business catalog. Please retry.'
-                )}
-              </span>
-            </div>
-            <Button
-              type="button"
-              size="xs"
-              variant="outline"
-              onClick={() => refetchCatalog()}
-              disabled={isCatalogFetching}
-              className="shrink-0"
-            >
-              <RefreshCw className="w-3.5 h-3.5 mr-1" />
-              Retry
-            </Button>
-          </div>
-        )}
-
-        {catalogEmpty && (
-          <div className="catalog-status-banner catalog-status-banner--info">
-            <span>No active master catalog items are currently available. Please contact TSF Admin.</span>
-          </div>
-        )}
+        <BusinessActivitiesCatalogBanner
+          isCatalogLoading={isCatalogLoading}
+          catalogError={catalogError}
+          isCatalogFetching={isCatalogFetching}
+          catalogEmpty={catalogEmpty}
+          onRetry={() => refetchCatalog()}
+        />
 
         {/* Form Inputs Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
@@ -414,21 +259,17 @@ export const FpcBusinessActivitiesForm = forwardRef<
                   let nextCommodities = getValues('commodityIds') ?? [];
                   let nextFocused = getValues('focusedCommodityIds') ?? [];
                   if (catalog) {
-                    const eligibleSet = new Set<string>();
-                    for (const actId of vals) {
-                      catalogMaps.activityById.get(actId)?.recommendedCommodityIds.forEach((id) => eligibleSet.add(id));
-                    }
-                    for (const actId of prunedOther) {
-                      catalogMaps.activityById.get(actId)?.otherCommodityIds.forEach((id) => eligibleSet.add(id));
-                    }
-                    const filteredCommodities = nextCommodities.filter((id) => eligibleSet.has(id));
-                    if (filteredCommodities.length !== nextCommodities.length) {
-                      nextCommodities = filteredCommodities;
+                    const eligibleSet = collectEligibleCommodityIds(
+                      catalogMaps.activityById,
+                      vals,
+                      prunedOther
+                    );
+                    const pruning = pruneCommoditySelection(nextCommodities, nextFocused, eligibleSet);
+                    if (pruning.commoditiesChanged) {
+                      nextCommodities = pruning.commodityIds;
                       setValue('commodityIds', nextCommodities, { shouldValidate: true, shouldDirty: true });
-                      const commSet = new Set(nextCommodities);
-                      const filteredFocused = nextFocused.filter((id) => commSet.has(id));
-                      if (filteredFocused.length !== nextFocused.length) {
-                        nextFocused = filteredFocused;
+                      if (pruning.focusedChanged) {
+                        nextFocused = pruning.focusedCommodityIds;
                         setValue('focusedCommodityIds', nextFocused, { shouldValidate: true, shouldDirty: true });
                       }
                     }
@@ -464,21 +305,17 @@ export const FpcBusinessActivitiesForm = forwardRef<
                   let nextCommodities = getValues('commodityIds') ?? [];
                   let nextFocused = getValues('focusedCommodityIds') ?? [];
                   if (catalog) {
-                    const eligibleSet = new Set<string>();
-                    for (const actId of getValues('primaryActivityIds') ?? []) {
-                      catalogMaps.activityById.get(actId)?.recommendedCommodityIds.forEach((id) => eligibleSet.add(id));
-                    }
-                    for (const actId of vals) {
-                      catalogMaps.activityById.get(actId)?.otherCommodityIds.forEach((id) => eligibleSet.add(id));
-                    }
-                    const filteredCommodities = nextCommodities.filter((id) => eligibleSet.has(id));
-                    if (filteredCommodities.length !== nextCommodities.length) {
-                      nextCommodities = filteredCommodities;
+                    const eligibleSet = collectEligibleCommodityIds(
+                      catalogMaps.activityById,
+                      getValues('primaryActivityIds') ?? [],
+                      vals
+                    );
+                    const pruning = pruneCommoditySelection(nextCommodities, nextFocused, eligibleSet);
+                    if (pruning.commoditiesChanged) {
+                      nextCommodities = pruning.commodityIds;
                       setValue('commodityIds', nextCommodities, { shouldValidate: true, shouldDirty: true });
-                      const commSet = new Set(nextCommodities);
-                      const filteredFocused = nextFocused.filter((id) => commSet.has(id));
-                      if (filteredFocused.length !== nextFocused.length) {
-                        nextFocused = filteredFocused;
+                      if (pruning.focusedChanged) {
+                        nextFocused = pruning.focusedCommodityIds;
                         setValue('focusedCommodityIds', nextFocused, { shouldValidate: true, shouldDirty: true });
                       }
                     }

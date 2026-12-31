@@ -1,87 +1,27 @@
 import React, { useMemo, useState } from 'react';
-import {
-  CheckCircle2,
-  Link2,
-  Plus,
-  RotateCcw,
-  Search,
-  ShoppingCart,
-  Trash2,
-  X,
-} from 'lucide-react';
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  CartPanel,
-  ConfirmationModal,
-  FilterPills,
-  FormField,
-  InfoStrip,
-  Input,
-  NumberedSectionCard,
-  PageHeader,
-  Select,
-  StoreSummaryCard,
-  SupplierSummaryCard,
-  Table,
-  TotalsCard,
-  type CartPanelLine,
-  type TableColumn,
-} from '../../../../shared/components';
+import { RotateCcw, X } from 'lucide-react';
+import { Alert, Badge, Button, ConfirmationModal } from '../../../../shared/components';
 import { useAppDispatch, useAppSelector } from '../../../../app/store/hooks';
 import { hasAnyPermission } from '../../../../shared/guards/permissions';
-import { formatGstComponentSummary } from '../../../../shared/utils/tax';
-import { CatalogueFilters } from '../../../supplier-procurement/components/catalogue/CatalogueFilters';
-import { CatalogueGrid } from '../../../supplier-procurement/components/catalogue/CatalogueGrid';
-import { CheckoutProductsTable } from '../../../supplier-procurement/components/checkout/CheckoutProductsTable';
-import { PurchaseOrderSummaryCards } from '../../../supplier-procurement/components/orders/PurchaseOrderSummaryCards';
-import { PurchaseOrderTable } from '../../../supplier-procurement/components/orders/PurchaseOrderTable';
-import {
-  INPUT_CATEGORY_LABELS,
-  PURCHASE_ORDER_STATUS_FILTERS,
-} from '../../../supplier-procurement/constants/catalogueCategories';
-import type {
-  CatalogueCategoryFilter,
-  PurchaseOrderListItemDto,
-} from '../../../supplier-procurement/types/supplierProcurement.types';
-import {
-  formatGstPercent,
-  roundQuantity,
-} from '../../../supplier-procurement/utils/supplierProcurement.utils';
+import type { CatalogueCategoryFilter } from '../../../supplier-procurement/types/supplierProcurement.types';
 import type { DemoFlow03View, DemoInputProduct, DemoPurchaseOrder } from '../demo.types';
 import {
-  buildDemoCartQuantities,
-  computeDemoCartPricing,
-  toCatalogueItems,
-  toDemoOrderSummary,
-  toOrderListItemViews,
-} from '../demoService';
-import {
-  addDemoCartItem,
   addDemoProduct,
-  clearDemoCart,
-  decrementDemoCartItem,
-  incrementDemoCartItem,
   linkDemoSupplier,
-  openDemoDocument,
-  removeDemoCartItem,
-  removeDemoSupplierLink,
   resetFlow03Demo,
-  setDemoExpectedDeliveryDate,
-  setDemoRemarks,
-  setDemoSelectedStore,
-  setDemoSelectedSupplier,
   setDemoView,
   simulateCancelDemoPo,
-  simulateCreateDemoPo,
   simulateReceiveDemoGoods,
 } from '../demoSlice';
 import { DemoInputProductModal } from './DemoInputProductModal';
 import { DemoLinkSupplierModal } from './DemoLinkSupplierModal';
 import { DemoPurchaseOrderDocument } from './DemoPurchaseOrderDocument';
 import { DemoReceiveGoodsModal } from './DemoReceiveGoodsModal';
+import { ManageCatalogueView } from './views/ManageCatalogueView';
+import { CatalogueCartView } from './views/CatalogueCartView';
+import { CheckoutPreviewView } from './views/CheckoutPreviewView';
+import { OrdersView, type DemoOrderStatusFilter } from './views/OrdersView';
+import { DemoSummaryView } from './views/DemoSummaryView';
 
 export interface Flow03DemoWorkspaceProps {
   onExit: () => void;
@@ -108,89 +48,12 @@ export const Flow03DemoWorkspace: React.FC<Flow03DemoWorkspaceProps> = ({ onExit
   const [catalogueSearch, setCatalogueSearch] = useState('');
   const [catalogueCategory, setCatalogueCategory] = useState<CatalogueCategoryFilter>('All');
   const [orderSearch, setOrderSearch] = useState('');
-  const [orderStatusFilter, setOrderStatusFilter] = useState<
-    'All' | 'PendingDelivery' | 'PartiallyReceived' | 'Received'
-  >('All');
+  const [orderStatusFilter, setOrderStatusFilter] = useState<DemoOrderStatusFilter>('All');
 
   const [isAddProductOpen, setIsAddProductOpen] = useState(false);
   const [linkingProduct, setLinkingProduct] = useState<DemoInputProduct | null>(null);
   const [receivingOrder, setReceivingOrder] = useState<DemoPurchaseOrder | null>(null);
   const [cancelOrderTarget, setCancelOrderTarget] = useState<DemoPurchaseOrder | null>(null);
-
-  const selectedSupplier = useMemo(
-    () => demo.suppliers.find((s) => s.id === demo.selectedSupplierId),
-    [demo.suppliers, demo.selectedSupplierId]
-  );
-  const selectedStore = useMemo(
-    () => demo.stores.find((s) => s.id === demo.selectedStoreId),
-    [demo.stores, demo.selectedStoreId]
-  );
-
-  const catalogueItems = useMemo(
-    () =>
-      toCatalogueItems(
-        demo.products,
-        selectedSupplier,
-        selectedStore,
-        catalogueSearch,
-        catalogueCategory
-      ),
-    [demo.products, selectedSupplier, selectedStore, catalogueSearch, catalogueCategory]
-  );
-
-  const cartQuantities = useMemo(() => buildDemoCartQuantities(demo.cart), [demo.cart]);
-  const cartPricing = useMemo(() => computeDemoCartPricing(demo), [demo]);
-
-  const cartPanelLines: CartPanelLine[] = useMemo(
-    () =>
-      cartPricing.lines.map((line) => ({
-        productId: line.productId,
-        name: line.name,
-        packDescription: line.packDescription,
-        unit: line.unit,
-        quantity: line.quantity,
-        unitPrice: line.unitPrice,
-        gstPercentage: line.gstPercentage,
-        gstConfigured: line.gstConfigured,
-        gstLabel: formatGstPercent(line.gstPercentage, line.gstConfigured, {
-          cgstRatePercent: line.cgstRatePercent,
-          sgstRatePercent: line.sgstRatePercent,
-          igstRatePercent: line.igstRatePercent,
-          supplyType: line.supplyType,
-        }),
-        lineTotalAmount: line.lineTotalAmount,
-        availableQuantity: 999,
-      })),
-    [cartPricing.lines]
-  );
-
-  const cartTotals = useMemo(
-    () => ({
-      totalItems: cartPricing.lines.length,
-      totalUnits: roundQuantity(cartPricing.lines.reduce((s, l) => s + l.quantity, 0)),
-      subtotalAmount: cartPricing.subtotalAmount,
-      totalGstAmount: cartPricing.totalGstAmount,
-      grandTotalAmount: cartPricing.grandTotalAmount,
-    }),
-    [cartPricing]
-  );
-
-  const filteredOrders = useMemo(() => {
-    const q = orderSearch.trim().toLowerCase();
-    return demo.orders
-      .filter((o) => orderStatusFilter === 'All' || o.status === orderStatusFilter)
-      .filter((o) => {
-        if (!q) return true;
-        return (
-          o.poNumber.toLowerCase().includes(q) ||
-          o.supplierName.toLowerCase().includes(q) ||
-          o.storeName.toLowerCase().includes(q)
-        );
-      });
-  }, [demo.orders, orderSearch, orderStatusFilter]);
-
-  const orderSummary = useMemo(() => toDemoOrderSummary(demo.orders), [demo.orders]);
-  const orderListItems = useMemo(() => toOrderListItemViews(filteredOrders), [filteredOrders]);
 
   const activeDocOrder = useMemo(
     () => demo.orders.find((o) => o.id === demo.activeDocumentOrderId) ?? demo.orders[0] ?? null,
@@ -198,114 +61,6 @@ export const Flow03DemoWorkspace: React.FC<Flow03DemoWorkspaceProps> = ({ onExit
   );
 
   const nextSkuPreview = `DEMO-INP-${String(demo.nextProductSeq).padStart(4, '0')}`;
-  const nextPoPreview = `DEMO-PO-2026-${String(demo.nextPoSeq).padStart(4, '0')}`;
-
-  const manageColumns: TableColumn<DemoInputProduct>[] = [
-    {
-      id: 'sku',
-      header: 'SKU (AUTO)',
-      cell: (p) => <span className="font-mono text-xs font-semibold text-brand">{p.sku}</span>,
-    },
-    {
-      id: 'product',
-      header: 'PRODUCT / COMMODITY',
-      cell: (p) => (
-        <div>
-          <p className="font-semibold text-primary text-xs">{p.name}</p>
-          <p className="text-[11px] text-secondary">
-            {p.commodityName} · {INPUT_CATEGORY_LABELS[p.category]} · {p.packDescription}
-          </p>
-        </div>
-      ),
-    },
-    {
-      id: 'gst',
-      header: 'GST CONFIG',
-      cell: (p) =>
-        p.gstConfigured ? (
-          <Badge variant="success">
-            {formatGstComponentSummary(
-              p.cgstRatePercent,
-              p.sgstRatePercent,
-              p.igstRatePercent,
-              true
-            )}
-          </Badge>
-        ) : (
-          <Badge variant="warning">GST not configured (0%)</Badge>
-        ),
-    },
-    {
-      id: 'tracking',
-      header: 'GRN TRACKING',
-      cell: (p) => (
-        <div className="flex flex-wrap gap-1">
-          {p.isBatchTracked && <Badge variant="info">Batch</Badge>}
-          {p.isExpiryTracked && <Badge variant="info">Expiry</Badge>}
-          {p.isManufacturingDateTracked && <Badge variant="info">Mfg Date</Badge>}
-          {!p.isBatchTracked && !p.isExpiryTracked && !p.isManufacturingDateTracked && (
-            <Badge variant="neutral">None</Badge>
-          )}
-        </div>
-      ),
-    },
-    {
-      id: 'suppliers',
-      header: 'LINKED SUPPLIERS',
-      cell: (p) => (
-        <div className="space-y-1">
-          {p.supplierLinks.length === 0 ? (
-            <span className="text-xs text-secondary">No supplier linked</span>
-          ) : (
-            p.supplierLinks.map((link) => (
-              <div key={link.id} className="flex items-center gap-1.5 text-[11px]">
-                <span className="font-medium text-primary">
-                  {link.supplierName} (₹{link.unitPrice}/{p.unit})
-                </span>
-                {link.isPreferred && <Badge variant="success">Preferred</Badge>}
-                {canCreate && (
-                  <button
-                    type="button"
-                    aria-label={`Remove ${link.supplierName} from ${p.name}`}
-                    className="text-secondary hover:text-danger cursor-pointer"
-                    onClick={() =>
-                      dispatch(removeDemoSupplierLink({ productId: p.id, linkId: link.id }))
-                    }
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </button>
-                )}
-              </div>
-            ))
-          )}
-        </div>
-      ),
-    },
-    {
-      id: 'actions',
-      header: 'ACTIONS',
-      align: 'right',
-      cell: (p) =>
-        canCreate ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            leadingIcon={<Link2 className="h-3 w-3" />}
-            onClick={() => setLinkingProduct(p)}
-          >
-            Link Supplier
-          </Button>
-        ) : (
-          <span className="text-[11px] text-secondary">Read-only</span>
-        ),
-    },
-  ];
-
-  const handleOpenReceiveByListItem = (row: PurchaseOrderListItemDto) => {
-    const found = demo.orders.find((o) => o.id === row.id);
-    if (found) setReceivingOrder(found);
-  };
 
   return (
     <div className="fpc-demo-backdrop" role="region" aria-label="Flow 03 Safe Demo Workspace">
@@ -378,360 +133,36 @@ export const Flow03DemoWorkspace: React.FC<Flow03DemoWorkspaceProps> = ({ onExit
 
           {/* 1. MANAGE INPUT CATALOGUE */}
           {demo.activeView === 'manage' && (
-            <div className="space-y-4" data-tour="demo-manage-view">
-              <PageHeader
-                eyebrow="ORDER STOCK FROM SUPPLIER · DEMO MODE"
-                title="Manage Input Catalogue (Sample)"
-                description="Configure FPC-specific input products linked to Global Commodities with auto-generated SKUs and GRN tracking flags."
-                actions={
-                  <div className="flex flex-wrap gap-2">
-                    {canCreate && (
-                      <Button
-                        type="button"
-                        variant="primary"
-                        size="sm"
-                        data-tour="demo-add-product"
-                        leadingIcon={<Plus className="h-4 w-4" />}
-                        onClick={() => setIsAddProductOpen(true)}
-                      >
-                        Add Sample Product
-                      </Button>
-                    )}
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => dispatch(setDemoView('catalogue'))}
-                    >
-                      Go to Product Catalogue
-                    </Button>
-                  </div>
-                }
-              />
-
-              <Card className="p-0 overflow-hidden">
-                <Table<DemoInputProduct>
-                  columns={manageColumns}
-                  data={demo.products}
-                  getRowKey={(p) => p.id}
-                  emptyState="No sample products found."
-                />
-              </Card>
-            </div>
+            <ManageCatalogueView
+              products={demo.products}
+              onAddProduct={() => setIsAddProductOpen(true)}
+              onLinkProduct={setLinkingProduct}
+            />
           )}
 
           {/* 2. PRODUCT CATALOGUE & CART */}
           {demo.activeView === 'catalogue' && (
-            <div className="space-y-4" data-tour="demo-catalogue-view">
-              <PageHeader
-                eyebrow="ORDER STOCK FROM SUPPLIER · DEMO MODE"
-                title="Services · Purchase Orders & Store Supply (Sample)"
-                description="Browse sample supplier-linked inputs, filter by category, and build a simulated order cart."
-                actions={
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => dispatch(setDemoView('orders'))}
-                  >
-                    View Sample Purchase Orders ({demo.orders.length})
-                  </Button>
-                }
-              />
-
-              <div className="flex flex-wrap items-center gap-3 rounded-xl border border-default bg-white p-3" data-tour="demo-supplier-select">
-                <FormField label="Preview Supplier Offer (Intra vs Inter-State GST)" className="min-w-[260px]">
-                  <Select
-                    size="sm"
-                    value={demo.selectedSupplierId}
-                    onChange={(e) => dispatch(setDemoSelectedSupplier(e.target.value))}
-                    options={demo.suppliers.map((s) => ({
-                      value: s.id,
-                      label: `${s.name} · ${s.state} (${
-                        s.state === selectedStore?.state ? 'CGST+SGST' : 'IGST'
-                      })`,
-                    }))}
-                  />
-                </FormField>
-                <Badge variant="info">
-                  Supply Type:{' '}
-                  {selectedSupplier?.state === selectedStore?.state
-                    ? 'Intra-State (CGST + SGST)'
-                    : 'Inter-State (IGST)'}
-                </Badge>
-              </div>
-
-              <div className="sp-catalogue-layout">
-                <div className="space-y-4 min-w-0">
-                  <CatalogueFilters
-                    search={catalogueSearch}
-                    category={catalogueCategory}
-                    onSearchChange={setCatalogueSearch}
-                    onCategoryChange={setCatalogueCategory}
-                  />
-                  <CatalogueGrid
-                    products={catalogueItems}
-                    quantities={cartQuantities}
-                    isLoading={false}
-                    isFetching={false}
-                    isError={false}
-                    readOnly={!canCreate}
-                    onRetry={() => undefined}
-                    onAdd={(product) =>
-                      dispatch(
-                        addDemoCartItem({
-                          productId: product.productId,
-                          supplierId: product.supplierId ?? undefined,
-                        })
-                      )
-                    }
-                    onIncrement={(productId) => dispatch(incrementDemoCartItem(productId))}
-                    onDecrement={(productId) => dispatch(decrementDemoCartItem(productId))}
-                  />
-                </div>
-
-                <div data-tour="demo-cart-panel">
-                  <CartPanel
-                    lines={cartPanelLines}
-                    totals={cartTotals}
-                    ignoreMaxLimit
-                    onIncrement={(productId) => dispatch(incrementDemoCartItem(productId))}
-                    onDecrement={(productId) => dispatch(decrementDemoCartItem(productId))}
-                    onRemove={(productId) => dispatch(removeDemoCartItem(productId))}
-                    onClear={() => dispatch(clearDemoCart())}
-                    onCheckout={() => dispatch(setDemoView('checkout'))}
-                  />
-                </div>
-              </div>
-            </div>
+            <CatalogueCartView
+              catalogueSearch={catalogueSearch}
+              catalogueCategory={catalogueCategory}
+              onSearchChange={setCatalogueSearch}
+              onCategoryChange={setCatalogueCategory}
+            />
           )}
 
           {/* 3. CHECKOUT & GST PREVIEW */}
-          {demo.activeView === 'checkout' && (
-            <div className="space-y-4" data-tour="demo-checkout-view">
-              <PageHeader
-                eyebrow="ORDER STOCK FROM SUPPLIER · DEMO MODE"
-                title={`Purchase Order Preview · ${nextPoPreview}`}
-                description="Verify supplier, destination store, GST breakdown, and simulate submitting a purchase order."
-                actions={
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => dispatch(setDemoView('catalogue'))}
-                  >
-                    Back to Sample Catalogue
-                  </Button>
-                }
-              />
-
-              {demo.cart.length === 0 ? (
-                <Alert tone="info" variant="bordered">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <span>Your sample cart is empty. Add sample products first to test GST & PO checkout.</span>
-                    <Button
-                      type="button"
-                      variant="primary"
-                      size="sm"
-                      leadingIcon={<ShoppingCart className="h-3.5 w-3.5" />}
-                      onClick={() => dispatch(setDemoView('catalogue'))}
-                    >
-                      Browse Sample Catalogue
-                    </Button>
-                  </div>
-                </Alert>
-              ) : (
-                <div className="space-y-4">
-                  <NumberedSectionCard step={1} title="Supplier & Delivery Store (Sample)">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-                      <FormField label="Sample Supplier">
-                        <Select
-                          size="sm"
-                          value={demo.selectedSupplierId}
-                          onChange={(e) => dispatch(setDemoSelectedSupplier(e.target.value))}
-                          options={demo.suppliers.map((s) => ({
-                            value: s.id,
-                            label: `${s.name} · ${s.state}`,
-                          }))}
-                        />
-                      </FormField>
-                      <FormField label="Sample Delivery Store">
-                        <Select
-                          size="sm"
-                          value={demo.selectedStoreId}
-                          onChange={(e) => dispatch(setDemoSelectedStore(e.target.value))}
-                          options={demo.stores.map((s) => ({
-                            value: s.id,
-                            label: `${s.name} (${s.state})`,
-                          }))}
-                        />
-                      </FormField>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {selectedSupplier && (
-                        <SupplierSummaryCard
-                          code={selectedSupplier.code}
-                          name={selectedSupplier.name}
-                          contactPerson={selectedSupplier.contactPerson}
-                          phone={selectedSupplier.phone}
-                          gstin={selectedSupplier.gstin}
-                          address={selectedSupplier.address}
-                          paymentTermsDays={selectedSupplier.paymentTermsDays}
-                        />
-                      )}
-                      {selectedStore && (
-                        <StoreSummaryCard
-                          code={selectedStore.code}
-                          name={selectedStore.name}
-                          location={selectedStore.location}
-                          address={selectedStore.address}
-                          managerName={selectedStore.managerName}
-                          contactPhone={selectedStore.contactPhone}
-                        />
-                      )}
-                    </div>
-                  </NumberedSectionCard>
-
-                  <NumberedSectionCard step={2} title="Order Lines & Centralized GST Calculation">
-                    {cartPricing.hasUnconfiguredGst && (
-                      <Alert tone="warning" variant="bordered" className="mb-3">
-                        One or more sample products do not have GST configured. In Flow 03, 0% GST
-                        is applied with a warning and submission remains allowed.
-                      </Alert>
-                    )}
-
-                    <InfoStrip>
-                      Supply Type:{' '}
-                      <strong>
-                        {cartPricing.supplyType === 'IntraState'
-                          ? 'Intra-State (CGST + SGST)'
-                          : 'Inter-State (IGST)'}
-                      </strong>{' '}
-                      · CGST: <strong>₹{cartPricing.totalCgst.toFixed(2)}</strong> · SGST:{' '}
-                      <strong>₹{cartPricing.totalSgst.toFixed(2)}</strong> · IGST:{' '}
-                      <strong>₹{cartPricing.totalIgst.toFixed(2)}</strong>
-                    </InfoStrip>
-
-                    <div className="mt-3" data-tour="demo-checkout-table">
-                      <CheckoutProductsTable lines={cartPricing.lines} />
-                    </div>
-
-                    <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <FormField label="Expected Delivery Date">
-                        <Input
-                          type="date"
-                          size="sm"
-                          value={demo.expectedDeliveryDate}
-                          onChange={(e) => dispatch(setDemoExpectedDeliveryDate(e.target.value))}
-                        />
-                      </FormField>
-                      <FormField label="Remarks / Instructions (Sample)">
-                        <Input
-                          size="sm"
-                          value={demo.remarks}
-                          onChange={(e) => dispatch(setDemoRemarks(e.target.value))}
-                          placeholder="Optional delivery note"
-                        />
-                      </FormField>
-                    </div>
-
-                    <div className="mt-4" data-tour="demo-totals-card">
-                      <TotalsCard
-                        subtotalAmount={cartPricing.subtotalAmount}
-                        totalGstAmount={cartPricing.totalGstAmount}
-                        grandTotalAmount={cartPricing.grandTotalAmount}
-                        showAmountInWords
-                        amountInWords="DEMO ONLY — Simulated amount (not posted)"
-                      />
-                    </div>
-
-                    <div className="mt-4 flex flex-wrap justify-end gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => dispatch(setDemoView('catalogue'))}
-                      >
-                        Edit Sample Cart
-                      </Button>
-                      {canCreate ? (
-                        <Button
-                          type="button"
-                          variant="primary"
-                          size="sm"
-                          data-tour="demo-submit-po"
-                          onClick={() => dispatch(simulateCreateDemoPo())}
-                        >
-                          Simulate Submit Purchase Order
-                        </Button>
-                      ) : (
-                        <Badge variant="neutral">Read-only: supplier_procurement:create required</Badge>
-                      )}
-                    </div>
-                  </NumberedSectionCard>
-                </div>
-              )}
-            </div>
-          )}
+          {demo.activeView === 'checkout' && <CheckoutPreviewView />}
 
           {/* 4. PURCHASE ORDERS LIST & GRN */}
           {demo.activeView === 'orders' && (
-            <div className="space-y-4" data-tour="demo-orders-view">
-              <PageHeader
-                eyebrow="ORDER STOCK FROM SUPPLIER · DEMO MODE"
-                title="Sample Purchase Orders & Goods Receipt"
-                description="Filter sample POs, inspect status pills, and open the simulated Receive Goods modal to capture batch/expiry/mfg details."
-                actions={
-                  <Button
-                    type="button"
-                    variant="primary"
-                    size="sm"
-                    onClick={() => dispatch(setDemoView('catalogue'))}
-                  >
-                    New Sample PO
-                  </Button>
-                }
-              />
-
-              <div data-tour="demo-orders-summary">
-                <PurchaseOrderSummaryCards summary={orderSummary} />
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="min-w-[240px]">
-                  <Input
-                    type="search"
-                    size="sm"
-                    value={orderSearch}
-                    onChange={(e) => setOrderSearch(e.target.value)}
-                    placeholder="Search sample PO, supplier, or store..."
-                    leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
-                  />
-                </div>
-                <FilterPills
-                  options={PURCHASE_ORDER_STATUS_FILTERS}
-                  value={orderStatusFilter}
-                  onChange={setOrderStatusFilter}
-                  ariaLabel="Filter sample purchase orders"
-                />
-              </div>
-
-              <Card className="p-0 overflow-hidden" data-tour="demo-orders-table">
-                <PurchaseOrderTable
-                  orders={orderListItems}
-                  isLoading={false}
-                  canReceive={canReceive}
-                  canCancel={canCreate}
-                  onView={(row) => dispatch(openDemoDocument(row.id))}
-                  onReceive={handleOpenReceiveByListItem}
-                  onCancel={(row) => {
-                    const found = demo.orders.find((o) => o.id === row.id);
-                    if (found) setCancelOrderTarget(found);
-                  }}
-                />
-              </Card>
-            </div>
+            <OrdersView
+              orderSearch={orderSearch}
+              orderStatusFilter={orderStatusFilter}
+              onOrderSearchChange={setOrderSearch}
+              onOrderStatusFilterChange={setOrderStatusFilter}
+              onReceiveOrder={setReceivingOrder}
+              onCancelOrder={setCancelOrderTarget}
+            />
           )}
 
           {/* 5. PO / GRN DOCUMENT PREVIEW */}
@@ -754,70 +185,7 @@ export const Flow03DemoWorkspace: React.FC<Flow03DemoWorkspaceProps> = ({ onExit
           )}
 
           {/* 6. FINAL DEMO SUMMARY */}
-          {demo.activeView === 'summary' && (
-            <div className="space-y-4" data-tour="demo-summary-view">
-              <Card className="p-6 space-y-4">
-                <div className="flex items-start gap-3">
-                  <CheckCircle2 className="h-6 w-6 text-brand shrink-0 mt-0.5" aria-hidden="true" />
-                  <div>
-                    <h2 className="text-lg font-bold text-primary">
-                      Flow 03 Safe Demo Walkthrough Complete
-                    </h2>
-                    <p className="text-sm text-secondary mt-1">
-                      You practiced the complete Order Stock from Supplier workflow using sample
-                      data. No real purchase orders, goods receipts, inventory ledger entries, or
-                      database records were created or modified.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                  <div className="rounded-lg border border-default bg-neutral-50 p-3">
-                    <span className="block text-secondary font-medium">Sample Products</span>
-                    <span className="text-lg font-bold text-primary">{demo.products.length}</span>
-                  </div>
-                  <div className="rounded-lg border border-default bg-neutral-50 p-3">
-                    <span className="block text-secondary font-medium">Sample POs</span>
-                    <span className="text-lg font-bold text-primary">{demo.orders.length}</span>
-                  </div>
-                  <div className="rounded-lg border border-default bg-neutral-50 p-3">
-                    <span className="block text-secondary font-medium">Simulated GRNs</span>
-                    <span className="text-lg font-bold text-primary">
-                      {demo.orders.reduce((s, o) => s + o.receipts.length, 0)}
-                    </span>
-                  </div>
-                </div>
-
-                {demo.simulatedEvents.length > 0 && (
-                  <div className="rounded-lg border border-default p-3 space-y-1">
-                    <p className="text-xs font-semibold text-primary">
-                      Simulated Actions Performed (In-Memory Only):
-                    </p>
-                    <ul className="list-disc list-inside text-xs text-secondary space-y-0.5">
-                      {demo.simulatedEvents.map((ev, idx) => (
-                        <li key={idx}>{ev}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                <div className="flex flex-wrap justify-end gap-2 pt-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    leadingIcon={<RotateCcw className="h-3.5 w-3.5" />}
-                    onClick={() => dispatch(resetFlow03Demo())}
-                  >
-                    Restart Demo
-                  </Button>
-                  <Button type="button" variant="primary" size="sm" onClick={onExit}>
-                    Finish & Exit Demo
-                  </Button>
-                </div>
-              </Card>
-            </div>
-          )}
+          {demo.activeView === 'summary' && <DemoSummaryView onExit={onExit} />}
         </div>
       </div>
 

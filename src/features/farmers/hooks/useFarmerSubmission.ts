@@ -6,30 +6,16 @@ import type { WizardValidationError } from '../../../shared/forms/wizard/types';
 import { resolveErrorMessage } from '../../../shared/forms/apiErrors';
 import { usePageLoading } from '../../../shared/loading';
 import {
-  useCreateFarmerDraftMutation,
-  useUpdateFarmerDraftMutation,
   useSubmitFarmerMutation,
   useAmendApprovedFarmerMutation,
 } from '../api/farmersApi';
-import {
-  useCreateMemberBankAccountMutation,
-  useSetPrimaryBankAccountMutation,
-} from '../../identity/api/identityApi';
 import { useSubmitSurveyMutation } from '../../farmer-surveys/api/farmerSurveysApi';
-import { useSurveyDraftSaver } from '../../farmer-surveys/hooks/useSurveyDraftSaver';
 import {
   DEFAULT_SURVEY_SECTION_ID,
   SURVEY_SECTIONS,
 } from '../../farmer-surveys/constants/surveySections';
-
-const SURVEY_SECTION_ORDER = SURVEY_SECTIONS.map((section) => section.id);
 import { FARMER_CONSENT_REQUIRED_MESSAGE } from '../schemas/farmerBankKyc.schema';
-import {
-  buildApprovedAmendmentPayload,
-  buildFarmerBankAccountPayload,
-  buildFarmerDraftPayload,
-  buildSurveyValuesWithConsent,
-} from '../utils/farmerSubmissionMappers';
+import { buildApprovedAmendmentPayload } from '../utils/farmerSubmissionMappers';
 import type { FarmerStepOneFormValues } from '../schemas/farmerProfile.schema';
 import type { SurveyFormValues } from '../../farmer-surveys/schemas/surveyForm.schema';
 import type { FarmerRegistrationDrafts } from '../types/farmerWizard.types';
@@ -38,6 +24,10 @@ import {
   validateCompleteFarmerRegistration,
 } from '../services/farmerValidationService';
 import type { FarmerIdentityDecision } from './useFarmerIdentityResolution';
+import { useFarmerDraftSaver } from './useFarmerDraftSaver';
+import { useFarmerBankStepContinue } from './useFarmerBankStepContinue';
+
+const SURVEY_SECTION_ORDER = SURVEY_SECTIONS.map((section) => section.id);
 
 export interface UseFarmerSubmissionOptions {
   farmerId: string | null;
@@ -70,380 +60,62 @@ export interface UseFarmerSubmissionOptions {
   onSelectSection?: (sectionId: string) => void;
 }
 
-export function useFarmerSubmission({
-  farmerId,
-  setFarmerId,
-  personId,
-  setPersonId,
-  setAssignedMemberCode,
-  setMaskedAadhaarDisplay,
-  primaryBankAccountId,
-  setPrimaryBankAccountId,
-  stepOneForm,
-  surveyForm,
-  identityDecision,
-  isApproved,
-  isEditMode,
-  resolvedBaselineSurveyId,
-  isOnline,
-  saveOfflineDraft,
-  clearOfflineDraft,
-  setDraftSaveState,
-  setDraftSavedAt,
-  setStatusBanner,
-  goToStep,
-  clearActiveTarget,
-  navigateToError,
-  setBaselineSurveyId,
-  activeSectionId = DEFAULT_SURVEY_SECTION_ID,
-  onSelectSection,
-}: UseFarmerSubmissionOptions) {
+export function useFarmerSubmission(options: UseFarmerSubmissionOptions) {
+  const {
+    farmerId,
+    personId,
+    primaryBankAccountId,
+    stepOneForm,
+    surveyForm,
+    isApproved,
+    isEditMode,
+    resolvedBaselineSurveyId,
+    isOnline,
+    setStatusBanner,
+    setDraftSaveState,
+    goToStep,
+    clearActiveTarget,
+    navigateToError,
+    activeSectionId = DEFAULT_SURVEY_SECTION_ID,
+    onSelectSection,
+  } = options;
+
   const navigate = useNavigate();
   const { withPageLoading } = usePageLoading();
 
-  const [createDraft, { isLoading: isCreating }] = useCreateFarmerDraftMutation();
-  const [updateDraft, { isLoading: isUpdating }] = useUpdateFarmerDraftMutation();
   const [submitFarmer, { isLoading: isSubmitting }] = useSubmitFarmerMutation();
   const [submitBaselineSurvey, { isLoading: isSubmittingSurvey }] = useSubmitSurveyMutation();
   const [amendApproved, { isLoading: isAmending }] = useAmendApprovedFarmerMutation();
-  const [createBankAccount, { isLoading: isCreatingBankAccount }] = useCreateMemberBankAccountMutation();
-  const [setPrimaryBankAccount, { isLoading: isSettingPrimary }] = useSetPrimaryBankAccountMutation();
-  const { saveDraft: saveBaselineDraft } = useSurveyDraftSaver();
+
+  const { handleSaveDraft, handleFooterSaveDraft, buildDraftPayload, updateDraft, isSavingDraft } =
+    useFarmerDraftSaver(options);
+
+  const { handleBankStepContinue, setPrimaryBankAccount, isProcessingBankAccounts } =
+    useFarmerBankStepContinue({
+      farmerId,
+      setFarmerId: options.setFarmerId,
+      personId,
+      setPersonId: options.setPersonId,
+      setAssignedMemberCode: options.setAssignedMemberCode,
+      setMaskedAadhaarDisplay: options.setMaskedAadhaarDisplay,
+      primaryBankAccountId,
+      setPrimaryBankAccountId: options.setPrimaryBankAccountId,
+      stepOneForm,
+      isApproved,
+      buildDraftPayload,
+      handleSaveDraft,
+      updateDraft,
+      clearOfflineDraft: options.clearOfflineDraft,
+      setDraftSaveState,
+      setDraftSavedAt: options.setDraftSavedAt,
+      setStatusBanner,
+    });
 
   const submitGuardRef = useRef(false);
   const nextGuardRef = useRef(false);
-  const saveDraftGuardRef = useRef(false);
   const [isAdvancing, setIsAdvancing] = useState(false);
   const [amendmentReason, setAmendmentReason] = useState('');
   const [amendmentError, setAmendmentError] = useState<string | undefined>(undefined);
-
-  const buildDraftPayload = useCallback(
-    (primaryBankAccountOverride?: string | null, personIdOverride?: string | null) =>
-      buildFarmerDraftPayload({
-        step1: stepOneForm.getValues(),
-        survey: surveyForm.getValues(),
-        personId: personIdOverride === undefined ? personId : personIdOverride,
-        primaryBankAccountId:
-          primaryBankAccountOverride === undefined ? primaryBankAccountId : primaryBankAccountOverride,
-        identityDecision,
-      }),
-    [personId, stepOneForm, surveyForm, primaryBankAccountId, identityDecision]
-  );
-
-  /**
-   * Survey values carrying the wizard's single consent. Both the farmer and the baseline
-   * survey payloads always receive the exact same accepted value.
-   */
-  const buildSurveyValues = useCallback(
-    (): SurveyFormValues =>
-      buildSurveyValuesWithConsent(surveyForm.getValues(), stepOneForm.getValues('consentAccepted')),
-    [surveyForm, stepOneForm]
-  );
-
-  const handleSaveDraft = useCallback(
-    async (
-      overrides?: {
-        primaryBankAccountId?: string | null;
-        skipBaselineSurvey?: boolean;
-        deferRouteReplace?: boolean;
-      }
-    ): Promise<{ farmerId: string | null; surveyId: string | null; personId: string | null } | null> => {
-      if (saveDraftGuardRef.current) return null;
-      saveDraftGuardRef.current = true;
-      try {
-        return await withPageLoading(
-          async () => {
-            setStatusBanner(null);
-            setDraftSaveState('saving');
-
-        const payload = buildDraftPayload(overrides?.primaryBankAccountId);
-
-        // Local snapshot first: it survives a refresh/lost connection at any later step.
-        await saveOfflineDraft();
-
-        if (!isOnline) {
-          setStatusBanner({
-            tone: 'warning',
-            text: 'Offline: the farmer and baseline survey drafts are saved on this device (Aadhaar and bank account numbers are never stored offline). Reconnect and submit to sync them.',
-          });
-          setDraftSaveState('sync_pending');
-          return { farmerId, surveyId: resolvedBaselineSurveyId, personId };
-        }
-
-        let savedFarmerId: string;
-        let savedPersonId: string | null;
-        try {
-          const saved = farmerId
-            ? await updateDraft({ id: farmerId, body: payload }).unwrap()
-            : await createDraft(payload).unwrap();
-          savedFarmerId = saved.id;
-          savedPersonId = saved.personId ?? null;
-          setFarmerId(saved.id);
-          setPersonId(saved.personId ?? null);
-          if (saved.memberCode) {
-            setAssignedMemberCode(saved.memberCode);
-          }
-          setMaskedAadhaarDisplay(saved.maskedAadhaar);
-          if (!isEditMode && !overrides?.deferRouteReplace) {
-            navigate(`/fpc/farmers/${saved.id}`, { replace: true });
-          }
-        } catch (err: unknown) {
-          const message = resolveErrorMessage(err, 'Failed to save farmer draft.');
-          setStatusBanner({ tone: 'danger', text: message });
-          if (message.toLowerCase().includes('aadhaar')) {
-            stepOneForm.setError('aadhaarNumber', { type: 'manual', message });
-          }
-          setDraftSaveState('error');
-          return null;
-        }
-
-        if (overrides?.skipBaselineSurvey) {
-          setDraftSaveState('saved_server');
-          setDraftSavedAt(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }));
-          return { farmerId: savedFarmerId, surveyId: resolvedBaselineSurveyId, personId: savedPersonId };
-        }
-
-        try {
-          const savedSurvey = await saveBaselineDraft({
-            farmerId: savedFarmerId,
-            values: buildSurveyValues(),
-            surveyId: resolvedBaselineSurveyId,
-          });
-          setBaselineSurveyId(savedSurvey.id);
-          // Both drafts are now on the server: the local snapshot is no longer needed.
-          await clearOfflineDraft();
-          setStatusBanner({ tone: 'success', text: 'Farmer draft and baseline survey draft saved.' });
-          setDraftSaveState('saved_server');
-          setDraftSavedAt(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }));
-          return { farmerId: savedFarmerId, surveyId: savedSurvey.id, personId: savedPersonId };
-        } catch (err: unknown) {
-          const code = (err as { data?: { code?: string; errorCode?: string } })?.data;
-          const errorCode = code?.errorCode ?? code?.code;
-          // An already approved/locked survey is final, not a failure: the draft is intact.
-          if (errorCode === 'SURVEY_LOCKED' || errorCode === 'SURVEY_ALREADY_APPROVED') {
-            await clearOfflineDraft();
-            setDraftSaveState('saved_server');
-            return {
-              farmerId: savedFarmerId,
-              surveyId: resolvedBaselineSurveyId,
-              personId: savedPersonId,
-            };
-          }
-          setStatusBanner({
-            tone: 'danger',
-            text: resolveErrorMessage(
-              err,
-              'Farmer draft saved, but the baseline survey could not be saved. Retry to complete it.'
-            ),
-          });
-          setDraftSaveState('error');
-          return { farmerId: savedFarmerId, surveyId: null, personId: savedPersonId };
-        }
-          },
-          { message: 'Saving draft…' }
-        );
-      } finally {
-        saveDraftGuardRef.current = false;
-      }
-    },
-    [
-      withPageLoading,
-      buildDraftPayload,
-      buildSurveyValues,
-      clearOfflineDraft,
-      saveOfflineDraft,
-      isOnline,
-      stepOneForm,
-      farmerId,
-      resolvedBaselineSurveyId,
-      personId,
-      updateDraft,
-      createDraft,
-      saveBaselineDraft,
-      setStatusBanner,
-      setDraftSaveState,
-      setFarmerId,
-      setPersonId,
-      setAssignedMemberCode,
-      setMaskedAadhaarDisplay,
-      isEditMode,
-      navigate,
-      setBaselineSurveyId,
-      setDraftSavedAt,
-    ]
-  );
-
-  const handleFooterSaveDraft = useCallback(async () => {
-    const saved = await handleSaveDraft();
-    if (saved?.farmerId) {
-      navigate('/fpc/farmers');
-    }
-  }, [handleSaveDraft, navigate]);
-
-  const handleBankStepContinue = useCallback(async (): Promise<{
-    ok: boolean;
-    farmerId: string | null;
-  }> => {
-    return withPageLoading(async () => {
-      setStatusBanner(null);
-      const rows = stepOneForm.getValues('accounts') ?? [];
-
-      let selectedBankAccountId = primaryBankAccountId;
-      if (!selectedBankAccountId && rows.length === 0) {
-        setStatusBanner({
-          tone: 'danger',
-          text: 'Add at least one bank account and select the account payments should use.',
-        });
-        return { ok: false, farmerId };
-      }
-
-      let activePersonId = personId;
-      let targetFarmerId = farmerId;
-      if (rows.length > 0 && !activePersonId) {
-        // Defer route replacement until bank creation & primary selection finish so
-        // FarmerWizardPage does not unmount and wipe in-flight Step 1 state.
-        const createdDraft = await handleSaveDraft({
-          skipBaselineSurvey: true,
-          deferRouteReplace: true,
-        });
-        if (!createdDraft?.farmerId) {
-          return { ok: false, farmerId: null };
-        }
-        activePersonId = createdDraft.personId ?? null;
-        targetFarmerId = createdDraft.farmerId;
-        if (!activePersonId) {
-          setStatusBanner({
-            tone: 'danger',
-            text: 'Link and save the farmer identity in Step 1 before adding bank accounts.',
-          });
-          return { ok: false, farmerId: targetFarmerId };
-        }
-      }
-
-      let newlyCreatedPrimaryId: string | null = null;
-      for (let index = 0; index < rows.length; index += 1) {
-        const row = rows[index];
-        try {
-          const shouldBePrimary: boolean = newlyCreatedPrimaryId === null;
-          const account: { id: string } = await createBankAccount(
-            buildFarmerBankAccountPayload(activePersonId!, row, shouldBePrimary)
-          ).unwrap();
-          if (shouldBePrimary) {
-            newlyCreatedPrimaryId = account.id;
-            selectedBankAccountId = account.id;
-            setPrimaryBankAccountId(account.id);
-          }
-        } catch (err: unknown) {
-          // Retain only unsaved rows so retrying never duplicates already-created accounts.
-          stepOneForm.setValue('accounts', rows.slice(index), { shouldDirty: true });
-          setStatusBanner({
-            tone: 'danger',
-            text: `Bank account ${index + 1}: ${resolveErrorMessage(err, 'could not be saved.')}`,
-          });
-          setDraftSaveState('error');
-          return { ok: false, farmerId: targetFarmerId };
-        }
-      }
-
-      if (rows.length > 0) {
-        stepOneForm.setValue('accounts', [], { shouldDirty: false });
-      }
-
-      if (!selectedBankAccountId) {
-        setStatusBanner({
-          tone: 'danger',
-          text: 'Select a primary bank account before continuing to the Baseline Survey.',
-        });
-        setDraftSaveState('error');
-        return { ok: false, farmerId: targetFarmerId };
-      }
-
-      // If we are using an existing (not just-created) account, explicitly persist it as Primary.
-      if (!newlyCreatedPrimaryId && activePersonId) {
-        try {
-          await setPrimaryBankAccount({
-            id: selectedBankAccountId,
-            personId: activePersonId,
-          }).unwrap();
-        } catch (err: unknown) {
-          setStatusBanner({
-            tone: 'danger',
-            text: resolveErrorMessage(
-              err,
-              'The bank account was saved, but it could not be set as the primary account. Please try again.'
-            ),
-          });
-          setDraftSaveState('error');
-          return { ok: false, farmerId: targetFarmerId };
-        }
-      }
-
-      setPrimaryBankAccountId(selectedBankAccountId);
-
-      if (!isApproved) {
-        if (!targetFarmerId) {
-          const saved = await handleSaveDraft({
-            primaryBankAccountId: selectedBankAccountId,
-            skipBaselineSurvey: true,
-            deferRouteReplace: true,
-          });
-          if (!saved?.farmerId) {
-            return { ok: false, farmerId: null };
-          }
-          targetFarmerId = saved.farmerId;
-        } else {
-          try {
-            const updatedFarmer = await updateDraft({
-              id: targetFarmerId,
-              body: buildDraftPayload(selectedBankAccountId, activePersonId),
-            }).unwrap();
-            setFarmerId(updatedFarmer.id);
-            setPersonId(updatedFarmer.personId ?? activePersonId);
-            if (updatedFarmer.memberCode) {
-              setAssignedMemberCode(updatedFarmer.memberCode);
-            }
-            setMaskedAadhaarDisplay(updatedFarmer.maskedAadhaar);
-            await clearOfflineDraft();
-            setDraftSaveState('saved_server');
-            setDraftSavedAt(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }));
-          } catch (err: unknown) {
-            setStatusBanner({
-              tone: 'danger',
-              text: resolveErrorMessage(
-                err,
-                'Failed to link primary bank account to the farmer profile. Please retry.'
-              ),
-            });
-            setDraftSaveState('error');
-            return { ok: false, farmerId: targetFarmerId };
-          }
-        }
-      }
-
-      return { ok: true, farmerId: targetFarmerId };
-    }, { message: 'Saving bank details & draft…' });
-  }, [
-    withPageLoading,
-    stepOneForm,
-    primaryBankAccountId,
-    personId,
-    farmerId,
-    handleSaveDraft,
-    createBankAccount,
-    setPrimaryBankAccount,
-    setPrimaryBankAccountId,
-    setFarmerId,
-    setPersonId,
-    setAssignedMemberCode,
-    setMaskedAadhaarDisplay,
-    isApproved,
-    setStatusBanner,
-    updateDraft,
-    buildDraftPayload,
-    clearOfflineDraft,
-    setDraftSaveState,
-    setDraftSavedAt,
-  ]);
 
   const handleWizardNext = useCallback(
     async (currentStep: number) => {
@@ -731,7 +403,8 @@ export function useFarmerSubmission({
     amendmentReason,
     setAmendmentReason,
     amendmentError,
-    isSaving: isCreating || isUpdating || isAdvancing || isCreatingBankAccount || isSettingPrimary,
-    isSubmittingFinal: isSubmitting || isAmending || isSubmittingSurvey || isCreatingBankAccount || isSettingPrimary,
+    isSaving: isSavingDraft || isAdvancing || isProcessingBankAccounts,
+    isSubmittingFinal:
+      isSubmitting || isAmending || isSubmittingSurvey || isProcessingBankAccounts,
   };
 }
